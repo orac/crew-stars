@@ -1,8 +1,14 @@
 import {KINDS} from './kinds.ts'
-import type {Down, Report, Up} from './protocol.ts'
-import {alarm, failure, success, tick} from './sound.ts'
-import {consistentlyFast, consistentlyMissed, worstFirst, type ActionStat} from './stats.ts'
-import {WIDGETS} from './widgets.ts'
+import type {Down, News, Report, Up} from './protocol.ts'
+import {clunk, failure, klaxon, success} from './sound.ts'
+import {mountKey, mountValve, WIDGETS} from './widgets.ts'
+
+const NEWS: Record<News, string> = {
+  gauges:
+    'New: gauges. One of you sees the needle, another has the buttons that move it. Centred, it speeds up your escape. Out of the green, you go backwards.',
+  valves: 'New: valves. Some gauges are now worked by turning a wheel.',
+  keys: 'New: launch keys. When two of you are given keys, turn them at exactly the same moment.'
+}
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -35,13 +41,18 @@ export const createView = (
   quit.addEventListener('click', onQuit)
   const orderText = el('p')
   const orderTimer = el('i')
-  const order = el('div', 'order', orderText, el('div', 'timer', orderTimer))
+  const keySlot = el('div', 'key')
+  const order = el(
+    'div', 'order',
+    el('div', 'screen', orderText), keySlot, el('div', 'timer', orderTimer)
+  )
   order.setAttribute('aria-live', 'assertive')
   const instruments = el('div', 'instruments')
   const panel = el('div', 'panel')
   const lost = el('p', 'lost', 'Lost contact with the captain’s phone…')
   lost.hidden = true
   const overlay = el('div', 'overlay')
+  const beacon = el('div', 'beacon')
   root.replaceChildren(
     el(
       'header', '',
@@ -49,7 +60,7 @@ export const createView = (
       el('div', 'bar progress', el('span', '', 'Escape'), el('div', 'track', progressBar)),
       quit
     ),
-    order, instruments, panel, lost, overlay
+    order, instruments, panel, lost, beacon, overlay
   )
 
   let cells = new Map<string, HTMLElement>()
@@ -65,6 +76,8 @@ export const createView = (
   }
 
   const setOrder = (text: string, ms = 0) => {
+    keySlot.replaceChildren()
+    order.classList.remove('keyed')
     orderText.textContent = text
     orderTimer.getAnimations().forEach(animation => animation.cancel())
     orderTimer.hidden = !ms
@@ -77,7 +90,7 @@ export const createView = (
   }
 
   const showLevel = (message: Extract<Down, {t: 'level'}>) => {
-    const {level, panel: layout, fresh, firstGauge, introMs} = message
+    const {level, panel: layout, fresh, news, introMs} = message
     mounted.abort()
     mounted = new AbortController()
     const {signal} = mounted
@@ -97,7 +110,6 @@ export const createView = (
           body,
           el('small', '', hint)
         )
-        if (control.kind === 'trace' && layout.rows > 2) cell.classList.add('tall')
         WIDGETS[control.kind](
           body,
           control,
@@ -110,6 +122,7 @@ export const createView = (
     )
 
     instruments.replaceChildren()
+    beacon.classList.remove('on')
     showGauge = null
     const {gauge, nudger} = layout
     if (gauge) {
@@ -124,35 +137,60 @@ export const createView = (
         el('div', 'scale', zone, needle)
       )
       instruments.append(box)
+      const middle = (gauge.low + gauge.high) / 2
       let lastAlarm = 0
       showGauge = value => {
         needle.style.left = percent(value)
         const low = value < gauge.low
         const danger = low || value > gauge.high
+        const centred = Math.abs(value - middle) < (gauge.high - gauge.low) / 6
         box.classList.toggle('danger', danger)
-        advice.textContent = danger ? (low ? 'Too low! Shout UP!' : 'Too high! Shout DOWN!') : 'OK'
-        if (danger && performance.now() - lastAlarm > 1000) {
+        beacon.classList.toggle('on', danger)
+        advice.textContent = danger
+          ? `Too ${low ? 'low' : 'high'}! Shout ${low ? 'UP' : 'DOWN'}!`
+          : centred ? 'Full boost' : 'Boost'
+        if (!danger) return
+        // The further out it goes, the more insistent the klaxon.
+        const urgency = Math.min(1, (low ? gauge.low - value : value - gauge.high) * 3)
+        if (performance.now() - lastAlarm > 800 - 450 * urgency) {
           lastAlarm = performance.now()
-          alarm()
+          klaxon(urgency)
+          navigator.vibrate?.(120)
         }
       }
-      showGauge((gauge.low + gauge.high) / 2)
+      needle.style.left = percent(middle)
+      advice.textContent = 'Stand by'
     }
     if (nudger) {
-      const nudge = (label: string, up: boolean) => {
-        const button = el('button', '', label)
-        button.type = 'button'
+      const nudge = (amount: number) => send({t: 'nudge', gauge: nudger.id, amount})
+      const button = (label: string, amount: number) => {
+        const element = el('button', 'cap amber', label)
+        element.type = 'button'
         const press = () => {
-          tick()
-          send({t: 'nudge', gauge: nudger.id, up})
+          clunk()
+          nudge(amount)
         }
-        button.addEventListener('pointerdown', press)
-        button.addEventListener('click', event => event.detail === 0 && press())
-        return button
+        element.addEventListener('pointerdown', press)
+        element.addEventListener('click', event => event.detail === 0 && press())
+        return element
       }
-      instruments.append(
-        el('section', 'nudger', nudge('▼ Down', false), el('h3', '', nudger.name), nudge('▲ Up', true))
-      )
+      if (nudger.valve) {
+        const wheel = el('div', 'wheel')
+        mountValve(wheel, nudge)
+        instruments.append(
+          el(
+            'section', 'nudger valve',
+            el('span', 'sign', el('b', '', '−'), '↺ Down'),
+            wheel,
+            el('span', 'sign', el('b', '', '+'), '↻ Up'),
+            el('h3', '', nudger.name)
+          )
+        )
+      } else {
+        instruments.append(
+          el('section', 'nudger', button('▼ Down', -0.07), el('h3', '', nudger.name), button('▲ Up', 0.07))
+        )
+      }
     }
 
     const tips = el('ul')
@@ -163,14 +201,11 @@ export const createView = (
       )
     } else {
       for (const kind of fresh) {
-        tips.append(el('li', '', `New: ${KINDS[kind].label.toLowerCase()} (${KINDS[kind].hint})`))
+        const {label, hint} = KINDS[kind]
+        tips.append(el('li', '', `New: ${label}${hint && ` (${hint})`}`))
       }
     }
-    if (firstGauge) {
-      tips.append(
-        el('li', '', 'New: gauges. One of you can see it, someone else has its Up and Down buttons.')
-      )
-    }
+    for (const item of news) tips.append(el('li', '', NEWS[item]))
     if (!tips.children.length) tips.append(el('li', '', 'Same again, but faster.'))
     overlay.replaceChildren(el('h2', '', `Sector ${level}`), tips)
     overlay.hidden = false
@@ -179,39 +214,13 @@ export const createView = (
     introTimer = window.setTimeout(() => (overlay.hidden = true), introMs)
   }
 
-  const verdict = (title: string, stats: ActionStat[], describe: (stat: ActionStat) => string) =>
-    stats.length
-      ? [
-          el('h3', '', title),
-          el('ul', '', ...stats.slice(0, 3).map(stat => el('li', '', describe(stat))))
-        ]
-      : []
-
-  const showReport = ({cleared, level, stats, gaugeSafe}: Report) => {
+  const showReport = ({cleared, level, awards}: Report) => {
     mounted.abort()
     showGauge = null
+    beacon.classList.remove('on')
     clearTimeout(introTimer)
-    const fast = verdict('Consistently quick', consistentlyFast(stats), stat =>
-      `${KINDS[stat.kind].label}: ${stat.done} out of ${stat.done}, ${stat.seconds.toFixed(1)} s on average`)
-    const missed = verdict('Consistently missed', consistentlyMissed(stats), stat =>
-      `${KINDS[stat.kind].label}: missed ${stat.missed} out of ${stat.done + stat.missed}`)
-    const table = el(
-      'table', '',
-      el('thead', '', el('tr', '', ...['Action', 'Done', 'Missed', 'Avg. time'].map(t => el('th', '', t)))),
-      el(
-        'tbody', '',
-        ...worstFirst(stats).map(({kind, done, missed, seconds}) =>
-          el(
-            'tr', '',
-            ...[KINDS[kind].label, `${done}`, `${missed}`, done ? `${seconds.toFixed(1)} s` : '–'].map(
-              text => el('td', '', text)
-            )
-          )
-        )
-      )
-    )
 
-    const button = el('button', '', cleared ? 'Ready for the next sector' : 'Back to the room')
+    const button = el('button', 'cap amber', cleared ? 'Ready for the next sector' : 'Back to the room')
     button.type = 'button'
     button.addEventListener('click', () => {
       if (!cleared) return onClose()
@@ -224,13 +233,11 @@ export const createView = (
     overlay.replaceChildren(
       el('h2', '', cleared ? `Sector ${level} cleared!` : 'Your ship is now confetti'),
       el('p', '', cleared
-        ? 'Here’s how the crew is doing so far.'
-        : level === 1 ? 'You didn’t make it out of sector 1.' : `You cleared ${level - 1} sector${level === 2 ? '' : 's'}.`),
-      ...fast,
-      ...missed,
-      ...(fast.length || missed.length ? [] : [el('p', '', 'No consistent habits yet, good or bad.')]),
-      table,
-      ...(gaugeSafe === null ? [] : [el('p', '', `Gauges in the safe zone: ${percent(gaugeSafe)} of the time`)]),
+        ? awards.length ? 'The following crew members are hereby cited:' : 'No citations this time. Everyone was suspiciously adequate.'
+        : level === 1 ? 'You didn’t make it out of sector 1.' : `You made it to sector ${level}.`),
+      ...awards.map(({title, who, why}) =>
+        el('section', 'award', el('h3', '', title), el('strong', '', who), el('p', '', why))
+      ),
       button,
       el('p', 'muted', `Room code: ${code}`)
     )
@@ -245,6 +252,16 @@ export const createView = (
       else if (message.t === 'order') {
         order.classList.remove('good', 'bad')
         setOrder(message.text, message.ms)
+      } else if (message.t === 'key') {
+        order.classList.remove('good', 'bad')
+        setOrder(`Turn your launch key together with ${message.partner}!`, message.ms)
+        order.classList.add('keyed')
+        mountKey(keySlot, () => send({t: 'key'}))
+        klaxon(0)
+      } else if (message.t === 'desync') {
+        orderText.textContent = 'Not together! Count down, then turn again.'
+        flash(order, 'bad')
+        failure()
       } else if (message.t === 'result') {
         setOrder({done: 'Nice!', missed: 'Too slow!', void: 'Never mind…'}[message.outcome])
         if (message.outcome === 'done') {
@@ -262,6 +279,7 @@ export const createView = (
         hullBar.style.width = percent(message.hull / 100)
         hullBar.classList.toggle('low', message.hull < 35)
         progressBar.style.width = percent(message.progress / message.goal)
+        progressBar.classList.toggle('low', message.boost < 0)
         if (message.gauge !== null) showGauge?.(message.gauge)
       } else if (message.t === 'report') showReport(message.report)
       else if (message.t === 'waiting' && readyButton?.disabled && message.count) {

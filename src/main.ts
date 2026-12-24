@@ -1,3 +1,6 @@
+import '@fontsource/barlow-condensed/latin-600.css'
+import '@fontsource/barlow-condensed/latin-700.css'
+import '@fontsource/vt323/latin-400.css'
 import qrcode from 'qrcode-generator'
 import type {Room} from 'trystero'
 import {
@@ -9,6 +12,7 @@ import {
   relayStatus
 } from './net'
 import {createGame, type GameStatus} from './game/game'
+import {createHold} from './hold'
 
 const POLL_MS = 2000
 const MAX_NAME = 20
@@ -24,11 +28,17 @@ const crewList = $('crew')
 const gameView = $('game')
 const startButton = $<HTMLButtonElement>('start')
 
-type Session = {code: string; start: () => void; leave: () => Promise<void>}
+type Session = {code: string; leave: () => Promise<void>}
 let session: Session | null = null
 let entering = false
 // Trystero refuses to rejoin a room until the previous leave() has finished.
 let leaving: Promise<void> = Promise.resolve()
+
+// ?sector=5 starts there, to try out later mechanics without earning them.
+const firstSector = Math.min(
+  30,
+  Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get('sector'))) || 1)
+)
 
 const pick = (options: string[]) =>
   options[Math.floor(Math.random() * options.length)]
@@ -69,9 +79,14 @@ const startSession = (room: Room, self: string, code: string, myName: string): S
   })
 
   let gameStatus: GameStatus = 'idle'
-  const game = createGame(room, self, code, gameView, {
+  const nameOf = (peer: string) => {
+    const userId = room.getPeers()[peer]?.userId
+    return peer === self ? myName : ((userId && names.get(userId)) ?? 'Unknown crew member')
+  }
+  const game = createGame(room, self, code, gameView, nameOf, {
     status: status => {
       gameStatus = status
+      hold.setEnabled(status === 'idle')
       const playing = status === 'playing'
       document.body.classList.toggle('playing', playing)
       gameView.hidden = !playing
@@ -88,25 +103,35 @@ const startSession = (room: Room, self: string, code: string, myName: string): S
     }
   })
 
+  const hold = createHold(room, self, startButton, firstSector, {
+    change: () => render(),
+    start: game.start
+  })
+
   const render = () => {
-    const peers = Object.entries(room.getPeers())
+    const peers = Object.keys(room.getPeers())
     startButton.disabled = gameStatus === 'waiting'
-    startButton.textContent =
+    $('start-label').textContent = gameStatus === 'waiting' ? 'Wait' : peers.length ? 'Launch' : 'Practise'
+    const missing = hold.missing()
+    $('start-hint').textContent =
       gameStatus === 'waiting'
-        ? 'Game in progress: you’ll join at the next sector'
-        : peers.length
-          ? 'Start game'
-          : 'Practise on your own'
-    const me = document.createElement('li')
-    me.append(span('name', myName), span('link', 'you'))
+        ? 'Game in progress. You’ll join at the next sector.'
+        : !peers.length
+          ? 'Hold the button to practise on your own.'
+          : missing.length > peers.length
+            ? 'To launch, everyone must hold the button at once.'
+            : missing.length
+              ? `Waiting for ${missing.map(peer => (peer === self ? 'you' : nameOf(peer))).join(', ')}`
+              : 'Hold on…'
 
     crewList.replaceChildren(
-      me,
-      ...peers.map(([peerId, {userId}]) => {
+      ...[self, ...peers].map(peer => {
         const row = document.createElement('li')
+        row.classList.toggle('ready', hold.isHolding(peer))
         row.append(
-          span('name', names.get(userId) ?? 'Unknown crew member'),
-          span('link', links.get(peerId) ?? 'measuring…')
+          span('lamp', ''),
+          span('name', nameOf(peer)),
+          span('link', peer === self ? 'you' : (links.get(peer) ?? 'measuring…'))
         )
         return row
       })
@@ -174,9 +199,9 @@ const startSession = (room: Room, self: string, code: string, myName: string): S
 
   return {
     code,
-    start: game.start,
     leave: () => {
       stopped = true
+      hold.destroy()
       game.destroy()
       gameView.hidden = true
       document.body.classList.remove('playing')
@@ -274,7 +299,6 @@ $('join-form').addEventListener('submit', event => {
 codeInput.addEventListener('input', () => {
   codeInput.value = normaliseCode(codeInput.value)
 })
-startButton.addEventListener('click', () => session?.start())
 $('leave').addEventListener('click', leaveRoom)
 addEventListener('hashchange', readLink)
 

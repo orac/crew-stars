@@ -3,53 +3,117 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0d1026" />
+    <meta name="theme-color" content="#1b1c1a" />
     <title>Crew Stars</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- Materials shared by every drawn control. -->
+    <svg class="materials" width="0" height="0" aria-hidden="true">
+      <defs>
+        <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fbfbf8" /><stop offset=".42" stop-color="#a9adab" />
+          <stop offset=".52" stop-color="#565b5b" /><stop offset=".75" stop-color="#b9bdba" />
+          <stop offset="1" stop-color="#72787a" />
+        </linearGradient>
+        <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#70767a" /><stop offset=".3" stop-color="#e4e6e3" />
+          <stop offset=".6" stop-color="#a0a5a6" /><stop offset="1" stop-color="#5a6063" />
+        </linearGradient>
+        <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f7e3a0" /><stop offset=".45" stop-color="#b98a35" />
+          <stop offset=".6" stop-color="#8a6120" /><stop offset="1" stop-color="#dcb767" />
+        </linearGradient>
+        <linearGradient id="fader" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#55534f" /><stop offset=".45" stop-color="#1d1c1b" />
+          <stop offset=".55" stop-color="#1d1c1b" /><stop offset="1" stop-color="#55534f" />
+        </linearGradient>
+        <linearGradient id="guard" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#f0523c" /><stop offset=".5" stop-color="#b81f14" />
+          <stop offset="1" stop-color="#7a0f09" />
+        </linearGradient>
+        <linearGradient id="plasma" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#7d2fd0" /><stop offset=".5" stop-color="#ffd9ff" />
+          <stop offset="1" stop-color="#7d2fd0" />
+        </linearGradient>
+        <radialGradient id="bakelite" cx=".35" cy=".3" r=".8">
+          <stop offset="0" stop-color="#6d6a65" /><stop offset=".5" stop-color="#2b2a28" />
+          <stop offset="1" stop-color="#0e0e0d" />
+        </radialGradient>
+        <radialGradient id="redball" cx=".35" cy=".28" r=".8">
+          <stop offset="0" stop-color="#ffb9a6" /><stop offset=".25" stop-color="#e8402c" />
+          <stop offset=".7" stop-color="#a31409" /><stop offset="1" stop-color="#560702" />
+        </radialGradient>
+        <radialGradient id="chromeball" cx=".38" cy=".3" r=".8">
+          <stop offset="0" stop-color="#fff" /><stop offset=".4" stop-color="#b9bdbb" />
+          <stop offset="1" stop-color="#4a4f51" />
+        </radialGradient>
+        <radialGradient id="slime" cx=".35" cy=".3" r=".8">
+          <stop offset="0" stop-color="#d6e36a" /><stop offset=".5" stop-color="#7f9a1c" />
+          <stop offset="1" stop-color="#46590c" />
+        </radialGradient>
+        <pattern id="hazard" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="12" height="12" fill="#1a1813" /><rect width="6" height="12" fill="#f2b90f" />
+        </pattern>
+      </defs>
+    </svg>
+
     <main>
       <h1>Crew Stars</h1>
 
       <section id="home">
-        <label for="name">Your name</label>
-        <input id="name" maxlength="20" autocomplete="off" />
+        <div class="plate bone">
+          <label for="name">Your name</label>
+          <input id="name" maxlength="20" autocomplete="off" />
+        </div>
 
-        <button id="create" type="button">Create a room</button>
+        <div class="plate teal">
+          <h2>New ship</h2>
+          <button id="create" class="cap amber" type="button">Create a room</button>
+        </div>
 
-        <p class="or">or</p>
-
-        <form id="join-form">
+        <form id="join-form" class="plate grey">
           <label for="code">Room code</label>
           <input
             id="code"
             class="code"
             maxlength="4"
-            placeholder="····"
+            placeholder="----"
             autocomplete="off"
             autocapitalize="characters"
             autocorrect="off"
             spellcheck="false"
           />
-          <button type="submit">Join room</button>
+          <button type="submit" class="cap bone">Join room</button>
         </form>
         <p id="home-error" class="error" role="alert"></p>
       </section>
 
       <section id="room" hidden>
-        <h2>Room code</h2>
-        <p id="room-code" class="code"></p>
-        <div id="qr" role="img" aria-label="QR code linking to this room"></div>
+        <div class="plate teal">
+          <h2>Room code</h2>
+          <div class="code-row">
+            <p id="room-code" class="code readout"></p>
+            <div id="qr" role="img" aria-label="QR code linking to this room"></div>
+          </div>
+        </div>
 
-        <h2>Crew <span id="count"></span></h2>
-        <ul id="crew"></ul>
-        <p id="waiting"></p>
+        <div class="plate bone">
+          <h2>Crew <span id="count"></span></h2>
+          <ul id="crew"></ul>
+          <p id="waiting"></p>
+        </div>
 
-        <button id="start" type="button"></button>
+        <div class="plate hazard">
+          <div class="plate grey launch">
+            <button id="start" type="button"><span id="start-label"></span></button>
+            <p id="start-hint" aria-live="polite"></p>
+          </div>
+        </div>
 
-        <p id="relays" class="muted"></p>
         <p id="room-error" class="error" role="alert"></p>
-        <button id="leave" type="button" class="secondary">Leave room</button>
+        <p id="relays" class="muted"></p>
+        <button id="leave" type="button" class="cap dark">Leave room</button>
       </section>
     </main>
 

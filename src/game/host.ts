@@ -1,7 +1,7 @@
 import {KIND_LIST, KINDS, pick, shuffle, type Kind, type Random} from './kinds.ts'
-import type {Control, Down, GaugeInfo, Panel, Up} from './protocol.ts'
-import {createStats} from './stats.ts'
-import {controlNames, gaugeNames, MAX_GAUGES} from './words.ts'
+import type {Control, Down, GaugeInfo, News, Panel, Up} from './protocol.ts'
+import {createRecord, giveAwards} from './awards.ts'
+import {controlNames, gaugeNames, MAX_GAUGES, objectNames} from './words.ts'
 
 // ---- Difficulty. These are the numbers to fiddle with after a play test. ----
 export const TUNING = {
@@ -11,7 +11,7 @@ export const TUNING = {
   /** Extra time after the visible countdown ends, to be kind to slow networks. */
   grace: 0.4,
   /** Multiplies each kind's `seconds`. */
-  pace: (level: number) => Math.max(0.5, 1.4 * 0.91 ** (level - 1)),
+  pace: (level: number) => Math.max(0.5, 1.4 * 0.93 ** (level - 1)),
   /** Completed orders needed to clear a level. */
   goal: (level: number, crew: number) => Math.round(crew * (4 + 0.5 * Math.min(level, 8))),
   /** Rows of controls per player. */
@@ -21,26 +21,42 @@ export const TUNING = {
   missDamage: (crew: number) => 100 / (3 + 1.2 * crew),
   doneRepair: 3,
   gauges: (level: number, crew: number) =>
-    level < 2 ? 0 : Math.min(crew, MAX_GAUGES, 1 + Math.floor((level - 2) / 3) + (crew >= 5 ? 1 : 0)),
-  gaugeWidth: (level: number) => Math.max(0.22, 0.44 - 0.02 * level),
+    level < 5 ? 0 : Math.min(crew, MAX_GAUGES, 1 + Math.floor((level - 5) / 3) + (crew >= 5 ? 1 : 0)),
+  /** First level where some gauges are worked by a valve instead of buttons. */
+  valvesFrom: 6,
+  gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
   /** How violently the gauge's drift changes. */
-  gaugeWander: (level: number) => 0.028 + 0.006 * level,
-  nudge: 0.07,
-  /** Seconds out of the safe zone before it starts to hurt, then hull/second. */
-  gaugeGrace: 2,
-  gaugeDamage: 2.5
+  gaugeWander: (level: number) => 0.03 + 0.003 * level,
+  /** The most one press or bit of a turn can move a gauge. */
+  maxNudge: 0.07,
+  /**
+   * Progress per second from all gauges together, if each is dead centre. It
+   * falls to zero at the edge of the safe zone and carries on down outside.
+   */
+  gaugeBoost: (crew: number) => 0.035 * crew,
+  /** The worst a gauge can do, as a multiple of the best. */
+  worstBoost: -1.5,
+  /** Launch keys: first level, and seconds between goes. */
+  keysFrom: 7,
+  keysEvery: 18,
+  keySeconds: 22,
+  /** How far apart, in seconds, two turns can be and still count as together. */
+  keyWindow: 0.8,
+  /** Worth two ordinary orders, as it occupies two people. */
+  keyProgress: 2
 }
 
 const STATUS_INTERVAL = 0.2
 
-type Order = {holder: string; control: Control; owner: string; value: string; allowed: number; elapsed: number}
+export type Order = {holder: string; control: Control; owner: string; value: string; allowed: number; elapsed: number}
 type Gauge = GaugeInfo & {
   watcher: string
   nudger: string
   value: number
   speed: number
-  outside: number
+  valve: boolean
 }
+type Keys = {players: [string, string]; allowed: number; elapsed: number; first: {player: string; at: number} | null}
 
 /**
  * The authoritative game, run on one player's phone. It knows nothing of the
@@ -48,9 +64,12 @@ type Gauge = GaugeInfo & {
  */
 export const createHost = (
   send: (player: string, message: Down) => void,
+  nameOf: (player: string) => string,
   random: Random = Math.random
 ) => {
-  const stats = createStats()
+  /** Who did what: this level, and over the whole game. */
+  let record = createRecord()
+  const fullRecord = createRecord()
   const timesDealt = new Map<Kind, number>()
 
   let phase: 'intro' | 'play' | 'report' | 'over' = 'over'
@@ -68,8 +87,11 @@ export const createHost = (
   let hull = 100
   let progress = 0
   let goal = 0
-  let gaugeTime = 0
-  let gaugeSafeTime = 0
+  let boost = 0
+  let keys: Keys | null = null
+  /** Picked for the next keys, and just finishing what they're doing. */
+  let keyPair: [string, string] | null = null
+  let keysIn = 0
   let lastReport: Down | null = null
 
   const active = () => [...panels.keys()].filter(player => present.has(player))
@@ -90,10 +112,10 @@ export const createHost = (
   }
 
   const dealPanel = (rows: number): Kind[] => {
-    const kinds: Kind[] = [deal(true)]
-    // Tracing gets two of three rows, as fingers need the room.
-    const rowsLeft = rows - (kinds[0] === 'trace' && rows > 2 ? 2 : 1)
-    for (let singles = rowsLeft * 2; singles > 0; singles--) kinds.push(deal(false, kinds))
+    // Everyone gets action buttons: they're quick, and the verbs keep them varied.
+    const kinds: Kind[] = [deal(true), 'actions']
+    timesDealt.set('actions', 1)
+    while (kinds.length < rows * 2 - 1) kinds.push(deal(false, kinds))
     return shuffle(kinds, random)
   }
 
@@ -114,7 +136,7 @@ export const createHost = (
         nudger: crew[(i + 1) % crew.length],
         value: low + width / 2,
         speed: 0,
-        outside: 0
+        valve: level === TUNING.valvesFrom || (level > TUNING.valvesFrom && random() < 0.5)
       }
     })
 
@@ -122,11 +144,13 @@ export const createHost = (
     const plans = crew.map(player => {
       const gauge = gauges.find(({watcher}) => watcher === player)
       const nudger = gauges.find(({nudger}) => nudger === player)
-      // Someone with both gauge jobs has less room, and enough on their plate.
-      const rows = gauge && nudger ? 2 : TUNING.rows(level)
+      // Gauge duty takes up room and attention, so there's less else to do.
+      const rows = gauge || nudger ? 2 : TUNING.rows(level)
       return {player, gauge, nudger, rows, kinds: dealPanel(rows)}
     })
     const names = controlNames(plans.reduce((sum, {kinds}) => sum + kinds.length, 0), random)
+    const objects = objectNames(crew.length, random)
+    let nextId = 0
 
     panels = new Map(
       plans.map(({player, gauge, nudger, rows, kinds}) => [
@@ -135,9 +159,9 @@ export const createHost = (
           rows,
           controls: kinds.map(kind => {
             const options = KINDS[kind].options(random)
-            const name = names.pop()!
+            const name = (kind === 'actions' ? objects : names).pop()!
             return {
-              id: `c${names.length}`,
+              id: `c${nextId++}`,
               kind,
               name,
               options,
@@ -145,7 +169,7 @@ export const createHost = (
             }
           }),
           gauge: gauge ? {id: gauge.id, name: gauge.name, low: gauge.low, high: gauge.high} : null,
-          nudger: nudger ? {id: nudger.id, name: nudger.name} : null
+          nudger: nudger ? {id: nudger.id, name: nudger.name, valve: nudger.valve} : null
         }
       ])
     )
@@ -157,19 +181,27 @@ export const createHost = (
     ready = new Set()
     hull = 100
     progress = 0
+    boost = 0
+    keys = keyPair = null
+    keysIn = 6
+    record = createRecord()
     goal = TUNING.goal(level, crew.length)
     introLeft = TUNING.introSeconds
     phase = 'intro'
 
     const dealt = new Set(plans.flatMap(({kinds}) => kinds))
     const fresh = [...dealt].filter(kind => !seenKinds.has(kind))
+    const news: News[] = []
+    if (gauges.length && !TUNING.gauges(level - 1, crew.length)) news.push('gauges')
+    if (gauges.length && level === TUNING.valvesFrom) news.push('valves')
+    if (crew.length > 1 && level === TUNING.keysFrom) news.push('keys')
     for (const [player, panel] of panels) {
       send(player, {
         t: 'level',
         level,
         panel,
         fresh,
-        firstGauge: gauges.length > 0 && TUNING.gauges(level - 1, crew.length) === 0,
+        news,
         introMs: introLeft * 1000
       })
     }
@@ -224,14 +256,18 @@ export const createHost = (
       report: {
         cleared,
         level,
-        stats: stats.list(),
-        gaugeSafe: gaugeTime ? gaugeSafeTime / gaugeTime : null
+        awards: giveAwards(cleared ? record : fullRecord, nameOf, random)
       }
     }
     broadcast(lastReport)
   }
 
+  /** 1 in the middle of the safe zone, 0 at its edges, negative outside. */
+  const gaugeQuality = ({value, low, high}: Gauge) =>
+    Math.max(TUNING.worstBoost, 1 - Math.abs(value - (low + high) / 2) / ((high - low) / 2))
+
   const moveGauges = (dt: number) => {
+    let total = 0
     for (const gauge of gauges) {
       // It's only fair while both halves of the partnership are here.
       if (!present.has(gauge.watcher) || !present.has(gauge.nudger)) continue
@@ -244,22 +280,64 @@ export const createHost = (
         gauge.speed = 0
       }
 
-      gaugeTime += dt
-      if (gauge.value >= gauge.low && gauge.value <= gauge.high) {
-        gauge.outside = 0
-        gaugeSafeTime += dt
-      } else {
-        gauge.outside += dt
-        if (gauge.outside > TUNING.gaugeGrace) hull -= TUNING.gaugeDamage * dt
+      const share = gaugeQuality(gauge)
+      total += share
+      for (const r of [record, fullRecord]) r.gauge(gauge.watcher, gauge.nudger, share, dt)
+    }
+    boost = gauges.length ? total / gauges.length : 0
+    progress = Math.max(0, progress + boost * TUNING.gaugeBoost(panels.size) * dt)
+  }
+
+  const endKeys = (outcome: 'done' | 'missed' | 'void') => {
+    if (!keys) return
+    for (const player of keys.players) {
+      nextOrderIn.set(player, TUNING.breather)
+      send(player, {t: 'result', outcome})
+    }
+    keys = null
+    keysIn = TUNING.keysEvery
+  }
+
+  const desync = () => {
+    if (!keys) return
+    keys.first = null
+    for (const r of [record, fullRecord]) r.keys(keys.players, false)
+    keys.players.forEach(player => send(player, {t: 'desync'}))
+  }
+
+  const runKeys = (dt: number) => {
+    if (keys) {
+      keys.elapsed += dt
+      if (keys.first && keys.elapsed - keys.first.at > TUNING.keyWindow) desync()
+      if (keys.elapsed > keys.allowed + TUNING.grace) {
+        hull -= TUNING.missDamage(panels.size)
+        endKeys('missed')
       }
+    } else if (keyPair) {
+      // Let both finish their current orders first.
+      if (keyPair.some(player => orders.has(player))) return
+      const allowed = TUNING.keySeconds * TUNING.pace(level)
+      keys = {players: keyPair, allowed, elapsed: 0, first: null}
+      const [a, b] = keyPair
+      send(a, {t: 'key', partner: nameOf(b), ms: allowed * 1000})
+      send(b, {t: 'key', partner: nameOf(a), ms: allowed * 1000})
+      keyPair = null
+    } else if (level >= TUNING.keysFrom && active().length > 1) {
+      keysIn -= dt
+      if (keysIn <= 0) keyPair = shuffle(active(), random).slice(0, 2) as [string, string]
     }
   }
 
   const waitingFor = () => active().filter(player => !ready.has(player))
 
   return {
-    /** Starts a new game with whoever is present. */
-    start: startLevel,
+    /** Starts a new game with whoever is present, skipping ahead if asked. */
+    start(first = 1) {
+      level = first - 1
+      // Skipped levels' controls aren't news; just this level's.
+      for (const kind of KIND_LIST) if (KINDS[kind].level < first) timesDealt.set(kind, 1)
+      startLevel()
+    },
 
     /** Says who is around. Anyone new joins in from the next level. */
     setPresent(players: Iterable<string>) {
@@ -281,6 +359,8 @@ export const createHost = (
           endOrder(order, 'void')
         }
       }
+      if (keys?.players.some(player => !present.has(player))) endKeys('void')
+      if (keyPair?.some(player => !present.has(player))) keyPair = null
     },
 
     receive(player: string, message: Up) {
@@ -290,8 +370,23 @@ export const createHost = (
       } else if (message.t === 'nudge' && phase === 'play') {
         const gauge = gauges.find(({id}) => id === message.gauge)
         if (gauge?.nudger !== player) return
-        gauge.value = Math.min(1, Math.max(0, gauge.value + (message.up ? 1 : -1) * TUNING.nudge))
-        gauge.speed *= 0.5
+        if (!Number.isFinite(message.amount)) return
+        const amount = Math.min(TUNING.maxNudge, Math.max(-TUNING.maxNudge, message.amount))
+        gauge.value = Math.min(1, Math.max(0, gauge.value + amount))
+        // A firm push also takes the wind out of the drift.
+        gauge.speed *= 1 - 0.5 * Math.abs(amount / TUNING.maxNudge)
+      } else if (message.t === 'key' && phase === 'play') {
+        if (!keys?.players.includes(player)) return
+        if (!keys.first) {
+          keys.first = {player, at: keys.elapsed}
+        } else if (keys.first.player !== player) {
+          // A late second turn can arrive just before the tick that would catch it.
+          if (keys.elapsed - keys.first.at > TUNING.keyWindow) return desync()
+          for (const r of [record, fullRecord]) r.keys(keys.players, true)
+          progress += TUNING.keyProgress
+          hull = Math.min(100, hull + TUNING.doneRepair)
+          endKeys('done')
+        }
       } else if (message.t === 'act' && (phase === 'play' || phase === 'intro')) {
         const control = panels.get(player)?.controls.find(({id}) => id === message.control)
         if (!control) return
@@ -302,8 +397,13 @@ export const createHost = (
         const order = [...orders.values()].find(
           ({control: {id}, value}) => id === control.id && value === message.value
         )
-        if (!order) return
-        stats.done(control.kind, order.elapsed, order.allowed)
+        if (!order) {
+          if (!KINDS[control.kind].gradual) {
+            for (const r of [record, fullRecord]) r.stray(player)
+          }
+          return
+        }
+        for (const r of [record, fullRecord]) r.done(order)
         progress++
         hull = Math.min(100, hull + TUNING.doneRepair)
         endOrder(order, 'done')
@@ -321,17 +421,18 @@ export const createHost = (
         for (const order of [...orders.values()]) {
           order.elapsed += dt
           if (order.elapsed > order.allowed + TUNING.grace) {
-            stats.missed(order.control.kind)
+            for (const r of [record, fullRecord]) r.missed(order)
             hull -= TUNING.missDamage(panels.size)
             endOrder(order, 'missed')
           }
         }
         for (const player of active()) {
-          if (orders.has(player)) continue
+          if (orders.has(player) || keyPair?.includes(player) || keys?.players.includes(player)) continue
           const wait = (nextOrderIn.get(player) ?? 0) - dt
           nextOrderIn.set(player, wait)
           if (wait <= 0) issueOrder(player)
         }
+        runKeys(dt)
         moveGauges(dt)
       } else if (!waitingFor().length && present.size) {
         startLevel()
@@ -347,7 +448,8 @@ export const createHost = (
             hull: Math.max(0, hull),
             progress,
             goal,
-            gauge: gauges.find(({watcher}) => watcher === player)?.value ?? null
+            gauge: gauges.find(({watcher}) => watcher === player)?.value ?? null,
+            boost
           })
         }
       }

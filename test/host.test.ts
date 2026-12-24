@@ -3,8 +3,8 @@ import {test} from 'node:test'
 import {createHost, TUNING} from '../src/game/host.ts'
 import {KINDS} from '../src/game/kinds.ts'
 import type {Down, Panel} from '../src/game/protocol.ts'
-import {consistentlyFast, consistentlyMissed} from '../src/game/stats.ts'
-import {controlNames} from '../src/game/words.ts'
+import {createRecord, giveAwards} from '../src/game/awards.ts'
+import {controlNames, objectNames} from '../src/game/words.ts'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -13,15 +13,19 @@ const seeded = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
 }
 
+const nameOf = (id: string) => `Name of ${id}`
+
 type Level = Extract<Down, {t: 'level'}>
 type Bots = {
   /** Seconds to carry out an order, or null to ignore it. */
   react: (level: number) => number | null
   nudge?: boolean
+  /** Seconds between the pair's turns. */
+  keyGap?: number
 }
 
 /** Plays with bots that hear every order. Returns what they were sent. */
-const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, maxSeconds = 3000) => {
+const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first = 1, maxSeconds = 3000) => {
   const random = seeded(seed)
   const panels = new Map<string, Panel>()
   const log: {to: string; message: Down}[] = []
@@ -57,16 +61,19 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, maxSec
       const middle = (gauge!.low + gauge!.high) / 2
       const nudger = [...panels].find(([, panel]) => panel.nudger?.id === gauge!.id)![0]
       if (Math.abs(message.gauge - middle) > 0.1) {
-        const up = message.gauge < middle
-        pending.push({at: now, run: () => host.receive(nudger, {t: 'nudge', gauge: gauge!.id, up})})
+        const amount = message.gauge < middle ? 0.07 : -0.07
+        pending.push({at: now, run: () => host.receive(nudger, {t: 'nudge', gauge: gauge!.id, amount})})
       }
+    } else if (message.t === 'key') {
+      const second = log.at(-2)?.message.t === 'key'
+      pending.push({at: now + 2 + (second ? bots.keyGap ?? 0 : 0), run: () => host.receive(to, {t: 'key'})})
     } else if (message.t === 'report' && message.report.cleared) {
       pending.push({at: now, run: () => host.receive(to, {t: 'ready'})})
     }
-  }, random)
+  }, nameOf, random)
 
   host.setPresent(crew)
-  host.start()
+  host.start(first)
   while (!host.isOver() && !finished && now < maxSeconds) {
     now += 0.1
     host.tick(0.1)
@@ -90,7 +97,7 @@ for (const size of [1, 2, 3, 5, 8]) {
       message.panel.controls.forEach(({kind}) => kinds.add(kind))
       const cells = message.panel.controls.reduce(
         (sum, {kind}) =>
-          sum + (kind === 'trace' && message.panel.rows > 2 ? 4 : KINDS[kind].wide ? 2 : 1), 0)
+          sum + (KINDS[kind].wide ? 2 : 1), 0)
       assert.equal(cells, message.panel.rows * 2, 'panel is exactly full')
       const {controls} = message.panel
       assert.equal(new Set(controls.map(({kind}) => kind)).size, controls.length, 'no repeats')
@@ -104,7 +111,7 @@ test('a crew that ignores everything loses the first level and hears why', () =>
   assert.equal(level, 1)
   const last = log.at(-1)!.message
   assert.ok(last.t === 'report' && !last.report.cleared)
-  assert.ok(last.t === 'report' && last.report.stats.every(({missed, done}) => missed && !done))
+  assert.ok(last.t === 'report' && last.report.awards.length)
 })
 
 test('each gauge is watched and nudged by different people', () => {
@@ -113,7 +120,7 @@ test('each gauge is watched and nudged by different people', () => {
   const watchers = levels.filter(({message}) => message.panel.gauge)
   assert.ok(watchers.length)
   for (const {to, message} of watchers) {
-    assert.ok(message.level >= 2)
+    assert.ok(message.level >= 5)
     const nudgers = levels.filter(
       other => other.message.level === message.level && other.message.panel.nudger?.id === message.panel.gauge!.id)
     assert.equal(nudgers.length, 1)
@@ -132,7 +139,7 @@ test('orders never ask for a setting the control already has', () => {
       for (const [name, state] of settings)
         if (state && message.text.includes(name))
           assert.ok(!message.text.endsWith(` ${state}`) && !message.text.startsWith(`Switch ${state} `), message.text)
-  }, seeded(9))
+  }, nameOf, seeded(9))
   host.setPresent(['a', 'b'])
   host.start()
   for (let i = 0; i < 1500; i++) host.tick(0.1)
@@ -141,7 +148,7 @@ test('orders never ask for a setting the control already has', () => {
 
 test('losing a player voids orders for their controls, and play goes on', () => {
   const sent: {to: string; message: Down}[] = []
-  const host = createHost((to, message) => sent.push({to, message}), seeded(2))
+  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(2))
   host.setPresent(['a', 'b'])
   host.start()
   for (let i = 0; i < TUNING.introSeconds * 10 + 20; i++) host.tick(0.1)
@@ -153,18 +160,95 @@ test('losing a player voids orders for their controls, and play goes on', () => 
   assert.ok(sent.some(({message}) => message.t === 'order'))
 })
 
-test('verdicts need consistency, not a single fluke', () => {
-  const stat = {kind: 'trace', seconds: 3, share: 0.2} as const
-  assert.equal(consistentlyFast([{...stat, done: 1, missed: 0}]).length, 0)
-  assert.equal(consistentlyFast([{...stat, done: 3, missed: 0}]).length, 1)
-  assert.equal(consistentlyFast([{...stat, done: 3, missed: 1}]).length, 0)
-  assert.equal(consistentlyMissed([{...stat, done: 0, missed: 1}]).length, 0)
-  assert.equal(consistentlyMissed([{...stat, done: 2, missed: 2}]).length, 1)
+const gaugeRun = (offset: number) => {
+  // Level 5 with nobody pressing anything, and the needle held in one place.
+  let info: Panel['gauge'] = null
+  let nudger = ''
+  let gauge = 0
+  let progress = 0
+  const host = createHost((to, message) => {
+    if (message.t === 'level' && message.panel.gauge) info = message.panel.gauge
+    if (message.t === 'level' && message.panel.nudger) nudger = to
+    if (message.t === 'status') {
+      gauge = message.gauge ?? gauge
+      progress = message.progress
+    }
+  }, nameOf, seeded(6))
+  host.setPresent(['a', 'b'])
+  host.start(5)
+  const {low, high} = info!
+  const goal = (low + high) / 2 + offset * (high - low) / 2
+  const history: number[] = []
+  for (let i = 0; i < TUNING.introSeconds * 10 + 100; i++) {
+    host.tick(0.1)
+    host.receive(nudger, {t: 'nudge', gauge: info!.id, amount: goal - gauge})
+    history.push(progress)
+  }
+  return history
+}
+
+test('a centred gauge speeds the ship up, more than one near the edge', () => {
+  const centred = gaugeRun(0).at(-1)!
+  const edge = gaugeRun(0.8).at(-1)!
+  assert.ok(centred > edge && edge >= 0, `${centred} > ${edge}`)
+  assert.ok(centred > 0.4)
+})
+
+test('a gauge out of the zone undoes progress, but never below nothing', () => {
+  assert.equal(gaugeRun(1.8).at(-1), 0)
+})
+
+test('launch keys work together, and only together', () => {
+  const together = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 0.3}, 8, 7)
+  const apart = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 1.5}, 7, 7)
+  const count = ({log}: typeof apart, t: Down['t']) => log.filter(({message}) => message.t === t).length
+  assert.ok(count(together, 'key') >= 2)
+  assert.equal(count(together, 'desync'), 0)
+  assert.ok(count(apart, 'desync') >= 2)
+
+  // Nobody with a key also has an order to shout.
+  const occupied = new Set<string>()
+  for (const {to, message} of together.log) {
+    if (message.t === 'key') {
+      assert.match(message.partner, /^Name of/)
+      occupied.add(to)
+    }
+    if (message.t === 'result' || message.t === 'level') occupied.delete(to)
+    if (message.t === 'order') assert.ok(!occupied.has(to))
+  }
+})
+
+test('new mechanics arrive one at a time', () => {
+  const {log} = play(['a', 'b', 'c'], 8, {react: () => 3, nudge: true}, 9)
+  const news = new Map<number, string[]>()
+  for (const {message} of log) if (message.t === 'level') news.set(message.level, message.news)
+  assert.deepEqual([5, 6, 7].map(level => news.get(level)), [['gauges'], ['valves'], ['keys']])
+  assert.ok([1, 2, 3, 4, 8, 9].every(level => !news.get(level)!.length))
+})
+
+test('awards go to those who stand out, and to nobody for a fluke', () => {
+  const order = (holder: string, owner: string, elapsed: number) => ({
+    holder, owner, elapsed, allowed: 20, value: '',
+    control: {id: 'x', kind: 'dial', name: 'Moist Bagpipe', options: [], state: ''}
+  } as const)
+  const record = createRecord()
+  record.done(order('a', 'b', 2))
+  record.missed(order('b', 'a', 20))
+  assert.deepEqual(giveAwards(record, nameOf, seeded(1)), [])
+
+  for (let i = 0; i < 3; i++) {
+    record.done(order('a', 'b', 2))
+    record.missed(order('b', 'a', 20))
+  }
+  const awards = giveAwards(record, nameOf, seeded(1))
+  assert.equal(new Set(awards.map(({who}) => who)).size, 2)
+  assert.ok(awards.some(({why}) => why.includes('Moist Bagpipe') || why.includes('4 orders')))
 })
 
 test('control names are unique, even for a huge crew', () => {
   const names = controlNames(100, seeded(3))
   assert.equal(new Set(names).size, 100)
+  assert.equal(new Set(objectNames(70, seeded(3))).size, 70)
 })
 
 test('a phone that dozes through the end of a level still gets the report', () => {
@@ -173,7 +257,7 @@ test('a phone that dozes through the end of a level still gets the report', () =
   const host = createHost((to, message) => {
     sent.push({to, message})
     if (message.t === 'level') panels.set(to, message.panel)
-  }, seeded(5))
+  }, nameOf, seeded(5))
   host.setPresent(['a'])
   host.start()
   host.setPresent(['a', 'late'])

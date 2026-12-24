@@ -1,4 +1,4 @@
-// Joins the game to the room. One phone (whoever pressed Start) hosts; the
+// Joins the game to the room. One phone, picked by the lobby, hosts; the
 // others send it what they do and it sends back what they should see.
 import type {Room} from 'trystero'
 import {createHost, type Host} from './host.ts'
@@ -17,6 +17,7 @@ export const createGame = (
   self: string,
   code: string,
   root: HTMLElement,
+  nameOf: (peer: string) => string,
   on: {
     status: (status: GameStatus) => void
     hostLeft: () => void
@@ -63,7 +64,7 @@ export const createGame = (
   const receive = (from: string, message: Down) => {
     lastHeard.set(from, performance.now())
     if (message.t === 'level' || message.t === 'busy') {
-      // If two people press Start at once, everyone settles on the lower ID.
+      // If two phones somehow both start, everyone settles on the lower ID.
       if (hostId && !over && from !== hostId && from > hostId) return
       if (from !== self) stopHosting()
       hostId = from
@@ -96,16 +97,16 @@ export const createGame = (
     ]
   }
 
-  const start = () => {
+  const start = (level = 1) => {
     if (hostId && !over) return
     const now = performance.now()
     for (const peer of Object.keys(room.getPeers())) lastHeard.set(peer, now)
-    const hosting = createHost(toPlayer)
+    const hosting = createHost(toPlayer, nameOf)
     host = hosting
     hostId = self
     over = false
     hosting.setPresent(crew())
-    hosting.start()
+    hosting.start(level)
 
     let last = now
     hostTimer = window.setInterval(() => {

@@ -1,5 +1,5 @@
 import type {Kind} from './kinds.ts'
-import type {ActionStat} from './stats.ts'
+import type {Award} from './awards.ts'
 
 export type Control = {
   id: string
@@ -10,7 +10,7 @@ export type Control = {
   state: string
 }
 export type GaugeInfo = {id: string; name: string; low: number; high: number}
-export type NudgerInfo = {id: string; name: string}
+export type NudgerInfo = {id: string; name: string; valve: boolean}
 
 export type Panel = {
   rows: number
@@ -23,10 +23,11 @@ export type Panel = {
 export type Report = {
   cleared: boolean
   level: number
-  stats: ActionStat[]
-  /** Share of time gauges spent in the safe zone, or null if there were none. */
-  gaugeSafe: number | null
+  awards: Award[]
 }
+
+/** Things worth a mention in the briefing besides new kinds of control. */
+export type News = 'gauges' | 'valves' | 'keys'
 
 /** Host → player. */
 export type Down =
@@ -34,11 +35,15 @@ export type Down =
   | {t: 'busy'}
   /** The game has ended, for anyone who didn't get the final report. */
   | {t: 'idle'}
-  | {t: 'level'; level: number; panel: Panel; fresh: Kind[]; firstGauge: boolean; introMs: number}
+  | {t: 'level'; level: number; panel: Panel; fresh: Kind[]; news: News[]; introMs: number}
   | {t: 'order'; text: string; ms: number}
+  /** Turn your launch key at the same moment as `partner`. */
+  | {t: 'key'; partner: string; ms: number}
+  /** You and your partner turned your keys too far apart. */
+  | {t: 'desync'}
   | {t: 'result'; outcome: 'done' | 'missed' | 'void'}
   | {t: 'nice'; control: string}
-  | {t: 'status'; hull: number; progress: number; goal: number; gauge: number | null}
+  | {t: 'status'; hull: number; progress: number; goal: number; gauge: number | null; boost: number}
   | {t: 'report'; report: Report}
   | {t: 'waiting'; count: number}
 
@@ -46,5 +51,6 @@ export type Down =
 export type Up =
   | {t: 'here'}
   | {t: 'act'; control: string; value: string}
-  | {t: 'nudge'; gauge: string; up: boolean}
+  | {t: 'nudge'; gauge: string; amount: number}
+  | {t: 'key'}
   | {t: 'ready'}
