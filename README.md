@@ -28,3 +28,8 @@ won't work; a phone hotspot is a good alternative.
 
 To use other relays, set `VITE_RELAY_URLS` (comma-separated) when running or
 building.
+
+## Deployment
+
+Pushing to `main` builds and publishes the site to GitHub Pages. This needs
+Settings → Pages → Source set to "GitHub Actions".
