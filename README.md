@@ -31,5 +31,5 @@ building.
 
 ## Deployment
 
-Pushing to `main` builds and publishes the site to GitHub Pages. This needs
+Pushing to `main` (or, for now, `claude/upbeat-maxwell-2ad1gd`) builds and publishes the site to GitHub Pages. This needs
 Settings → Pages → Source set to "GitHub Actions".
