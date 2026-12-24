@@ -576,7 +576,7 @@ const automatic: Mount = (root, {state, preview}, emit) => {
   })
 }
 
-/** A lamp in the shape of an arrow round a dial, clockwise from the top or the other way. */
+/** An arrow round a dial, clockwise from the top or the other way. Hidden unless it has the class `now`. */
 const turnArrow = (svg: SVGSVGElement, cx: number, cy: number, radius: number, way: 1 | -1, end = 66) => {
   const at = (degrees: number, reach: number) => {
     const angle = (way * degrees * Math.PI) / 180
@@ -587,7 +587,7 @@ const turnArrow = (svg: SVGSVGElement, cx: number, cy: number, radius: number, w
   const d = `M${at(17, radius)}A${radius} ${radius} 0 0 ${way === 1 ? 1 : 0} ${at(end, radius)}`
     + `M${at(end - back, radius - 8)}L${at(end + 2, radius)}L${at(end - back - 2, radius + 8)}`
   draw(group, 'path', {d, class: 'casing'})
-  draw(group, 'path', {d, class: 'light'})
+  draw(group, 'path', {d, class: 'face'})
   return group
 }
 
@@ -601,7 +601,7 @@ const safe: Mount = (root, {digits}, emit, signal) => {
   display.setAttribute('aria-label', 'Start again')
   const svg = canvas(root, 140, 116)
 
-  // Two lamps, of which the lit one says which way to turn.
+  // Only the one that says which way to turn now is shown.
   const arrows = {1: turnArrow(svg, CX, CY, 57, 1), [-1]: turnArrow(svg, CX, CY, 57, -1)} as Record<1 | -1, SVGElement>
 
   draw(svg, 'circle', {cx: CX + 2, cy: CY + 3, r: 47, fill: '#000', opacity: 0.35})
@@ -645,7 +645,7 @@ const safe: Mount = (root, {digits}, emit, signal) => {
     const moved = !done && Math.round(travel() / STEP) > 0
     display.textContent = (code + (moved ? number() : '')).padEnd(digits, '_')
     for (const way of [1, -1] as const) {
-      arrows[way].classList.toggle('lit', !done && way === direction)
+      arrows[way].classList.toggle('now', !done && way === direction)
     }
   }
   const reset = () => {
@@ -773,11 +773,11 @@ const phone: Mount = (root, {digits}, emit, signal) => {
   // Pull it round clockwise, then let it spring back.
   const pull = turnArrow(svg, CX, CY, 63, 1, 48)
   const spring = turnArrow(svg, CX, CY, 63, -1, 48)
-  const light = (returning: boolean) => {
-    pull.classList.toggle('lit', !returning)
-    spring.classList.toggle('lit', returning)
+  const point = (returning: boolean) => {
+    pull.classList.toggle('now', !returning)
+    spring.classList.toggle('now', returning)
   }
-  light(false)
+  point(false)
 
   let turned = 0
   let held: (typeof holes)[number] | null = null
@@ -791,8 +791,8 @@ const phone: Mount = (root, {digits}, emit, signal) => {
   /** The spring takes it back, clicking once for each number it passes. */
   const goBack = () => {
     cancelAnimationFrame(frame)
-    if (!turned) return light(false)
-    light(true)
+    if (!turned) return point(false)
+    point(true)
     let before = performance.now()
     const step = (now: number) => {
       const next = Math.max(0, turned - Math.max(0, now - before) * 0.55)
@@ -800,7 +800,7 @@ const phone: Mount = (root, {digits}, emit, signal) => {
       if (Math.floor(next / GAP) < Math.floor(turned / GAP)) tick()
       turn(next)
       if (next) frame = requestAnimationFrame(step)
-      else light(false)
+      else point(false)
     }
     frame = requestAnimationFrame(step)
   }
@@ -818,7 +818,7 @@ const phone: Mount = (root, {digits}, emit, signal) => {
       if (!held) return
       cancelAnimationFrame(frame)
       turn(0)
-      light(false)
+      point(false)
       last = heading
       idle.stop()
     },
@@ -833,7 +833,7 @@ const phone: Mount = (root, {digits}, emit, signal) => {
       if (dialled.length === digits) dialled = ''
       dialled += held.digit
       held = null
-      light(true) // Time to let go.
+      point(true) // Time to let go.
       clunk()
       show()
       if (dialled.length === digits) emit(dialled)
