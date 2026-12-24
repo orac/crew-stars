@@ -1,7 +1,7 @@
 // Joins the game to the room. One phone hosts; the others send it what they do
 // and it sends back what they should see. It also sends everyone a copy of the
 // game, so that if it goes quiet another phone can carry on.
-import type {Room} from 'trystero'
+import type {Mesh} from '../mesh.ts'
 import {createHost, type Host, type SavedGame} from './host.ts'
 import type {Down, Pulse, Up} from './protocol.ts'
 import {createView, type View} from './view.ts'
@@ -45,21 +45,20 @@ const seat = {
 }
 
 export const createGame = (
-  room: Room,
-  self: string,
+  mesh: Mesh,
   code: string,
   root: HTMLElement,
-  nameOf: (peer: string) => string,
   on: {
     status: (status: GameStatus) => void
     hostLeft: () => void
     quit: () => void
   }
 ) => {
-  const down = room.makeAction<{term: number; message: Down}>('down')
-  const up = room.makeAction<Up>('up')
-  const pulse = room.makeAction<Pulse>('pulse')
-  const copy = room.makeAction<{term: number; game: SavedGame}>('copy')
+  const {self, nameOf} = mesh
+  const down = mesh.channel<{term: number; message: Down}>('down')
+  const up = mesh.channel<Up>('up')
+  const pulse = mesh.channel<Pulse>('pulse')
+  const copy = mesh.channel<{term: number; game: SavedGame}>('copy')
 
   const previousId = seat.load(code)
   const lastHeard = new Map<string, number>()
@@ -83,12 +82,9 @@ export const createGame = (
   let view: View | null = null
   let over = false
 
-  const swallow = (sending: Promise<void>) =>
-    sending.catch(error => console.warn('Couldn’t send', error))
-
   const toHost = (message: Up) => {
     if (host) host.receive(self, message)
-    else if (hostId) void swallow(up.send(message, {target: hostId}))
+    else if (hostId) up.send(message, hostId)
   }
 
   const stopHosting = () => {
@@ -133,7 +129,7 @@ export const createGame = (
       view = null
       return on.status('waiting')
     }
-    if (message.t === 'level' || message.t === 'report') {
+    if (message.t === 'level' || message.t === 'over') {
       seat.save(code, self)
       view ??= createView(root, code, toHost, close, on.quit)
       on.status('playing')
@@ -142,7 +138,7 @@ export const createGame = (
       return view?.notify(from === self ? 'You have the helm!' : `${nameOf(from)} has the helm!`)
     }
     view?.show(message)
-    if (message.t === 'report' && !message.report.cleared) {
+    if (message.t === 'over') {
       over = true
       ended = term
       stopHosting()
@@ -152,7 +148,7 @@ export const createGame = (
   /** The others we've heard from lately. */
   const others = () => {
     const now = performance.now()
-    return Object.keys(room.getPeers()).filter(
+    return mesh.peers().filter(
       peer => now - (lastHeard.get(peer) ?? -Infinity) < SILENCE_MS
     )
   }
@@ -161,9 +157,7 @@ export const createGame = (
     const myTerm = term + 1
     const toPlayer = (player: string, message: Down) => {
       if (player === self) receive(self, myTerm, message)
-      else if (room.getPeers()[player]) {
-        void swallow(down.send({term: myTerm, message}, {target: player}))
-      }
+      else down.send({term: myTerm, message}, player)
     }
     const hosting = createHost(toPlayer, nameOf)
     accept(self, myTerm)
@@ -184,11 +178,11 @@ export const createGame = (
       hosting.tick(dt)
       if (hosting.isOver()) {
         // Anyone who saw the final report ignores this.
-        for (const peer of Object.keys(room.getPeers())) toPlayer(peer, {t: 'idle'})
+        for (const peer of mesh.peers()) toPlayer(peer, {t: 'idle'})
       } else if (host === hosting && (time - lastCopy > PULSE_MS || stage !== hosting.stage())) {
         lastCopy = time
         stage = hosting.stage()
-        void swallow(copy.send({term: myTerm, game: hosting.save()}))
+        copy.send({term: myTerm, game: hosting.save()})
       }
     }, TICK_MS)
   }
@@ -196,7 +190,7 @@ export const createGame = (
   const start = (level = 1) => {
     if (hostId && !over) return
     const now = performance.now()
-    for (const peer of Object.keys(room.getPeers())) lastHeard.set(peer, now)
+    for (const peer of mesh.peers()) lastHeard.set(peer, now)
     run(hosting => {
       hosting.setPresent([self, ...others()])
       hosting.start(level)
@@ -206,7 +200,7 @@ export const createGame = (
   const inGame = () => hostId !== null && !over
   const sendPulse = () => {
     const hears = inGame() && hostTerm === term && (host !== null || performance.now() - hostHeard < SILENCE_MS / 2)
-    void swallow(pulse.send({term, live: inGame(), hears, was: previousId}))
+    pulse.send({term, live: inGame(), hears, was: previousId})
   }
 
   let lastWatch = performance.now()
@@ -242,16 +236,16 @@ export const createGame = (
   const timers = [setInterval(sendPulse, PULSE_MS), setInterval(watch, WATCH_MS)]
 
   const subscriptions = [
-    down.onMessage(({term, message}, {peerId}) => receive(peerId, term, message)),
-    copy.onMessage((message, {peerId}) => {
+    down.listen(({term, message}, peer) => receive(peer, term, message)),
+    copy.listen((message, peerId) => {
       lastHeard.set(peerId, performance.now())
       if (accept(peerId, message.term)) backup = message
     }),
-    up.onMessage((message, {peerId}) => {
+    up.listen((message, peerId) => {
       lastHeard.set(peerId, performance.now())
       host?.receive(peerId, message)
     }),
-    pulse.onMessage((message, {peerId}) => {
+    pulse.listen((message, peerId) => {
       lastHeard.set(peerId, performance.now())
       hearsHost.set(peerId, message.hears)
       if (message.term > term) {
@@ -263,12 +257,12 @@ export const createGame = (
       }
       if (message.was) host?.rejoin(message.was, peerId)
     }),
-    room.onPeerJoin(({peerId}) => {
-      // Counts as being heard from, so the host will tell them what's going on.
-      lastHeard.set(peerId, performance.now())
+    mesh.onJoin(({peer, again}) => {
+      // They count as here once they say so, as they may be reclaiming a place.
+      if (again) host?.refresh(peer)
       sendPulse()
     }),
-    room.onPeerLeave(({peerId}) => {
+    mesh.onLeave(peerId => {
       lastHeard.delete(peerId)
       hearsHost.delete(peerId)
       if (peerId !== hostId || !inGame()) return

@@ -1,4 +1,5 @@
-import {getRelaySockets, joinRoom, type Room} from 'trystero'
+import {clearUserIdentity, getRelaySockets, joinRoom, setRelayConnectivity, type Room} from 'trystero'
+import {createMesh, type Packet} from './mesh.ts'
 
 export const CODE_LENGTH = 4
 
@@ -29,16 +30,139 @@ export const isValidCode = (code: string): boolean =>
 // Comma-separated override, for testing against a local Nostr relay.
 const relayOverride = import.meta.env.VITE_RELAY_URLS as string | undefined
 
-export const connect = (code: string): Room =>
-  joinRoom(
+/** How long a phone may take to connect before we stop saying it's on its way. */
+const CONNECT_MS = 20_000
+/** Trystero announces itself about once a minute, so by then it has tried again. */
+const FAILURE_MS = 60_000
+const APP_ID = 'orac/crew-stars'
+
+/** Joins a room, and can do so afresh without anyone having to type the code again. */
+export const connect = (code: string, name: string) => {
+  // Trystero says nothing until a connection is complete, so watch for attempts.
+  const attempts = new Map<RTCPeerConnection, number>()
+  class WatchedConnection extends RTCPeerConnection {
+    // An answer or an offer from someone means they're really there.
+    setRemoteDescription(description: RTCSessionDescriptionInit) {
+      if (!attempts.has(this)) attempts.set(this, performance.now())
+      return super.setRemoteDescription(description)
+    }
+  }
+
+  const failures = new Map<string, number>()
+  let room: Room
+  let relayError = ''
+  let post: ((packet: Packet, targets: string[]) => void) | null = null
+  let unsubscribe = () => {}
+
+  const enter = () => {
+    room = joinRoom(
+      {
+        appId: APP_ID,
+        // Every tab is its own crew member, so one machine can test a whole crew.
+        identity: 'none',
+        rtcPolyfill: WatchedConnection,
+        ...(relayOverride && {relayConfig: {urls: relayOverride.split(',')}})
+      },
+      code
+    )
+    relayError = ''
+    void room.getSelf().then(({peerId}) => addresses.push(peerId))
+    const action = room.makeAction<any>('mesh')
+    post = (packet, targets) =>
+      void action.send(packet, {target: targets}).catch(error => console.warn('Couldn’t send', error))
+    const subscriptions = [
+      action.onMessage((packet, {peerId}) => mesh.receive(packet as Packet, peerId)),
+      room.onPeerJoin(({peerId}) => {
+        failures.delete(peerId)
+        mesh.update()
+      }),
+      room.onPeerLeave(() => mesh.update()),
+      room.onError(error => {
+        console.warn('Room error', error)
+        if (error.code === 'peer-connect-failed' || error.code === 'handshake-failed') {
+          failures.set(error.peerId, performance.now())
+        } else if (error.code === 'relay-failed') {
+          relayError = 'Couldn’t reach the matchmaking relays. Is this phone online?'
+        }
+      })
+    ]
+    unsubscribe = () => subscriptions.forEach(stop => stop())
+  }
+
+  let rejoining: Promise<void> | null = null
+  let left = false
+  const addresses: string[] = []
+  const mesh = createMesh(
     {
-      appId: 'orac/crew-stars',
-      // Every tab is its own crew member, so one machine can test a whole crew.
-      identity: 'none',
-      ...(relayOverride && {relayConfig: {urls: relayOverride.split(',')}})
+      // Trystero's IDs are only addresses, as we need a new one to reconnect.
+      self: Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16).padStart(2, '0')).join(''),
+      addresses: () => addresses,
+      peers: () => (post ? Object.keys(room.getPeers()) : []),
+      send: (packet, targets) => {
+        if (targets.length) post?.(packet, targets)
+      }
     },
-    code
+    name
   )
+  enter()
+  const timer = setInterval(mesh.tick, 500)
+
+  const exit = async () => {
+    unsubscribe()
+    post = null
+    mesh.update()
+    await room.leave()
+  }
+
+  return {
+    mesh,
+    connection: (peer: string) => (post ? room.getPeers()[mesh.addressOf(peer) ?? '']?.connection : undefined),
+    ping: (peer: string) => room.ping(mesh.addressOf(peer) ?? ''),
+    relayError: () => relayError,
+    /** Whether somebody new is partway through connecting. */
+    isConnecting: () => {
+      const now = performance.now()
+      for (const [attempt, since] of attempts) {
+        const waiting = ['new', 'connecting'].includes(attempt.connectionState)
+        if (!waiting || now - since > CONNECT_MS) attempts.delete(attempt)
+      }
+      return attempts.size > 0
+    },
+    /** Names, if known, of people who tried and couldn't, and whom nobody else can reach either. */
+    failed: () => {
+      const now = performance.now()
+      const names = new Set<string>()
+      for (const [address, since] of failures) {
+        if (now - since > FAILURE_MS) failures.delete(address)
+        const owner = mesh.ownerOf(address)
+        if (owner && (mesh.peers().includes(owner) || mesh.unreached().includes(owner))) continue
+        names.add(owner ? mesh.nameOf(owner) : 'Someone')
+      }
+      return [...names]
+    },
+    /** Starts all connections again, as after a change of network they may be dead. */
+    reconnect: () =>
+      (rejoining ??= (async () => {
+        await exit().catch(console.warn)
+        failures.clear()
+        attempts.clear()
+        // The others may still be busy with a dead attempt to reach our old address.
+        await clearUserIdentity(APP_ID).catch(console.warn)
+        // Sockets that died with the old network can look open for minutes.
+        setRelayConnectivity('offline')
+        setRelayConnectivity('auto')
+        if (!left) enter()
+      })().finally(() => (rejoining = null))),
+    leave: async () => {
+      left = true
+      clearInterval(timer)
+      await rejoining
+      if (post) await exit()
+    }
+  }
+}
+
+export type Connection = ReturnType<typeof connect>
 
 export const relayStatus = (): {open: number; total: number} => {
   const sockets = Object.values(getRelaySockets())

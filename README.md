@@ -15,8 +15,8 @@ usually on someone else's phone, so shout.
 Each level is a new depth, in fathoms, and brings at most two new things: more
 kinds of control, then gauges that one player watches and another adjusts (from
 level 5), and dive keys that two players must turn together (from level 9).
-Everyone tries out what's new before the dive carries on. Between levels, crew
-members who stood out are cited for it, for better or worse.
+Everyone tries out what's new before the dive carries on, on the same screen that
+cites crew members who stood out, for better or worse.
 
 You can also practise alone, or open several tabs on one computer.
 
@@ -26,7 +26,7 @@ You can also practise alone, or open several tabs on one computer.
 npm install
 npm run dev      # local development
 npm run build    # static site in dist/
-npm test         # game rules
+npm test         # game rules and networking
 ```
 
 Phones need the site over HTTPS; browsers withhold the required crypto APIs from
@@ -39,6 +39,11 @@ separate person, so several tabs on one computer make a crew.
 through public Nostr relays. Once connected, room traffic goes straight between
 them. There is no TURN fallback, so networks that block phone-to-phone traffic
 won't work; a phone hotspot is a good alternative.
+
+If only some pairs of phones can reach each other, the ones in between pass
+messages on (`src/mesh.ts`), so everyone sees the same crew. Anyone who can't be
+reached at all is listed with a retry button, which reconnects without leaving
+the room. The dive can't start until everybody can reach everybody.
 
 To use other relays, set `VITE_RELAY_URLS` (comma-separated) when running or
 building.
@@ -58,7 +63,8 @@ address before making or joining a room.
 
 - **Difficulty:** `TUNING` in `src/game/host.ts`.
 - **Kinds of control:** rules in `src/game/kinds.ts`, looks and gestures in
-  `src/game/widgets.ts`. Adding one means an entry in each. Its `level` decides
+  `src/game/widgets.ts`, and the finger that demonstrates it in
+  `src/game/demos.ts`. Adding one means an entry in each. Its `level` decides
   when it's introduced; keep to two new things per level.
 - **Depths:** `src/game/depths.ts`.
 - **Silly names:** `src/game/words.ts`, and citations in `src/game/awards.ts`.

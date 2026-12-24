@@ -58,6 +58,9 @@
         <pattern id="hazard" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width="12" height="12" fill="#1a1813" /><rect width="6" height="12" fill="#f2b90f" />
         </pattern>
+        <linearGradient id="thumbwheel">
+          <stop stop-color="#0b0b0a" /><stop offset=".25" stop-color="#4a4c48" /><stop offset=".5" stop-color="#8d918b" /><stop offset=".75" stop-color="#4a4c48" /><stop offset="1" stop-color="#0b0b0a" />
+        </linearGradient>
       </defs>
     </svg>
 
@@ -116,6 +119,7 @@
 
         <p id="room-error" class="error" role="alert"></p>
         <p id="relays" class="muted"></p>
+        <button id="reconnect" type="button" class="cap dark">Reconnect</button>
         <button id="leave" type="button" class="cap dark">Leave room</button>
       </section>
     </main>

@@ -2,20 +2,19 @@ import '@fontsource/barlow-condensed/latin-600.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/vt323/latin-400.css'
 import qrcode from 'qrcode-generator'
-import type {Room} from 'trystero'
 import {
   connect,
   describePath,
   generateCode,
   isValidCode,
   normaliseCode,
-  relayStatus
+  relayStatus,
+  type Connection
 } from './net'
 import {createGame, type GameStatus} from './game/game'
 import {createHold} from './hold'
 
 const POLL_MS = 2000
-const MAX_NAME = 20
 
 const $ = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T
@@ -47,9 +46,6 @@ const randomName = () =>
   `${pick(['Captain', 'Ensign', 'Doctor', 'Bosun', 'Engineer', 'Admiral'])} ` +
   pick(['Wobble', 'Sprocket', 'Barnacle', 'Biscuit', 'Halibut', 'Fader', 'Kelp'])
 
-const isName = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= MAX_NAME
-
 const roomUrl = (code: string) => {
   const url = new URL(location.href)
   url.hash = code
@@ -70,24 +66,14 @@ const span = (className: string, text: string) => {
   return element
 }
 
-const startSession = (room: Room, self: string, code: string, myName: string): Session => {
+const startSession = (connection: Connection, code: string): Session => {
+  const {mesh} = connection
+  const {self, nameOf} = mesh
   const errorText = $('room-error')
   const links = new Map<string, string>()
-  // null is what others hold for us until our name arrives.
-  const names = room.makeUserState<string | null>('name', null, {
-    validate: isName
-  })
 
   let gameStatus: GameStatus = 'idle'
-  /** Remembers names, as citations may go to people who've dropped out. */
-  const knownNames = new Map([[self, myName]])
-  const nameOf = (peer: string) => {
-    const userId = room.getPeers()[peer]?.userId
-    const name = userId && names.get(userId)
-    if (name && peer !== self) knownNames.set(peer, name)
-    return knownNames.get(peer) ?? 'Unknown crew member'
-  }
-  const game = createGame(room, self, code, gameView, nameOf, {
+  const game = createGame(mesh, code, gameView, {
     status: status => {
       gameStatus = status
       hold.setEnabled(status === 'idle')
@@ -100,117 +86,195 @@ const startSession = (room: Room, self: string, code: string, myName: string): S
     },
     hostLeft: () => {
       errorText.textContent =
-        'The phone running the game left before anyone could take over. Anyone can start a new one.'
+        'The host left. Start a new dive.'
     },
     quit: () => {
       if (confirm('Leave the game and the room?')) leaveRoom()
     }
   })
 
-  const hold = createHold(room, self, startButton, firstLevel, {
+  const hold = createHold(mesh, startButton, firstLevel, {
     change: () => render(),
     start: game.start
   })
 
+  let retrying = false
+  const retry = async () => {
+    if (retrying) return
+    retrying = true
+    lastRetry = performance.now()
+    render()
+    await connection.reconnect()
+    retrying = false
+    render()
+  }
+
+  type Row = {
+    name: string
+    link: string
+    state: 'here' | 'ready' | 'pending' | 'failed'
+  }
+  /** Everyone we know of, including those who aren't quite here. */
+  const crewRows = (): Row[] => {
+    const rows: Row[] = [self, ...mesh.peers()].map(peer => {
+      const via = mesh.via(peer)
+      return {
+        name: nameOf(peer),
+        link: peer === self ? 'you' : via ? `via ${nameOf(via)}` : (links.get(peer) ?? 'connected'),
+        state: hold.isHolding(peer) ? 'ready' : 'here'
+      }
+    })
+    if (retrying) return [...rows, {name: 'Everyone else', link: 'reconnecting…', state: 'pending'}]
+    for (const peer of mesh.unreached()) rows.push({name: nameOf(peer), link: '', state: 'failed'})
+    for (const name of [...mesh.mute(), ...connection.failed()]) {
+      rows.push({name: name || 'Someone', link: '', state: 'failed'})
+    }
+    // Trystero also keeps trying for better routes, which isn't worth a mention.
+    const settled = mesh.peers().every(peer => mesh.via(peer) === null)
+    if (settled && rows.every(({state}) => state !== 'failed') && connection.isConnecting()) {
+      rows.push({name: 'Someone', link: 'connecting…', state: 'pending'})
+    }
+    return rows
+  }
+
+  let shown = ''
   const render = () => {
-    const peers = Object.keys(room.getPeers())
+    const peers = mesh.peers()
+    const rows = crewRows()
+    const pending = rows.filter(({state}) => state === 'pending' || state === 'failed')
+    const unreached = mesh.unreached()
     startButton.disabled = gameStatus === 'waiting'
-    $('start-label').textContent = gameStatus === 'waiting' ? 'Wait' : peers.length ? 'Dive' : 'Practise'
+    $('start-label').textContent =
+      gameStatus === 'waiting' ? 'Wait' : peers.length ? 'Dive' : 'Practise'
     const missing = hold.missing()
     $('start-hint').textContent =
       gameStatus === 'waiting'
-        ? 'Game in progress. You’ll join at the next depth.'
-        : !peers.length
-          ? 'Hold the button to practise on your own.'
-          : missing.length > peers.length
-            ? 'To dive, everyone must hold the button at once.'
-            : missing.length
-              ? `Waiting for ${missing.map(peer => (peer === self ? 'you' : nameOf(peer))).join(', ')}`
-              : 'Hold on…'
+        ? '⏳ You’re in at the next depth'
+        : unreached.length
+          ? `⚠️ Can’t reach ${unreached.map(nameOf).join(', ')}`
+          : pending.length
+            ? '⚠️ Someone’s missing'
+            : !peers.length
+              ? 'Hold to practise'
+              : missing.length > peers.length
+                ? 'All hold together'
+                : missing.length
+                  ? `⏳ ${missing.map(peer => (peer === self ? 'you' : nameOf(peer))).join(', ')}`
+                  : 'Hold on…'
 
+    $('count').textContent = `(${peers.length + 1}${pending.length ? ` + ${pending.length}?` : ''})`
+    const failed = pending.some(({state}) => state === 'failed')
+    $('waiting').textContent = failed
+      ? 'VPN off? Same Wi-Fi? Then retry. If all else fails, share a hotspot.'
+      : peers.length || pending.length
+        ? ''
+        : 'Nobody else yet.'
+
+    // Replacing a row under someone's finger would swallow their tap.
+    const key = JSON.stringify(rows)
+    if (key === shown) return
+    shown = key
     crewList.replaceChildren(
-      ...[self, ...peers].map(peer => {
+      ...rows.map(({name, link, state}) => {
         const row = document.createElement('li')
-        row.classList.toggle('ready', hold.isHolding(peer))
-        row.append(
-          span('lamp', ''),
-          span('name', nameOf(peer)),
-          span('link', peer === self ? 'you' : (links.get(peer) ?? 'measuring…'))
-        )
+        row.className = state
+        row.append(span('lamp', ''), span('name', name), span('link', link))
+        if (state === 'failed') {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'cap amber retry'
+          button.textContent = '↻ Retry'
+          button.addEventListener('click', retry)
+          row.append(button)
+        }
         return row
       })
     )
-    $('count').textContent = `(${peers.length + 1})`
-    $('waiting').textContent = peers.length
-      ? ''
-      : `Nobody else here yet. If you expected company, check that everyone’s code is ${code}.`
   }
 
-  const measure = async (peerId: string) => {
-    const connection = room.getPeers()[peerId]?.connection
-    if (!connection) return
+  const measure = async (peer: string) => {
+    const path = connection.connection(peer)
+    if (!path) return
     let link: string
     try {
-      const [ms, path] = await Promise.all([
-        room.ping(peerId),
-        describePath(connection)
-      ])
-      link = `${Math.round(ms)} ms · ${path}`
+      const [ms, description] = await Promise.all([connection.ping(peer), describePath(path)])
+      link = `${Math.round(ms)} ms · ${description}`
     } catch {
       link = 'not responding'
     }
-    // The peer may have left while we were waiting.
-    if (room.getPeers()[peerId]) links.set(peerId, link)
+    // They may have left while we were waiting.
+    if (mesh.peers().includes(peer)) links.set(peer, link)
+  }
+
+  /** How often to try again when this phone loses everyone. They may just have left. */
+  const RETRIES = 3
+  let retriesLeft = 0
+  let lonelySince = performance.now()
+  let lastRetry = -Infinity
+  const recover = (soon = false) => {
+    const now = performance.now()
+    if (mesh.peers().length) {
+      retriesLeft = RETRIES
+      lonelySince = now
+      return
+    }
+    if (!retriesLeft) return
+    if (!soon && (now - lonelySince < 5000 || now - lastRetry < 30_000)) return
+    retriesLeft--
+    void retry()
   }
 
   const poll = async () => {
     const {open, total} = relayStatus()
     $('relays').textContent = `Matchmaking relays connected: ${open} of ${total}`
-    await Promise.all(Object.keys(room.getPeers()).map(measure))
+    if (connection.relayError() || gameStatus !== 'playing') {
+      errorText.textContent = connection.relayError() || errorText.textContent
+    }
+    await Promise.all(mesh.peers().filter(peer => mesh.via(peer) === null).map(measure))
     if (!stopped) render()
   }
 
   let stopped = false
   let polling = false
   const timer = setInterval(async () => {
+    recover()
+    // Pings to a phone that has gone quiet can take a long time to give up.
     if (polling) return
     polling = true
     await poll().finally(() => (polling = false))
   }, POLL_MS)
 
-  room.onPeerJoin(({peerId}) => {
-    errorText.textContent = ''
-    render()
-    void measure(peerId).then(() => stopped || render())
-  })
-  room.onPeerLeave(({peerId}) => {
-    links.delete(peerId)
-    render()
-  })
-  names.onChange(render)
-  room.onError(error => {
-    console.warn('Room error', error)
-    errorText.textContent =
-      error.code === 'peer-connect-failed'
-        ? 'Found someone, but couldn’t connect to them. This Wi-Fi may block phone-to-phone traffic; try a phone hotspot.'
-        : `Connection problem: ${error.message}`
-  })
+  // Dropping a VPN or changing Wi-Fi kills connections without a word.
+  const networkChanged = () => recover(true)
+  const network = (navigator as {connection?: EventTarget}).connection
+  addEventListener('online', networkChanged)
+  network?.addEventListener('change', networkChanged)
 
-  void names.set(myName)
+  mesh.onJoin(({peer, again}) => {
+    errorText.textContent = ''
+    if (!again) void measure(peer).then(() => stopped || render())
+  })
+  mesh.onLeave(peer => links.delete(peer))
+  mesh.onChange(() => stopped || render())
+
   $('relays').textContent = 'Connecting to matchmaking relays…'
   errorText.textContent = ''
   render()
+
+  $('reconnect').onclick = retry
 
   return {
     code,
     leave: () => {
       stopped = true
+      removeEventListener('online', networkChanged)
+      network?.removeEventListener('change', networkChanged)
       hold.destroy()
       game.destroy()
       gameView.hidden = true
       document.body.classList.remove('playing')
       clearInterval(timer)
-      return room.leave()
+      return connection.leave()
     }
   }
 }
@@ -250,9 +314,7 @@ const enterRoom = async (code: string) => {
   entering = true
   await leaving
   try {
-    const room = connect(code)
-    const {peerId} = await room.getSelf()
-    session = startSession(room, peerId, code, name)
+    session = startSession(connect(code, name), code)
   } catch (error) {
     homeError.textContent = `Couldn’t open the room: ${(error as Error).message}`
     return

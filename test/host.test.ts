@@ -4,7 +4,7 @@ import {createMatcher, OUTLINES} from '../src/game/shapes.ts'
 import {createHost, TUNING} from '../src/game/host.ts'
 import {KINDS, SHAPES} from '../src/game/kinds.ts'
 import type {Down, Panel} from '../src/game/protocol.ts'
-import {createRecord, giveAwards} from '../src/game/awards.ts'
+import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
 import {depthOf} from '../src/game/depths.ts'
 import {controlNames, objectNames} from '../src/game/words.ts'
 
@@ -44,8 +44,7 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
       level = message.level
       if (level > maxLevel) finished = true
       panels.set(to, message.panel)
-      const {drills} = message
-      if (drills.length) pending.push({at: now, run: () => host.receive(to, {t: 'drilled', level})})
+      if (!message.ready) pending.push({at: now, run: () => host.receive(to, {t: 'drilled', level})})
     } else if (message.t === 'order') {
       const wait = bots.react(level)
       if (wait === null) return
@@ -73,8 +72,6 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
     } else if (message.t === 'key') {
       const second = log.at(-2)?.message.t === 'key'
       pending.push({at: now + 2 + (second ? bots.keyGap ?? 0 : 0), run: () => host.receive(to, {t: 'key'})})
-    } else if (message.t === 'report' && message.report.cleared) {
-      pending.push({at: now, run: () => host.receive(to, {t: 'ready'})})
     }
   }
   let host = createHost(receive, nameOf, random)
@@ -100,10 +97,10 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
 }
 
 for (const size of [1, 2, 3, 5, 8]) {
-  test(`a competent crew of ${size} gets through eleven levels`, () => {
+  test(`a competent crew of ${size} gets through twelve levels`, () => {
     const crew = Array.from({length: size}, (_, i) => `p${i}`)
-    const {log, level} = play(crew, size, {react: () => 4, nudge: true}, 11)
-    assert.equal(level, 12)
+    const {log, level} = play(crew, size, {react: () => 4, nudge: true}, 12)
+    assert.equal(level, 13)
 
     const kinds = new Set<string>()
     for (const {message} of log) {
@@ -124,8 +121,8 @@ test('a crew that ignores everything loses the first level and hears why', () =>
   const {log, level} = play(['a', 'b'], 1, {react: () => null}, 5)
   assert.equal(level, 1)
   const last = log.at(-1)!.message
-  assert.ok(last.t === 'report' && !last.report.cleared)
-  assert.ok(last.t === 'report' && last.report.awards.length)
+  assert.ok(last.t === 'over' && last.report.level === 1)
+  assert.ok(last.t === 'over' && last.report.awards.length)
 })
 
 test('each gauge is watched and nudged by different people', () => {
@@ -246,7 +243,7 @@ test('everything is drilled once by everyone, at most two things a level', () =>
         const known = learnt.get(to)!
         const {drills, panel, level} = message
         assert.ok(drills.length <= 2, `${size} at level ${level}: ${drills}`)
-        if (level < 12) assert.ok(drills.length, `something new at level ${level}`)
+        if (level <= 12) assert.ok(drills.length, `something new at level ${level}`)
         for (const topic of drills) {
           assert.ok(!known.has(topic))
           known.add(topic)
@@ -287,9 +284,9 @@ test('someone who joins late is drilled on their own panel', () => {
   const levels: {to: string; message: Level}[] = []
   const host = createHost((to, message) => {
     if (message.t === 'level') levels.push({to, message})
-    if (message.t === 'report') for (const id of ['a', 'b']) queue.push(() => host.receive(id, {t: 'ready'}))
+    if (message.t === 'order') codes.push(message.text.replace(/\D/g, ''))
   }, nameOf, seeded(5))
-  const queue: (() => void)[] = []
+  const codes: string[] = []
   host.setPresent(['a', 'b'])
   host.start(6)
   for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 6})
@@ -297,9 +294,8 @@ test('someone who joins late is drilled on their own panel', () => {
   // Force the level to end by working every control in every way.
   for (let i = 0; i < 4000 && levels.length < 5; i++) {
     host.tick(0.1)
-    for (const run of queue.splice(0)) run()
     for (const {to, message} of levels) for (const {id, kind, options} of message.panel.controls)
-      for (const value of options) if (kind !== 'keypad') host.receive(to, {t: 'act', control: id, value})
+      for (const value of KINDS[kind].digits ? codes.slice(-2) : options) host.receive(to, {t: 'act', control: id, value})
   }
   const late = levels.find(({to}) => to === 'c')!
   assert.ok(late)
@@ -441,7 +437,7 @@ test('two people are never told to use the same control at once', () => {
 })
 
 test('codes start at three digits and grow one at a time', () => {
-  for (const [kind, first] of [['keypad', 2], ['safe', 7]] as const) {
+  for (const [kind, first] of [['keypad', 2], ['phone', 6], ['safe', 8]] as const) {
     const {digits, target} = KINDS[kind]
     assert.equal(digits!(first), 3)
     for (let level = first; level < 20; level++) {
@@ -453,7 +449,10 @@ test('codes start at three digits and grow one at a time', () => {
     for (let i = 0; i < 200; i++) {
       const code = target!(random, 5)
       assert.match(code, /^\d{5}$/)
-      if (kind === 'safe') assert.ok(!/^0|(\d)\1/.test(code), code)
+      if (kind === 'safe') {
+        assert.ok(!/^0|(\d)\1/.test(code), code)
+        assert.match(code, /^[0-5]+$/)
+      }
     }
   }
 })
@@ -508,7 +507,7 @@ test('a phone that dozes through the end of a level still gets the report', () =
   host.receive('a', {t: 'drilled', level: 1})
   host.setPresent(['a', 'late'])
   assert.ok(sent.some(({to, message}) => to === 'late' && message.t === 'busy'))
-  const cleared = () => sent.some(({message}) => message.t === 'report' && message.report.cleared)
+  const cleared = () => sent.some(({message}) => message.t === 'level' && message.level === 2)
   for (let i = 0; i < 6000 && !cleared() && !host.isOver(); i++) {
     host.tick(0.1)
     const order = sent.findLast(({message}) => message.t === 'order')?.message
@@ -525,13 +524,66 @@ test('a phone that dozes through the end of a level still gets the report', () =
   host.setPresent([])
   sent.length = 0
   host.setPresent(['a'])
-  assert.deepEqual(sent.map(({message}) => message.t), ['report'])
+  assert.deepEqual(sent.map(({message}) => message.t), ['level'])
+  const [{message}] = sent
+  // The report and the new controls come together, so there's one wait, not two.
+  assert.ok(message.t === 'level' && message.report?.level === 1 && message.drills.length && !message.ready)
 
-  // It stays up until everyone has finished reading.
+  // It stays up until everyone has finished with it.
   sent.length = 0
   for (let i = 0; i < 50; i++) host.tick(0.1)
-  assert.ok(!sent.some(({message}) => message.t === 'level'))
-  host.receive('a', {t: 'ready'})
+  assert.ok(!sent.some(({message}) => message.t === 'dive'))
+  host.receive('a', {t: 'drilled', level: 2})
   host.tick(0.1)
-  assert.ok(sent.some(({message}) => message.t === 'level'))
+  assert.ok(sent.some(({message}) => message.t === 'dive'))
+})
+
+test('a level with nothing new still waits for everyone to read the report', () => {
+  const {log} = play(['a', 'b'], 4, {react: () => 3, nudge: true}, 14)
+  const plain = log.filter(({message}) => message.t === 'level' && message.level === 14)
+  assert.equal(plain.length, 2)
+  for (const {message} of plain) {
+    assert.ok(message.t === 'level' && !message.drills.length && message.report && !message.ready)
+  }
+})
+
+test('gearsticks can be asked back into neutral, but only from a gear', () => {
+  let neutral = 0
+  for (let seed = 0; seed < 8; seed++) {
+    const {log} = play(['a', 'b', 'c'], seed, {react: () => 3, nudge: true}, 11, 6)
+    neutral += log.filter(({message}) => message.t === 'order' && message.text.includes('NEUTRAL')).length
+  }
+  assert.ok(neutral > 0)
+})
+
+test('the end of the game honours the whole voyage', () => {
+  const order = (holder: string, owner: string, elapsed: number) => ({
+    holder, owner, elapsed, allowed: 20, value: '',
+    control: {id: 'x', kind: 'dial', name: 'Moist Bagpipe', options: [], digits: 0, state: ''}
+  } as const)
+  const record = createRecord()
+  for (let i = 0; i < 9; i++) record.done(order('a', 'b', 2))
+  for (let i = 0; i < 4; i++) record.done(order('b', 'c', 15))
+  for (let i = 0; i < 5; i++) record.missed(order('c', 'a', 20))
+  for (let seed = 0; seed < 20; seed++) {
+    const awards = giveHonours(record, nameOf, seeded(seed))
+    assert.ok(awards.length >= 2)
+    assert.equal(new Set(awards.map(({who}) => who)).size, awards.length)
+    for (const {why} of awards) assert.ok(!/undefined|NaN|null/.test(why), why)
+  }
+})
+
+test('someone who may have missed things is sent them again', () => {
+  const sent: {to: string; message: Down}[] = []
+  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(2))
+  host.setPresent(['a', 'b'])
+  host.start()
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 1})
+  for (let i = 0; i < TUNING.introSeconds * 10 + 30; i++) host.tick(0.1)
+  const before = sent.findLast(({to, message}) => to === 'a' && message.t === 'order')!.message
+  sent.length = 0
+  host.refresh('a')
+  assert.deepEqual(sent.map(({to, message}) => [to, message.t]), [['a', 'level'], ['a', 'dive'], ['a', 'order']])
+  const after = sent.at(-1)!.message
+  assert.ok(after.t === 'order' && before.t === 'order' && after.text === before.text && after.ms < before.ms)
 })

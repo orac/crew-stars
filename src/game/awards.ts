@@ -1,4 +1,5 @@
 // Between levels, anyone who stood out gets a citation, deserved or otherwise.
+// At the bitter end, as many as possible get one, for the whole voyage.
 import {pick, shuffle, type Random} from './kinds.ts'
 import type {Order} from './host.ts'
 
@@ -166,6 +167,91 @@ export const giveAwards = (
     if (awards.length === MAX_AWARDS || ids.some(id => honoured.has(id))) continue
     ids.forEach(id => honoured.add(id))
     awards.push({title: pick(TITLES[award], random), who: ids.map(nameOf).join(' & '), why})
+  }
+  return awards
+}
+
+const HONOURS = {
+  workhorse: ['The Barnacle Medal for Actually Doing Things', 'Hardest-Working Hands in the Wreckage'],
+  loudest: ['The Lost-at-Sea Foghorn', 'Last Voice Heard on the Black Box'],
+  quickest: ['The Greased Eel', 'Fastest Reflexes on the Seabed'],
+  deaf: ['Chief Suspect', 'The Anchor Award for Dragging Us Down'],
+  unheeded: ['The Message in a Bottle', 'Posthumous Prize for Being Ignored'],
+  stray: ['Minister for Pressing Everything', 'The Octopus Award for Excess Arms'],
+  late: ['The Slowest Heartbeat', 'Grand Master of Leaving It Late'],
+  steady: ['Joint Keepers of the Needle'],
+  wobbly: ['Joint Suspects in the Matter of the Gauge'],
+  inSync: ['Two Souls, One Key'],
+  outOfSync: ['The Broken Metronome, Shared']
+}
+const MAX_HONOURS = 5
+
+/** Awards for the whole game. Unlike a level's, these always find somebody. */
+export const giveHonours = (
+  {people, gauges, keyPairs}: CrewRecord,
+  nameOf: (id: string) => string,
+  random: Random
+): Award[] => {
+  type Honour = {award: keyof typeof HONOURS; nominees: {ids: string[]; score: number; why: string}[]}
+  const plural = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`
+  const each = (
+    award: keyof typeof HONOURS,
+    qualifies: (person: Person) => unknown,
+    score: (person: Person) => number,
+    why: (person: Person) => string
+  ): Honour => ({
+    award,
+    nominees: [...people]
+      .filter(([, person]) => qualifies(person))
+      .map(([id, person]) => ({ids: [id], score: score(person), why: why(person)}))
+  })
+  const steady = [...gauges.values()].filter(({time, players}) => time >= 20 && players[0] !== players[1])
+  const quality = ({total, time}: Pair) => total / time
+
+  const praise: Honour[] = [
+    each('workhorse', p => p.pressing.done >= 3, p => p.pressing.done, p =>
+      `Dealt with ${plural(p.pressing.done, 'order')} over the whole voyage. It wasn’t enough.`),
+    each('loudest', p => p.shouting.done >= 3, p => p.shouting.done, p =>
+      `Got ${plural(p.shouting.done, 'order')} obeyed by sheer volume.`),
+    each('quickest', p => p.pressing.done >= 3, p => -p.pressing.best!.seconds, p =>
+      `Once dealt with the ${p.pressing.best!.name} in ${Math.max(0.1, p.pressing.best!.seconds).toFixed(1)} seconds. Nobody can take that away.`),
+    {award: 'steady', nominees: steady.filter(pair => quality(pair) > 0.4).map(pair => ({
+      ids: pair.players, score: quality(pair), why: 'Whatever sank us, it wasn’t their gauge.'
+    }))},
+    {award: 'inSync', nominees: [...keyPairs.values()].filter(({done, failed}) => done > failed).map(pair => ({
+      ids: pair.players, score: pair.done, why: `Turned their keys together ${plural(pair.done, 'time')}. Have they considered figure skating?`
+    }))}
+  ]
+  const blame: Honour[] = [
+    each('deaf', p => p.pressing.missed >= 2, p => p.pressing.missed, p =>
+      `${plural(p.pressing.missed, 'order')} fell on deaf ears. The last was for the ${p.pressing.lastMissed}.`),
+    each('unheeded', p => p.shouting.missed >= 2, p => p.shouting.missed, p =>
+      `Warned everyone about the ${p.shouting.lastMissed}. ${plural(p.shouting.missed, 'order')} went unanswered in all.`),
+    each('stray', p => p.strays >= 6, p => p.strays, p =>
+      `Used the wrong control ${p.strays} times. One of them was probably the plug.`),
+    each('late', p => p.pressing.done >= 5 && share(p.pressing) > 0.5, p => share(p.pressing), p =>
+      `Used up ${Math.round(share(p.pressing) * 100)}% of the time available, on average, to savour it.`),
+    {award: 'wobbly', nominees: steady.filter(pair => quality(pair) < 0.1).map(pair => ({
+      ids: pair.players, score: -quality(pair), why: 'The needle never knew a moment’s peace.'
+    }))},
+    {award: 'outOfSync', nominees: [...keyPairs.values()].filter(({done, failed}) => failed > done).map(pair => ({
+      ids: pair.players, score: pair.failed, why: `Failed to turn two keys at once, ${plural(pair.failed, 'time')}.`
+    }))}
+  ]
+
+  const queue: Honour[] = []
+  const [good, bad] = [shuffle(praise, random), shuffle(blame, random)]
+  while (good.length || bad.length) queue.push(...bad.splice(0, 1), ...good.splice(0, 1))
+  const honoured = new Set<string>()
+  const awards: Award[] = []
+  for (const {award, nominees} of queue) {
+    if (awards.length === MAX_HONOURS) break
+    // It goes to whoever deserves it most, or not at all: an award for the
+    // second most orders would be a lie.
+    const top = nominees.sort((a, b) => b.score - a.score)[0]
+    if (!top || top.ids.some(id => honoured.has(id))) continue
+    top.ids.forEach(id => honoured.add(id))
+    awards.push({title: pick(HONOURS[award], random), who: top.ids.map(nameOf).join(' & '), why: top.why})
   }
   return awards
 }

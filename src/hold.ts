@@ -1,6 +1,6 @@
 // The game starts only when everyone in the room holds the button together, so
 // nobody is caught putting the kettle on.
-import type {Room} from 'trystero'
+import type {Mesh} from './mesh.ts'
 
 const HOLD_MS = 3000
 
@@ -11,8 +11,7 @@ type Hold = {
 }
 
 export const createHold = (
-  room: Room,
-  self: string,
+  mesh: Mesh,
   button: HTMLButtonElement,
   level: number,
   on: {
@@ -22,14 +21,15 @@ export const createHold = (
     start: (level: number) => void
   }
 ) => {
-  const action = room.makeAction<Hold>('hold')
+  const {self} = mesh
+  const channel = mesh.channel<Hold>('hold')
   const holds = new Map<string, Hold>()
   let enabled = true
   let since: number | null = null
   let started = false
   let frame = 0
 
-  const crew = () => [self, ...Object.keys(room.getPeers())]
+  const crew = () => [self, ...mesh.peers()]
   const isHolding = (peer: string) => holds.get(peer)?.down ?? false
 
   const run = () => {
@@ -45,7 +45,8 @@ export const createHold = (
   }
 
   const update = () => {
-    const all = enabled && crew().every(isHolding)
+    // If someone can be seen but not reached, starting would leave them behind.
+    const all = enabled && crew().every(isHolding) && !mesh.unreached().length
     if (all && since === null) {
       since = performance.now()
       started = false
@@ -63,7 +64,7 @@ export const createHold = (
     if (isHolding(self) === down) return
     const hold = {down, level}
     holds.set(self, hold)
-    void action.send(hold).catch(console.warn)
+    channel.send(hold)
     update()
   }
   const release = () => setMine(false)
@@ -82,17 +83,17 @@ export const createHold = (
   button.onkeyup = release
 
   const subscriptions = [
-    action.onMessage((hold, {peerId}) => {
-      holds.set(peerId, {down: hold?.down === true, level: Number(hold?.level) || 1})
+    channel.listen((hold, peer) => {
+      holds.set(peer, {down: hold?.down === true, level: Number(hold?.level) || 1})
       update()
     }),
-    room.onPeerJoin(({peerId}) => {
+    mesh.onJoin(({peer}) => {
       const mine = holds.get(self)
-      if (mine) void action.send(mine, {target: peerId}).catch(console.warn)
+      if (mine) channel.send(mine, peer)
       update()
     }),
-    room.onPeerLeave(({peerId}) => {
-      holds.delete(peerId)
+    mesh.onLeave(peer => {
+      holds.delete(peer)
       update()
     })
   ]

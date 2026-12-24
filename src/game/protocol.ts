@@ -22,11 +22,8 @@ export type Panel = {
   nudger: NudgerInfo | null
 }
 
-export type Report = {
-  cleared: boolean
-  level: number
-  awards: Award[]
-}
+/** On a level just cleared, or on the whole game. */
+export type Report = {level: number; awards: Award[]}
 
 /** Host → player. */
 export type Down =
@@ -36,8 +33,11 @@ export type Down =
   | {t: 'helm'}
   /** The game has ended, for anyone who didn't get the final report. */
   | {t: 'idle'}
-  /** The next level's panel, and what to practise before it can begin. */
-  | {t: 'level'; level: number; panel: Panel; drills: Topic[]}
+  /**
+   * The next level's panel, what to practise before it can begin, and how the
+   * last one went. `ready` is for someone who has already done all that.
+   */
+  | {t: 'level'; level: number; panel: Panel; drills: Topic[]; report: Report | null; ready: boolean}
   /** Everyone has practised, so the level starts after a short introduction. */
   | {t: 'dive'; introMs: number}
   | {t: 'order'; text: string; ms: number}
@@ -48,7 +48,8 @@ export type Down =
   | {t: 'result'; outcome: 'done' | 'missed' | 'void'}
   | {t: 'nice'; control: string}
   | {t: 'status'; hull: number; progress: number; goal: number; gauge: number | null; boost: number}
-  | {t: 'report'; report: Report}
+  /** The submarine is lost, and the game with it. */
+  | {t: 'over'; report: Report}
   | {t: 'waiting'; count: number}
 
 /**
@@ -69,7 +70,5 @@ export type Up =
   | {t: 'act'; control: string; value: string}
   | {t: 'nudge'; gauge: string; amount: number}
   | {t: 'key'}
-  /** Finished with the report. */
-  | {t: 'ready'}
-  /** Finished this level's drills. */
+  /** Finished this level's drills, and with the report on the last. */
   | {t: 'drilled'; level: number}

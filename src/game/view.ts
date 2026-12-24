@@ -1,25 +1,26 @@
+import {demonstrate} from './demos.ts'
+import {mountWreck} from './wreck.ts'
 import {depthOf} from './depths.ts'
-import {KINDS, pick, type Feature, type Topic} from './kinds.ts'
+import {KINDS, pick, type Feature} from './kinds.ts'
 import type {Down, GaugeInfo, NudgerInfo, Report, Up} from './protocol.ts'
-import {clunk, failure, klaxon, success} from './sound.ts'
-import {mountKey, mountValve, WIDGETS} from './widgets.ts'
+import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
+import {mountKey, mountThumbwheel, mountValve, WIDGETS} from './widgets.ts'
 
-type Lesson = {label: string; order: string; hint: string}
+type Lesson = {label: string; order: string; hint?: string}
 const FEATURES: Record<Feature, Lesson> = {
   gauges: {
     label: 'Gauge',
     order: 'Get the needle to the middle',
-    hint: 'In a dive, one of you sees the needle and someone else has its buttons. In the middle, you sink faster. Out of the green, you float back up.'
+    hint: '👀 One of you sees it. 🖐 Another moves it.'
   },
   valves: {
     label: 'Valve',
-    order: 'Get the needle to the middle',
-    hint: 'Some gauges have a wheel instead of buttons. Clockwise is up.'
+    order: 'Get the needle to the middle'
   },
   keys: {
     label: 'Dive Key',
     order: 'Turn your key',
-    hint: 'When two of you are given keys, turn them at exactly the same moment. Counting down helps.'
+    hint: '🔑 3… 2… 1… 🔑 Both at once!'
   }
 }
 
@@ -68,7 +69,7 @@ const createGauge = ({name, low, high}: GaugeInfo) => {
   }
 }
 
-/** What moves somebody else's gauge: two buttons, or a wheel. */
+/** What moves somebody else's gauge: a thumb wheel, or a valve. */
 const createNudger = ({name, valve}: Omit<NudgerInfo, 'id'>, nudge: (amount: number) => void) => {
   if (valve) {
     const wheel = el('div', 'wheel')
@@ -81,18 +82,12 @@ const createNudger = ({name, valve}: Omit<NudgerInfo, 'id'>, nudge: (amount: num
       el('h3', '', name)
     )
   }
-  const button = (label: string, amount: number) => {
-    const element = el('button', 'cap amber', label)
-    element.type = 'button'
-    const press = () => {
-      clunk()
-      nudge(amount)
-    }
-    element.addEventListener('pointerdown', press)
-    element.addEventListener('click', event => event.detail === 0 && press())
-    return element
-  }
-  return el('section', 'nudger', button('▼ Down', -0.07), el('h3', '', name), button('▲ Up', 0.07))
+  const wheel = el('div', 'thumbwheel')
+  mountThumbwheel(wheel, nudge)
+  return el(
+    'section', 'nudger',
+    el('h3', '', name), el('span', 'sign', el('b', '', '−')), wheel, el('span', 'sign', el('b', '', '+'))
+  )
 }
 
 /** Everything a player sees during a game. */
@@ -121,7 +116,7 @@ export const createView = (
   order.setAttribute('aria-live', 'assertive')
   const instruments = el('div', 'instruments')
   const panel = el('div', 'panel')
-  const lost = el('p', 'lost', 'Lost contact with the helm. Hold on…')
+  const lost = el('p', 'lost', '📡 Lost contact…')
   lost.hidden = true
   const notice = el('p', 'lost notice')
   notice.hidden = true
@@ -142,6 +137,7 @@ export const createView = (
   let showGauge: ((value: number) => void) | null = null
   let overlayTimer = 0
   let noticeTimer = 0
+  let collapse: AbortController | null = null
   let drill = new AbortController()
   let level = 1
   /** Where to say how many others we're waiting for, once we are. */
@@ -168,8 +164,9 @@ export const createView = (
   }
 
   const showLevel = (message: Extract<Down, {t: 'level'}>) => {
-    const {panel: layout, drills} = message
+    const {panel: layout} = message
     level = message.level
+    collapse?.abort()
     mounted.abort()
     mounted = new AbortController()
     const {signal} = mounted
@@ -224,7 +221,8 @@ export const createView = (
       )
     }
 
-    runDrills(drills)
+    if (message.report) success()
+    runDrills(message)
   }
 
   const openOverlay = (className: string, ...children: Node[]) => {
@@ -237,15 +235,48 @@ export const createView = (
     overlay.hidden = false
   }
 
-  /** Has the player try each new thing for real before the level begins. */
-  const runDrills = (topics: Topic[], done = 0) => {
-    const heading = el('h2', '', `Next: ${depthOf(level).name}`)
-    if (done === topics.length) {
-      const text = el('p', 'waiting', 'Waiting for the others…')
-      openOverlay('', heading, text)
+  const plaques = ({awards}: Report) =>
+    awards.map(({title, who, why}) =>
+      el('section', 'award', el('h3', '', title), el('strong', '', who), el('p', '', why))
+    )
+
+  /**
+   * Says how the last level went, if there was one, and has the player try each
+   * new thing for real on the same screen. Doing so is how they say they're ready.
+   */
+  const runDrills = (message: Extract<Down, {t: 'level'}>, done = 0) => {
+    const {drills: topics, report} = message
+    const heading = el(
+      'h2', report ? 'debrief' : '', report ? `✓ ${depthOf(report.level).name}` : `▼ ${depthOf(level).name}`
+    )
+    const citations = el('div', 'citations', ...(report ? plaques(report) : []))
+    const open = (...children: Node[]) => {
+      openOverlay('drill', heading, citations, ...children)
+      trim()
+    }
+    /** Small screens have less room for flattery. */
+    const trim = () => {
+      const cramped = () =>
+        [overlay, ...overlay.querySelectorAll('.cell')].some(({scrollHeight, clientHeight}) => scrollHeight > clientHeight + 1)
+      while (cramped() && citations.childElementCount > 1) citations.lastElementChild!.remove()
+    }
+    const wait = () => {
+      const text = el('p', 'waiting', '⏳')
+      text.setAttribute('aria-label', 'Waiting for the others')
+      open(text)
       waiting = text
-      if (topics.length) send({t: 'drilled', level})
-      return
+    }
+    if (message.ready) return wait()
+    if (done === topics.length) {
+      const finish = () => {
+        wait()
+        send({t: 'drilled', level})
+      }
+      if (topics.length) return finish()
+      const button = el('button', 'cap amber', '▼ Dive')
+      button.type = 'button'
+      button.addEventListener('click', finish)
+      return open(button)
     }
 
     const topic = topics[done]
@@ -257,40 +288,54 @@ export const createView = (
       finished = true
       flash(cell, 'good')
       success()
-      praise.textContent = 'Got it!'
-      overlayTimer = window.setTimeout(() => runDrills(topics, done + 1), 900)
+      praise.textContent = '✓'
+      overlayTimer = window.setTimeout(() => runDrills(message, done + 1), 900)
     }
-    const present = ({label, order, hint}: Lesson) => {
+    /** Lets them do it, once a ghostly finger has shown them how. */
+    const present = (
+      {label, order, hint: words}: Lesson,
+      goal: string,
+      mount: (root: HTMLElement, emit: (value: string) => void, signal: AbortSignal) => void
+    ) => {
       cell.append(el('h3', '', label), body)
       praise.textContent = order
-      openOverlay(
-        'drill',
-        heading,
-        el('p', 'count', topics.length > 1 ? `Something new: ${done + 1} of ${topics.length}` : 'Something new'),
+      open(
+        el('p', 'pips', ...topics.map((_, i) => el('i', i < done ? 'done' : i === done ? 'now' : ''))),
         el('div', 'screen', praise),
         cell,
-        el('p', 'hint', hint)
+        ...(words ? [el('p', 'hint', words)] : [])
       )
       drill = new AbortController()
+      const {signal} = drill
+      const over = new AbortController()
+      signal.addEventListener('abort', () => over.abort())
+      mount(body, value => {
+        if (value !== goal) return
+        over.abort()
+        finish()
+      }, signal)
+      trim()
+      demonstrate(topic, goal, body, (root, signal) =>
+        mount(root, value => value === goal && flash(root, 'good'), signal), over.signal)
     }
     const praise = el('p')
 
     if (topic === 'keys') {
-      present(FEATURES[topic])
-      mountKey(body, finish)
+      present(FEATURES[topic], 'done', (root, emit) => mountKey(root, () => emit('done')))
     } else if (topic === 'gauges' || topic === 'valves') {
-      present(FEATURES[topic])
-      const gauge = createGauge({id: '', name: 'Squid Proximity', low: 0.35, high: 0.75})
-      let value = 0.12
-      gauge.show(value)
-      const nudger = createNudger({name: 'Squid Proximity', valve: topic === 'valves'}, amount => {
-        if (finished) return
-        value = Math.min(1, Math.max(0, value + amount))
-        if (gauge.show(value).centred) finish()
+      present(FEATURES[topic], 'done', (root, emit) => {
+        const gauge = createGauge({id: '', name: 'Squid Proximity', low: 0.35, high: 0.75})
+        let value = 0.12
+        gauge.show(value)
+        const nudger = createNudger({name: 'Squid Proximity', valve: topic === 'valves'}, amount => {
+          if (finished) return
+          value = Math.min(1, Math.max(0, value + amount))
+          if (gauge.show(value).centred) emit('done')
+        })
+        root.append(gauge.element, nudger)
       })
-      body.append(gauge.element, nudger)
     } else {
-      const {label, hint, order, options: makeOptions, target, stateful, digits: count} = KINDS[topic]
+      const {label, order, options: makeOptions, target, stateful, digits: count} = KINDS[topic]
       const random = Math.random
       const options = makeOptions(random)
       const digits = count?.(level) ?? 0
@@ -298,13 +343,8 @@ export const createView = (
       const goal = target
         ? target(random, digits)
         : pick(options.filter(option => option !== state), random)
-      present({label, hint, order: order(label, goal)})
-      WIDGETS[topic](
-        body,
-        {options, digits, state},
-        value => value === goal && finish(),
-        drill.signal
-      )
+      present({label, order: order(label, goal)}, goal, (root, emit, signal) =>
+        WIDGETS[topic](root, {options, digits, state, preview: true}, emit, signal))
     }
   }
 
@@ -313,42 +353,132 @@ export const createView = (
     const tips = el('ul')
     if (level === 1) {
       tips.append(
-        el('li', '', 'Shout the order at the top of your screen. Someone here has that control.'),
-        el('li', '', 'Listen out for the names on your own panel.')
+        el('li', '', el('b', '', '📣'), 'Shout your screen'),
+        el('li', '', el('b', '', '👂'), 'Listen for your controls')
       )
     }
     openOverlay('intro', el('h2', '', name), el('p', 'count', metres), el('p', 'note', note), tips)
     overlayTimer = window.setTimeout(() => (overlay.hidden = true), introMs)
   }
 
-  const showReport = ({cleared, level: reached, awards}: Report) => {
-    mounted.abort()
-    showGauge = null
-    beacon.classList.remove('on')
-    const button = el('button', 'cap amber', cleared ? 'Dive deeper' : 'Back to the room')
-    button.type = 'button'
-    button.addEventListener('click', () => {
-      if (!cleared) return onClose()
-      button.disabled = true
-      button.textContent = 'Waiting for the others…'
-      waiting = button
-      send({t: 'ready'})
-    })
+  /** How long the submarine takes to come apart. */
+  const COLLAPSE_MS = 4200
 
-    const {name} = depthOf(reached)
+  /** Blows the panel to bits, floods what's left, then shows the wreck. */
+  const showOver = (report: Report) => {
+    mounted.abort()
+    drill.abort()
+    clearTimeout(overlayTimer)
+    showGauge = null
+    overlay.hidden = true
+    beacon.classList.add('on')
+    collapse = new AbortController()
+    const {signal} = collapse
+    const later = (ms: number, act: () => void) => {
+      const timer = setTimeout(act, ms)
+      signal.addEventListener('abort', () => clearTimeout(timer))
+    }
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const between = (low: number, high: number) => low + (high - low) * Math.random()
+
+    setOrder('HULL BREACH')
+    flash(order, 'bad')
+    failure()
+    groan(0.2)
+    groan(1.9)
+    navigator.vibrate?.([300, 150, 200, 250, 500, 300, 900])
+
+    const flood = el('div', 'flood')
+    root.append(flood)
+    flood.animate([{transform: 'translateY(100%)'}, {transform: 'translateY(0)'}], {
+      duration: COLLAPSE_MS - 900, delay: 900, fill: 'both', easing: 'ease-in'
+    })
+    const wreckage = [...panel.children, ...instruments.children, order] as HTMLElement[]
+    const animations: Animation[] = []
+    signal.addEventListener('abort', () => {
+      flood.remove()
+      root.classList.remove('doomed')
+      root.querySelectorAll('.blast').forEach(blast => blast.remove())
+      animations.forEach(animation => animation.cancel())
+      beacon.classList.remove('on')
+    })
+    root.classList.add('doomed')
+
+    const blast = (at: HTMLElement, size: number) => {
+      explosion(size)
+      const [frame, box] = [root.getBoundingClientRect(), at.getBoundingClientRect()]
+      const fire = el('div', 'blast')
+      fire.style.left = `${box.left - frame.left + box.width * between(0.2, 0.8)}px`
+      fire.style.top = `${box.top - frame.top + box.height * between(0.2, 0.8)}px`
+      fire.style.setProperty('--size', `${9 + 16 * size}rem`)
+      root.append(fire)
+      fire.animate(
+        [
+          {transform: 'translate(-50%, -50%) scale(0.1)', opacity: 1},
+          {transform: 'translate(-50%, -50%) scale(1)', opacity: 0.95, offset: 0.35},
+          {transform: 'translate(-50%, -50%) scale(1.25)', opacity: 0}
+        ],
+        {duration: 900, easing: 'ease-out', fill: 'forwards'}
+      )
+      if (calm) return
+      const jolt = 5 + 12 * size
+      animations.push(root.animate(
+        Array.from({length: 9}, (_, i) => ({
+          transform: `translate(${between(-1, 1) * jolt * (1 - i / 8)}px, ${between(-1, 1) * jolt * (1 - i / 8)}px)`
+        })),
+        {duration: 550}
+      ))
+    }
+    // The controls go one by one, and the screen with the orders last of all.
+    const loose = wreckage.slice(0, -1).sort(() => Math.random() - 0.5)
+    loose.push(order)
+    loose.forEach((part, i) => {
+      const at = 350 + ((COLLAPSE_MS - 1700) * i) / loose.length
+      later(at, () => {
+        // Under three a second, so that it doesn't strobe.
+        if (i % 2 === 0) blast(part, i === loose.length - 1 ? 1 : between(0.15, 0.6))
+        const spin = between(20, 75) * (Math.random() < 0.5 ? -1 : 1)
+        part.style.zIndex = '1'
+        animations.push(part.animate(
+          calm
+            ? [{opacity: 1}, {opacity: 0}]
+            : [
+                {transform: 'none'},
+                {transform: `translate(${between(-8, 8)}px, 6px) rotate(${spin / 6}deg)`, offset: 0.25},
+                {transform: `translate(${between(-60, 60)}px, 110vh) rotate(${spin}deg)`}
+              ],
+          {duration: 1300, easing: 'ease-in', fill: 'forwards'}
+        ))
+      })
+    })
+    later(COLLAPSE_MS - 1100, () => blast(panel, 1))
+    later(COLLAPSE_MS, () => {
+      beacon.classList.remove('on')
+      showWreck(report)
+    })
+    // The wreck fades in over the flood, so clear up afterwards.
+    later(COLLAPSE_MS + 2000, () => collapse?.abort())
+  }
+
+  const showWreck = (report: Report) => {
+    const {name, metres} = depthOf(report.level)
+    const button = el('button', 'cap bone', 'Back to the room')
+    button.type = 'button'
+    button.addEventListener('click', onClose)
+    const scene = el('div', 'scene')
+    mountWreck(scene)
     openOverlay(
-      '',
-      el('h2', '', cleared ? `Safely past ${name}!` : 'Your submarine is now a reef'),
-      el('p', '', cleared
-        ? awards.length ? 'The following crew members are hereby cited:' : 'No citations this time. Everyone was suspiciously adequate.'
-        : `You made it to ${name}${reached === 1 ? ', which is barely wet' : ''}.`),
-      ...awards.map(({title, who, why}) =>
-        el('section', 'award', el('h3', '', title), el('strong', '', who), el('p', '', why))
-      ),
+      'wreck',
+      scene,
+      el('h2', '', 'Lost with all hands'),
+      el('p', 'epitaph', `Now a reef at ${name} (${metres}).${report.level === 1 ? ' Barely wet.' : ''}`),
+      ...(report.awards.length ? [el('h3', 'honours', 'Posthumous honours'), ...plaques(report)] : []),
       button,
       el('p', 'muted', `Room code: ${code}`)
     )
-    cleared ? success() : failure()
+    // A lonely sonar ping, and no reply.
+    tone(1250, 1.6, 'sine', 0.5)
+    tone(1250, 1.6, 'sine', 3)
   }
 
   return {
@@ -360,12 +490,12 @@ export const createView = (
         setOrder(message.text, message.ms)
       } else if (message.t === 'key') {
         order.classList.remove('good', 'bad')
-        setOrder(`Turn your dive key together with ${message.partner}!`, message.ms)
+        setOrder(`Turn keys with ${message.partner}!`, message.ms)
         order.classList.add('keyed')
         mountKey(keySlot, () => send({t: 'key'}))
         klaxon(0)
       } else if (message.t === 'desync') {
-        orderText.textContent = 'Not together! Count down, then turn again.'
+        orderText.textContent = 'Not together! 3… 2… 1…'
         flash(order, 'bad')
         failure()
       } else if (message.t === 'result') {
@@ -387,9 +517,9 @@ export const createView = (
         progressBar.style.width = percent(message.progress / message.goal)
         progressBar.classList.toggle('low', message.boost < 0)
         if (message.gauge !== null) showGauge?.(message.gauge)
-      } else if (message.t === 'report') showReport(message.report)
+      } else if (message.t === 'over') showOver(message.report)
       else if (message.t === 'waiting' && waiting && message.count) {
-        waiting.textContent = `Waiting for ${message.count} more…`
+        waiting.textContent = `⏳ ${'👤'.repeat(message.count)}`
       }
     },
     setLost(isLost: boolean) {
@@ -403,6 +533,7 @@ export const createView = (
     },
     destroy() {
       clearTimeout(noticeTimer)
+      collapse?.abort()
       mounted.abort()
       drill.abort()
       clearTimeout(overlayTimer)

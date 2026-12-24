@@ -1,6 +1,6 @@
 import {KIND_LIST, KINDS, pick, shuffle, type Feature, type Kind, type Random, type Topic} from './kinds.ts'
-import type {Control, Down, GaugeInfo, Panel, Up} from './protocol.ts'
-import {createRecord, giveAwards} from './awards.ts'
+import type {Control, Down, GaugeInfo, Panel, Report, Up} from './protocol.ts'
+import {createRecord, giveAwards, giveHonours} from './awards.ts'
 import {controlNames, gaugeNames, MAX_GAUGES, objectNames} from './words.ts'
 
 // ---- Difficulty. These are the numbers to fiddle with after a play test. ----
@@ -8,6 +8,8 @@ export const TUNING = {
   introSeconds: 5,
   /** Pause between an order ending and the next one arriving. */
   breather: 1.2,
+  /** The same, when it was done in time and deserves a quick “Nice!” */
+  niceBreather: 0.95,
   /** Extra time after the visible countdown ends, to be kind to slow networks. */
   grace: 0.4,
   /** Multiplies each kind's `seconds`. */
@@ -24,12 +26,12 @@ export const TUNING = {
   gaugesFrom: 5,
   gauges: (level: number, crew: number) =>
     level < TUNING.gaugesFrom || crew < 2 ? 0 : Math.min(crew, MAX_GAUGES, 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
-  /** First level where some gauges are worked by a valve instead of buttons. */
+  /** First level where some gauges are worked by a valve instead of a thumb wheel. */
   valvesFrom: 8,
   gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
   /** How violently the gauge's drift changes. */
   gaugeWander: (level: number) => 0.03 + 0.003 * level,
-  /** The most one press or bit of a turn can move a gauge. */
+  /** The most one bit of a turn can move a gauge. */
   maxNudge: 0.07,
   /**
    * Progress per second from all gauges together, if each is dead centre. It
@@ -79,7 +81,7 @@ export const createHost = (
   let drilled = new Map<string, Set<Topic>>()
   let toLearn = new Map<string, Topic[]>()
 
-  let phase: 'drill' | 'intro' | 'play' | 'report' | 'over' = 'over'
+  let phase: 'drill' | 'intro' | 'play' | 'over' = 'over'
   let level = 0
   let present = new Set<string>()
   /** Those dealt a panel this level, whether or not they're still around. */
@@ -99,7 +101,8 @@ export const createHost = (
   /** Picked for the next keys, and just finishing what they're doing. */
   let keyPair: [string, string] | null = null
   let keysIn = 0
-  let lastReport: Down | null = null
+  /** On the level before this one. */
+  let lastReport: Report | null = null
 
   const active = () => [...panels.keys()].filter(player => present.has(player))
   const broadcast = (message: Down) => active().forEach(player => send(player, message))
@@ -141,6 +144,7 @@ export const createHost = (
 
   const startLevel = () => {
     level++
+    const veterans = new Set(panels.keys())
     const crew = shuffle([...present], random)
 
     gauges = gaugeNames(TUNING.gauges(level, crew.length), random).map((name, i) => {
@@ -225,9 +229,13 @@ export const createHost = (
       if (features.includes('keys')) own.push('keys')
       const known = drilled.get(player)
       const drills = [...new Set([...fresh, ...own])].filter(topic => !known?.has(topic))
-      if (!drills.length) ready.add(player)
+      const report = veterans.has(player) ? lastReport : null
+      // With nothing to learn, there's still the report to read.
+      if (!drills.length && !report) ready.add(player)
       toLearn.set(player, drills)
-      send(player, {t: 'level', level, panel: panels.get(player)!, drills})
+      send(player, {
+        t: 'level', level, panel: panels.get(player)!, drills, report, ready: ready.has(player)
+      })
     }
   }
 
@@ -270,21 +278,8 @@ export const createHost = (
 
   const endOrder = (order: Order, outcome: 'done' | 'missed' | 'void') => {
     orders.delete(order.holder)
-    nextOrderIn.set(order.holder, TUNING.breather)
+    nextOrderIn.set(order.holder, outcome === 'done' ? TUNING.niceBreather : TUNING.breather)
     send(order.holder, {t: 'result', outcome})
-  }
-
-  const endLevel = (cleared: boolean) => {
-    phase = cleared ? 'report' : 'over'
-    lastReport = {
-      t: 'report',
-      report: {
-        cleared,
-        level,
-        awards: giveAwards(cleared ? record : fullRecord, nameOf, random)
-      }
-    }
-    broadcast(lastReport)
   }
 
   /** 1 in the middle of the safe zone, 0 at its edges, negative outside. */
@@ -316,7 +311,7 @@ export const createHost = (
   const endKeys = (outcome: 'done' | 'missed' | 'void') => {
     if (!keys) return
     for (const player of keys.players) {
-      nextOrderIn.set(player, TUNING.breather)
+      nextOrderIn.set(player, outcome === 'done' ? TUNING.niceBreather : TUNING.breather)
       send(player, {t: 'result', outcome})
     }
     keys = null
@@ -357,12 +352,13 @@ export const createHost = (
   const resync = (player: string) => {
     const panel = panels.get(player)
     if (!panel) return send(player, {t: 'busy'})
-    if (phase === 'report' && lastReport) {
-      ready.delete(player)
-      return send(player, lastReport)
-    }
-    const drills = phase === 'drill' && !ready.has(player) ? toLearn.get(player) ?? [] : []
-    send(player, {t: 'level', level, panel, drills})
+    const learning = phase === 'drill' && !ready.has(player)
+    send(player, {
+      t: 'level', level, panel,
+      drills: learning ? toLearn.get(player) ?? [] : [],
+      report: phase === 'drill' ? lastReport : null,
+      ready: !learning
+    })
     if (phase !== 'drill') {
       send(player, {t: 'dive', introMs: phase === 'intro' ? Math.max(0, introLeft * 1000) : 0})
     }
@@ -445,6 +441,24 @@ export const createHost = (
       }
     },
 
+    /** Sends someone everything again, as they may have missed some of it. */
+    refresh(player: string) {
+      if (phase === 'over' || !present.has(player)) return
+      resync(player)
+      const order = orders.get(player)
+      if (order) {
+        send(player, {
+          t: 'order',
+          text: KINDS[order.control.kind].order(order.control.name, order.value),
+          ms: Math.max(0, order.allowed - order.elapsed) * 1000
+        })
+      }
+      const partner = keys?.players.includes(player) && keys.players.find(other => other !== player)
+      if (keys && partner) {
+        send(player, {t: 'key', partner: nameOf(partner), ms: Math.max(0, keys.allowed - keys.elapsed) * 1000})
+      }
+    },
+
     /** Gives someone who reloaded the page their old place back. */
     rejoin(before: string, now: string) {
       if (phase === 'over' || !panels.has(before) || panels.has(now) || present.has(before)) return
@@ -481,10 +495,7 @@ export const createHost = (
     },
 
     receive(player: string, message: Up) {
-      if (message.t === 'ready' && phase === 'report') {
-        ready.add(player)
-        broadcast({t: 'waiting', count: waitingFor().length})
-      } else if (message.t === 'drilled' && phase === 'drill' && message.level === level) {
+      if (message.t === 'drilled' && phase === 'drill' && message.level === level) {
         if (!panels.has(player)) return
         const known = drilled.get(player) ?? new Set()
         toLearn.get(player)?.forEach(topic => known.add(topic))
@@ -565,9 +576,6 @@ export const createHost = (
         }
         runKeys(dt)
         moveGauges(dt)
-      } else if (!waitingFor().length && present.size) {
-        startLevel()
-        return
       }
 
       statusIn -= dt
@@ -586,8 +594,13 @@ export const createHost = (
       }
 
       if (phase === 'play') {
-        if (hull <= 0) endLevel(false)
-        else if (progress >= goal) endLevel(true)
+        if (hull <= 0) {
+          phase = 'over'
+          broadcast({t: 'over', report: {level, awards: giveHonours(fullRecord, nameOf, random)}})
+        } else if (progress >= goal) {
+          lastReport = {level, awards: giveAwards(record, nameOf, random)}
+          startLevel()
+        }
       }
     },
 

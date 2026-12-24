@@ -136,3 +136,26 @@ export const wipe = (
   context.strokeStyle = '#000'
   streak(radius * 2)
 }
+
+/** Lets the slime in `source` back in around one point. */
+export const creep = (
+  canvas: HTMLCanvasElement,
+  source: HTMLCanvasElement,
+  {x, y}: {x: number; y: number},
+  radius: number
+) => {
+  const context = canvas.getContext('2d')!
+  context.save()
+  context.globalCompositeOperation = 'source-over'
+  context.beginPath()
+  // A lumpy outline, the same each time for any one point.
+  for (let i = 0; i <= 14; i++) {
+    const angle = (i / 14) * 2 * Math.PI
+    const reach = radius * (0.88 + 0.12 * Math.sin(3 * angle + x) + 0.06 * Math.sin(5 * angle + y))
+    context.lineTo(x + reach * Math.cos(angle), y + reach * Math.sin(angle))
+  }
+  context.clip()
+  context.clearRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(source, 0, 0)
+  context.restore()
+}
