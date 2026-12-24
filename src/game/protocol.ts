@@ -32,6 +32,8 @@ export type Report = {
 export type Down =
   /** A game is on; you'll join at the next level. */
   | {t: 'busy'}
+  /** This phone has taken over running the game. */
+  | {t: 'helm'}
   /** The game has ended, for anyone who didn't get the final report. */
   | {t: 'idle'}
   /** The next level's panel, and what to practise before it can begin. */
@@ -49,9 +51,21 @@ export type Down =
   | {t: 'report'; report: Report}
   | {t: 'waiting'; count: number}
 
+/**
+ * Everyone → everyone, about once a second. `term` counts changes of host; the
+ * highest in the room is the current one.
+ */
+export type Pulse = {
+  term: number
+  /** Whether they're in a game, and hearing from its host. */
+  live: boolean
+  hears: boolean
+  /** Who they were before reloading the page, if they had a place in a game. */
+  was: string | null
+}
+
 /** Player → host. */
 export type Up =
-  | {t: 'here'}
   | {t: 'act'; control: string; value: string}
   | {t: 'nudge'; gauge: string; amount: number}
   | {t: 'key'}

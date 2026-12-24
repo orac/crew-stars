@@ -79,9 +79,13 @@ const startSession = (room: Room, self: string, code: string, myName: string): S
   })
 
   let gameStatus: GameStatus = 'idle'
+  /** Remembers names, as citations may go to people who've dropped out. */
+  const knownNames = new Map([[self, myName]])
   const nameOf = (peer: string) => {
     const userId = room.getPeers()[peer]?.userId
-    return peer === self ? myName : ((userId && names.get(userId)) ?? 'Unknown crew member')
+    const name = userId && names.get(userId)
+    if (name && peer !== self) knownNames.set(peer, name)
+    return knownNames.get(peer) ?? 'Unknown crew member'
   }
   const game = createGame(room, self, code, gameView, nameOf, {
     status: status => {
@@ -96,7 +100,7 @@ const startSession = (room: Room, self: string, code: string, myName: string): S
     },
     hostLeft: () => {
       errorText.textContent =
-        'The phone running the game left, so it ended. Anyone can start a new one.'
+        'The phone running the game left before anyone could take over. Anyone can start a new one.'
     },
     quit: () => {
       if (confirm('Leave the game and the room?')) leaveRoom()

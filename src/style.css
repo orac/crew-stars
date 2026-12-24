@@ -949,6 +949,10 @@ svg .bug { font-size: 27px; }
   text-align: center;
 }
 
+.lost.notice {
+  background: #1d6b34;
+}
+
 .overlay {
   position: absolute;
   inset: 0;

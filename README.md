@@ -46,8 +46,12 @@ building.
 ## How the game works
 
 One phone hosts: it runs the rules in `src/game/host.ts` and the others just send
-it what they do. If that phone leaves, the game ends. Anyone joining part-way
-through comes in at the next level.
+it what they do. It also sends them all a copy of the game every second, so if it
+goes quiet for five seconds, or leaves, another phone carries on from there.
+
+Anyone who drops out can come back by joining the same room again, even after
+reloading the page, and gets their own panel back. New arrivals come in at the
+next level.
 
 To try out later mechanics, start at any level by adding `?level=5` to the
 address before making or joining a room.

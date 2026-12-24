@@ -121,8 +121,10 @@ export const createView = (
   order.setAttribute('aria-live', 'assertive')
   const instruments = el('div', 'instruments')
   const panel = el('div', 'panel')
-  const lost = el('p', 'lost', 'Lost contact with the captain’s phone…')
+  const lost = el('p', 'lost', 'Lost contact with the helm. Hold on…')
   lost.hidden = true
+  const notice = el('p', 'lost notice')
+  notice.hidden = true
   const overlay = el('div', 'overlay')
   const beacon = el('div', 'beacon')
   root.replaceChildren(
@@ -132,13 +134,14 @@ export const createView = (
       el('div', 'bar progress', el('span', '', 'Dive'), el('div', 'track', progressBar)),
       quit
     ),
-    order, instruments, panel, lost, beacon, overlay
+    order, instruments, panel, lost, notice, beacon, overlay
   )
 
   let cells = new Map<string, HTMLElement>()
   let mounted = new AbortController()
   let showGauge: ((value: number) => void) | null = null
   let overlayTimer = 0
+  let noticeTimer = 0
   let drill = new AbortController()
   let level = 1
   /** Where to say how many others we're waiting for, once we are. */
@@ -392,7 +395,14 @@ export const createView = (
     setLost(isLost: boolean) {
       lost.hidden = !isLost
     },
+    notify(text: string) {
+      notice.textContent = text
+      notice.hidden = false
+      clearTimeout(noticeTimer)
+      noticeTimer = window.setTimeout(() => (notice.hidden = true), 3000)
+    },
     destroy() {
+      clearTimeout(noticeTimer)
       mounted.abort()
       drill.abort()
       clearTimeout(overlayTimer)

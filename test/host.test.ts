@@ -24,6 +24,8 @@ type Bots = {
   nudge?: boolean
   /** Seconds between the pair's turns. */
   keyGap?: number
+  /** Seconds between changes of host. */
+  migrate?: number
 }
 
 /** Plays with bots that hear every order. Returns what they were sent. */
@@ -36,7 +38,7 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
   let level = 0
   let finished = false
 
-  const host = createHost((to, message) => {
+  const receive = (to: string, message: Down) => {
     log.push({to, message})
     if (message.t === 'level') {
       level = message.level
@@ -74,19 +76,27 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
     } else if (message.t === 'report' && message.report.cleared) {
       pending.push({at: now, run: () => host.receive(to, {t: 'ready'})})
     }
-  }, nameOf, random)
+  }
+  let host = createHost(receive, nameOf, random)
+  let migrations = 0
 
   host.setPresent(crew)
   host.start(first)
   while (!host.isOver() && !finished && now < maxSeconds) {
     now += 0.1
     host.tick(0.1)
+    if (bots.migrate && now > (migrations + 1) * bots.migrate && !host.isOver()) {
+      migrations++
+      const saved = JSON.parse(JSON.stringify(host.save()))
+      host = createHost(receive, nameOf, random)
+      host.takeOver(saved, crew)
+    }
     for (const item of pending.splice(0)) {
       if (item.at <= now) item.run()
       else pending.push(item)
     }
   }
-  return {log, level, now, host}
+  return {log, level, now, host, migrations}
 }
 
 for (const size of [1, 2, 3, 5, 8]) {
@@ -296,6 +306,72 @@ test('someone who joins late is drilled on their own panel', () => {
   for (const {kind} of late.message.panel.controls) assert.ok(late.message.drills.includes(kind))
   const old = levels.find(({to, message}) => to === 'a' && message.level === 7)!
   assert.ok(old.message.drills.length <= 2)
+})
+
+test('a game survives its host changing again and again', () => {
+  for (const [size, migrate] of [[2, 11], [3, 7.3], [5, 17]]) {
+    const crew = Array.from({length: size}, (_, i) => `p${i}`)
+    const {log, level, migrations} = play(crew, size, {react: () => 3, nudge: true, migrate}, 11)
+    assert.equal(level, 12)
+    assert.ok(migrations > 15, `${migrations} migrations`)
+    // Nobody is failed for an order that was lost on the way.
+    assert.ok(!log.some(({message}) => message.t === 'result' && message.outcome === 'missed'))
+  }
+})
+
+test('a copied game keeps its panels, settings, progress and hull', () => {
+  const sent: {to: string; message: Down}[] = []
+  const panels = new Map<string, Panel>()
+  const first = createHost((to, message) => {
+    if (message.t === 'level') panels.set(to, structuredClone(message.panel))
+  }, nameOf, seeded(12))
+  first.setPresent(['a', 'b', 'c'])
+  first.start()
+  for (const id of ['a', 'b', 'c']) first.receive(id, {t: 'drilled', level: 1})
+  for (let i = 0; i < 300; i++) first.tick(0.1)
+  const fader = panels.get('b')!.controls.find(({kind}) => kind === 'slider')!
+  const value = fader.state === '2' ? '3' : '2'
+  first.receive('b', {t: 'act', control: fader.id, value})
+  const saved = first.save()
+  assert.ok(saved.hull < 100)
+
+  const second = createHost((to, message) => sent.push({to, message}), nameOf, seeded(13))
+  second.takeOver(JSON.parse(JSON.stringify(saved)), ['b', 'c'])
+  const panel = sent.flatMap(({to, message}) => (to === 'b' && message.t === 'level' ? [message.panel] : []))[0]
+  assert.equal(panel.controls.find(({id}) => id === fader.id)!.state, value)
+  assert.deepEqual(panel.controls.map(({name}) => name), panels.get('b')!.controls.map(({name}) => name))
+  const later = second.save()
+  assert.deepEqual([later.hull, later.progress, later.level], [saved.hull, saved.progress, 1])
+  assert.ok(sent.every(({to}) => to !== 'a'))
+
+  // The old host comes back, and gets its own panel.
+  second.setPresent(['a', 'b', 'c'])
+  const back = sent.findLast(({to, message}) => to === 'a' && message.t === 'level')!.message as Level
+  assert.deepEqual(back.panel.controls.map(({name}) => name), panels.get('a')!.controls.map(({name}) => name))
+  assert.deepEqual(back.drills, [])
+})
+
+test('reloading the page gets you your old place, but nobody else’s', () => {
+  const sent: {to: string; message: Down}[] = []
+  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(6))
+  host.setPresent(['a', 'b'])
+  host.start(8)
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 8})
+  for (let i = 0; i < 100; i++) host.tick(0.1)
+  const panelOf = (id: string) => sent.findLast(({to, message}) => to === id && message.t === 'level')?.message as Level | undefined
+  const before = panelOf('b')!
+
+  host.rejoin('b', 'thief')
+  host.setPresent(['a', 'b', 'thief'])
+  assert.equal(panelOf('thief'), undefined)
+
+  host.setPresent(['a', 'newcomer'])
+  host.rejoin('b', 'newcomer')
+  host.setPresent(['a', 'newcomer'])
+  assert.deepEqual(panelOf('newcomer')!.panel, before.panel)
+  for (let i = 0; i < 100; i++) host.tick(0.1)
+  assert.ok(sent.some(({to, message}) => to === 'newcomer' && message.t === 'order'))
+  assert.ok(!JSON.stringify(host.save()).includes('"b"'))
 })
 
 test('it only ever gets deeper', () => {

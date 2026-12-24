@@ -14,11 +14,17 @@ type Person = {
   strays: number
 }
 type Pair = {players: [string, string]; time: number; total: number}
+type KeyPair = {players: [string, string]; done: number; failed: number}
+/** Plain data, to pass between phones. */
+export type SavedRecord = {people: [string, Person][]; gauges: Pair[]; keyPairs: KeyPair[]}
 
-export const createRecord = () => {
-  const people = new Map<string, Person>()
-  const gauges = new Map<string, Pair>()
-  const keys = new Map<string, {players: [string, string]; done: number; failed: number}>()
+const gaugeId = (players: string[]) => players.join('/')
+const keysId = (players: string[]) => [...players].sort().join('/')
+
+export const createRecord = (saved?: SavedRecord) => {
+  const people = new Map(saved?.people)
+  const gauges = new Map(saved?.gauges.map(pair => [gaugeId(pair.players), pair]))
+  const keys = new Map(saved?.keyPairs.map(pair => [keysId(pair.players), pair]))
 
   const person = (id: string) => {
     let entry = people.get(id)
@@ -35,6 +41,9 @@ export const createRecord = () => {
     people,
     gauges,
     keyPairs: keys,
+    save: (): SavedRecord => ({
+      people: [...people], gauges: [...gauges.values()], keyPairs: [...keys.values()]
+    }),
     done(order: Order) {
       for (const tally of tallies(order)) {
         tally.done++
@@ -52,14 +61,14 @@ export const createRecord = () => {
     },
     stray: (id: string) => void person(id).strays++,
     gauge(watcher: string, nudger: string, quality: number, dt: number) {
-      const id = `${watcher}/${nudger}`
+      const id = gaugeId([watcher, nudger])
       const pair = gauges.get(id) ?? {players: [watcher, nudger], time: 0, total: 0}
       pair.time += dt
       pair.total += quality * dt
       gauges.set(id, pair)
     },
     keys(players: [string, string], together: boolean) {
-      const id = [...players].sort().join('/')
+      const id = keysId(players)
       const pair = keys.get(id) ?? {players, done: 0, failed: 0}
       together ? pair.done++ : pair.failed++
       keys.set(id, pair)

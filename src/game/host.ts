@@ -71,13 +71,13 @@ export const createHost = (
 ) => {
   /** Who did what: this level, and over the whole game. */
   let record = createRecord()
-  const fullRecord = createRecord()
-  const timesDealt = new Map<Kind, number>()
+  let fullRecord = createRecord()
+  let timesDealt = new Map<Kind, number>()
 
   /** What has been introduced so far, and who has practised what. */
-  const introduced = new Set<Topic>()
-  const drilled = new Map<string, Set<Topic>>()
-  const toLearn = new Map<string, Topic[]>()
+  let introduced = new Set<Topic>()
+  let drilled = new Map<string, Set<Topic>>()
+  let toLearn = new Map<string, Topic[]>()
 
   let phase: 'drill' | 'intro' | 'play' | 'report' | 'over' = 'over'
   let level = 0
@@ -353,6 +353,61 @@ export const createHost = (
     }
   }
 
+  /** Brings someone up to date, whatever they missed. */
+  const resync = (player: string) => {
+    const panel = panels.get(player)
+    if (!panel) return send(player, {t: 'busy'})
+    if (phase === 'report' && lastReport) {
+      ready.delete(player)
+      return send(player, lastReport)
+    }
+    const drills = phase === 'drill' && !ready.has(player) ? toLearn.get(player) ?? [] : []
+    send(player, {t: 'level', level, panel, drills})
+    if (phase !== 'drill') {
+      send(player, {t: 'dive', introMs: phase === 'intro' ? Math.max(0, introLeft * 1000) : 0})
+    }
+  }
+
+  /** Everything another phone would need to carry on, as plain data. */
+  const save = () => ({
+    phase, level, introLeft, hull, progress, goal, boost, keysIn, gauges, recent, lastReport,
+    orders: [...orders.values()],
+    keys, keyPair,
+    present: [...present],
+    panels: [...panels],
+    nextOrderIn: [...nextOrderIn],
+    ready: [...ready],
+    timesDealt: [...timesDealt],
+    introduced: [...introduced],
+    drilled: [...drilled].map(([player, topics]) => [player, [...topics]] as const),
+    toLearn: [...toLearn],
+    record: record.save(),
+    fullRecord: fullRecord.save()
+  })
+
+  const load = (saved: ReturnType<typeof save>) => {
+    // A copy, as this would otherwise share objects with whoever saved it.
+    const state: typeof saved = structuredClone(saved)
+    ;({phase, level, introLeft, hull, progress, goal, boost, keysIn, gauges, recent, lastReport, keys, keyPair} = state)
+    present = new Set(state.present)
+    panels = new Map(state.panels)
+    nextOrderIn = new Map(state.nextOrderIn)
+    ready = new Set(state.ready)
+    timesDealt = new Map(state.timesDealt)
+    introduced = new Set(state.introduced)
+    drilled = new Map(state.drilled.map(([player, topics]) => [player, new Set(topics)]))
+    toLearn = new Map(state.toLearn)
+    record = createRecord(state.record)
+    fullRecord = createRecord(state.fullRecord)
+    // An order's control must be the very one on the panel, as its state changes.
+    orders = new Map(
+      state.orders.map(order => {
+        const control = panels.get(order.owner)!.controls.find(({id}) => id === order.control.id)!
+        return [order.holder, {...order, control}]
+      })
+    )
+  }
+
   const waitingFor = () => active().filter(player => !ready.has(player))
 
   return {
@@ -372,6 +427,37 @@ export const createHost = (
       startLevel()
     },
 
+    save,
+
+    /** Carries on a game that another phone was running. */
+    takeOver(saved: ReturnType<typeof save>, players: Iterable<string>) {
+      load(saved)
+      present = new Set(players)
+      // The copy may be a moment old, so call off anything in progress and send
+      // everyone a fresh start on the same panels.
+      orders = new Map()
+      keys = keyPair = null
+      keysIn = Math.max(keysIn, 6)
+      nextOrderIn = new Map([...panels.keys()].map((player, i) => [player, 1.5 + i * 0.7]))
+      for (const player of present) {
+        resync(player)
+        send(player, {t: 'helm'})
+      }
+    },
+
+    /** Gives someone who reloaded the page their old place back. */
+    rejoin(before: string, now: string) {
+      if (phase === 'over' || !panels.has(before) || panels.has(now) || present.has(before)) return
+      load(
+        JSON.parse(JSON.stringify(save()), (_, value) => (value === before ? now : value))
+      )
+      // The next setPresent() will see them as a new arrival, and bring them up to date.
+      present.delete(now)
+    },
+
+    /** Changes when there's something it would be a pity to lose. */
+    stage: () => `${level} ${phase}`,
+
     /** Says who is around. Anyone new joins in from the next level. */
     setPresent(players: Iterable<string>) {
       const before = present
@@ -379,11 +465,7 @@ export const createHost = (
       if (phase !== 'over') {
         for (const player of present) {
           if (before.has(player)) continue
-          if (!panels.has(player)) send(player, {t: 'busy'})
-          // Their phone may have dozed off and missed the end of the level.
-          else if (phase === 'report' && lastReport) send(player, lastReport)
-          // …or been left behind at the drills.
-          else if (phase !== 'drill') send(player, {t: 'dive', introMs: phase === 'intro' ? introLeft * 1000 : 0})
+          resync(player)
         }
       }
       for (const order of [...orders.values()]) {
@@ -514,3 +596,4 @@ export const createHost = (
 }
 
 export type Host = ReturnType<typeof createHost>
+export type SavedGame = ReturnType<Host['save']>
