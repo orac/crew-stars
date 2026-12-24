@@ -1,0 +1,167 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #0d1026;
+  color: #eef0ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: calc(1rem + env(safe-area-inset-top)) 1.25rem calc(1.5rem + env(safe-area-inset-bottom));
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: 1.5rem;
+  text-align: center;
+}
+
+h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1rem;
+  color: #a9b0dc;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.4rem;
+  color: #a9b0dc;
+}
+
+input,
+button {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.6rem;
+  font: inherit;
+  font-size: 1.125rem;
+}
+
+input {
+  margin-bottom: 1rem;
+  border: 1px solid #4a5290;
+  background: #181d40;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: #ffd166;
+  color: #1a1500;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.secondary {
+  margin-top: 1rem;
+  border: 1px solid #4a5290;
+  background: transparent;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid #7cc7ff;
+  outline-offset: 2px;
+}
+
+.code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  /* Trailing letter-spacing would otherwise push the text off-centre. */
+  text-indent: 0.2em;
+}
+
+input.code {
+  font-size: 2rem;
+}
+
+#room h2:first-child {
+  margin-top: 0;
+  text-align: center;
+}
+
+#room-code {
+  margin: 0;
+  font-size: clamp(4rem, 24vw, 6.5rem);
+  line-height: 1.1;
+  color: #ffd166;
+}
+
+#qr {
+  width: 10rem;
+  margin: 1rem auto;
+  overflow: hidden;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+#qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.or,
+.muted,
+#waiting {
+  color: #a9b0dc;
+}
+
+.or {
+  text-align: center;
+}
+
+.muted {
+  font-size: 0.875rem;
+}
+
+.error {
+  color: #ff9aa2;
+}
+
+.error:empty,
+#waiting:empty {
+  display: none;
+}
+
+#crew {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#crew li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #2a3060;
+}
+
+#crew .name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+#crew .link {
+  flex-shrink: 0;
+  color: #a9b0dc;
+  font-variant-numeric: tabular-nums;
+}

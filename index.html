@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1026" />
+    <title>Crew Stars</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Crew Stars</h1>
+
+      <section id="home">
+        <label for="name">Your name</label>
+        <input id="name" maxlength="20" autocomplete="off" />
+
+        <button id="create" type="button">Create a room</button>
+
+        <p class="or">or</p>
+
+        <form id="join-form">
+          <label for="code">Room code</label>
+          <input
+            id="code"
+            class="code"
+            maxlength="4"
+            placeholder="····"
+            autocomplete="off"
+            autocapitalize="characters"
+            autocorrect="off"
+            spellcheck="false"
+          />
+          <button type="submit">Join room</button>
+        </form>
+        <p id="home-error" class="error" role="alert"></p>
+      </section>
+
+      <section id="room" hidden>
+        <h2>Room code</h2>
+        <p id="room-code" class="code"></p>
+        <div id="qr" role="img" aria-label="QR code linking to this room"></div>
+
+        <h2>Crew <span id="count"></span></h2>
+        <ul id="crew"></ul>
+        <p id="waiting"></p>
+
+        <p id="relays" class="muted"></p>
+        <p id="room-error" class="error" role="alert"></p>
+        <button id="leave" type="button" class="secondary">Leave room</button>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
