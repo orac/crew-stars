@@ -829,12 +829,13 @@ const scrub: Mount = (root, _, emit, signal) => {
   const frame = document.createElement('div')
   root.append(frame)
   const svg = canvas(frame, 120, 72)
-  // A porthole onto a clean, starry sky.
+  // A porthole onto clear water, with bubbles.
   draw(svg, 'rect', {x: 1, y: 1, width: 118, height: 70, rx: 16, fill: 'url(#brass)', class: 'edge'})
-  draw(svg, 'rect', {x: 7, y: 7, width: 106, height: 58, rx: 11, fill: '#0a1030', class: 'edge'})
+  draw(svg, 'rect', {x: 7, y: 7, width: 106, height: 58, rx: 11, fill: 'url(#sea)', class: 'edge'})
   for (let i = 0; i < 24; i++) {
     draw(svg, 'circle', {
-      cx: 12 + 96 * Math.random(), cy: 12 + 48 * Math.random(), r: 0.4 + Math.random(), fill: '#fff'
+      cx: 12 + 96 * Math.random(), cy: 12 + 48 * Math.random(), r: 0.5 + 1.8 * Math.random() ** 2,
+      fill: '#dff8ff', 'fill-opacity': 0.3, stroke: '#dff8ff', 'stroke-width': 0.4
     })
   }
   const slime = document.createElement('canvas')
@@ -1026,7 +1027,7 @@ export const mountValve = (root: HTMLElement, onNudge: (amount: number) => void)
   })
 }
 
-/** A launch key. It springs back when released, and fires once per turn. */
+/** A dive key. It springs back when released, and fires once per turn. */
 export const mountKey = (root: HTMLElement, onTurn: () => void) => {
   const svg = canvas(root, 100, 100)
   draw(svg, 'circle', {cx: 50, cy: 50, r: 47, fill: 'url(#hazard)', class: 'edge'})

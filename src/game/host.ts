@@ -1,5 +1,5 @@
-import {KIND_LIST, KINDS, pick, shuffle, type Kind, type Random} from './kinds.ts'
-import type {Control, Down, GaugeInfo, News, Panel, Up} from './protocol.ts'
+import {KIND_LIST, KINDS, pick, shuffle, type Feature, type Kind, type Random, type Topic} from './kinds.ts'
+import type {Control, Down, GaugeInfo, Panel, Up} from './protocol.ts'
 import {createRecord, giveAwards} from './awards.ts'
 import {controlNames, gaugeNames, MAX_GAUGES, objectNames} from './words.ts'
 
@@ -21,10 +21,11 @@ export const TUNING = {
   missDamage: (crew: number) => 100 / (3 + 1.2 * crew),
   doneRepair: 3,
   // None when playing alone, as nobody should have both halves of the job.
+  gaugesFrom: 5,
   gauges: (level: number, crew: number) =>
-    level < 5 || crew < 2 ? 0 : Math.min(crew, MAX_GAUGES, 1 + Math.floor((level - 5) / 3) + (crew >= 5 ? 1 : 0)),
+    level < TUNING.gaugesFrom || crew < 2 ? 0 : Math.min(crew, MAX_GAUGES, 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
   /** First level where some gauges are worked by a valve instead of buttons. */
-  valvesFrom: 6,
+  valvesFrom: 8,
   gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
   /** How violently the gauge's drift changes. */
   gaugeWander: (level: number) => 0.03 + 0.003 * level,
@@ -37,8 +38,8 @@ export const TUNING = {
   gaugeBoost: (crew: number) => 0.035 * crew,
   /** The worst a gauge can do, as a multiple of the best. */
   worstBoost: -1.5,
-  /** Launch keys: first level, and seconds between goes. */
-  keysFrom: 7,
+  /** Dive keys: first level, and seconds between goes. */
+  keysFrom: 9,
   keysEvery: 18,
   keySeconds: 22,
   /** How far apart, in seconds, two turns can be and still count as together. */
@@ -73,7 +74,12 @@ export const createHost = (
   const fullRecord = createRecord()
   const timesDealt = new Map<Kind, number>()
 
-  let phase: 'intro' | 'play' | 'report' | 'over' = 'over'
+  /** What has been introduced so far, and who has practised what. */
+  const introduced = new Set<Topic>()
+  const drilled = new Map<string, Set<Topic>>()
+  const toLearn = new Map<string, Topic[]>()
+
+  let phase: 'drill' | 'intro' | 'play' | 'report' | 'over' = 'over'
   let level = 0
   let present = new Set<string>()
   /** Those dealt a panel this level, whether or not they're still around. */
@@ -98,15 +104,18 @@ export const createHost = (
   const active = () => [...panels.keys()].filter(player => present.has(player))
   const broadcast = (message: Down) => active().forEach(player => send(player, message))
 
-  const deal = (wide: boolean, not: Kind[] = []): Kind => {
-    // Least-dealt first, so new kinds show up at once and everything rotates.
+  const deal = (wide: boolean, already: Kind[] = [], not: Kind[] = []): Kind | undefined => {
+    // No repeats on a panel if it can be helped. Then least-dealt first, so new
+    // kinds show up at once and everything rotates.
+    const repeats = (kind: Kind) => already.filter(other => other === kind).length
     const choices = shuffle(
       KIND_LIST.filter(
         kind =>
           KINDS[kind].level <= level && !!KINDS[kind].wide === wide && !not.includes(kind)
       ),
       random
-    ).sort((a, b) => (timesDealt.get(a) ?? 0) - (timesDealt.get(b) ?? 0))
+    ).sort((a, b) => repeats(a) - repeats(b) || (timesDealt.get(a) ?? 0) - (timesDealt.get(b) ?? 0))
+    if (!choices.length) return
     const kind = choices[0]
     timesDealt.set(kind, (timesDealt.get(kind) ?? 0) + 1)
     return kind
@@ -114,10 +123,19 @@ export const createHost = (
 
   const dealPanel = (rows: number): Kind[] => {
     // Everyone gets action buttons: they're quick, and the verbs keep them varied.
-    const kinds: Kind[] = [deal(true), 'actions']
+    const kinds: Kind[] = ['actions']
     timesDealt.set('actions', 1)
-    let singles = rows * 2 - 3 - (KINDS[kinds[0]].tall && rows > 2 ? 2 : 0)
-    while (singles-- > 0) kinds.push(deal(false, kinds))
+    let space = rows * 2 - 1
+    // Tall kinds leave little room, so not when there are new ones to fit in.
+    const unseen = KIND_LIST.filter(
+      kind => KINDS[kind].level <= level && !KINDS[kind].wide && !timesDealt.has(kind)
+    )
+    const wide = deal(true, [], unseen.length > 1 ? KIND_LIST.filter(kind => KINDS[kind].tall) : [])
+    if (wide) {
+      kinds.push(wide)
+      space -= KINDS[wide].tall && rows > 2 ? 4 : 2
+    }
+    while (space-- > 0) kinds.push(deal(false, kinds)!)
     return shuffle(kinds, random)
   }
 
@@ -141,7 +159,6 @@ export const createHost = (
       }
     })
 
-    const seenKinds = new Set(timesDealt.keys())
     const plans = crew.map(player => {
       const gauge = gauges.find(({watcher}) => watcher === player)
       const nudger = gauges.find(({nudger}) => nudger === player)
@@ -150,7 +167,8 @@ export const createHost = (
       return {player, gauge, nudger, rows, kinds: dealPanel(rows)}
     })
     const names = controlNames(plans.reduce((sum, {kinds}) => sum + kinds.length, 0), random)
-    const objects = objectNames(crew.length, random)
+    const boards = plans.flatMap(({kinds}) => kinds).filter(kind => kind === 'actions')
+    const objects = objectNames(boards.length, random)
     let nextId = 0
 
     panels = new Map(
@@ -188,24 +206,28 @@ export const createHost = (
     keysIn = 6
     record = createRecord()
     goal = TUNING.goal(level, crew.length)
-    introLeft = TUNING.introSeconds
-    phase = 'intro'
+    phase = 'drill'
 
-    const dealt = new Set(plans.flatMap(({kinds}) => kinds))
-    const fresh = [...dealt].filter(kind => !seenKinds.has(kind))
-    const news: News[] = []
-    if (gauges.length && !TUNING.gauges(level - 1, crew.length)) news.push('gauges')
-    if (gauges.length && level === TUNING.valvesFrom) news.push('valves')
-    if (crew.length > 1 && level === TUNING.keysFrom) news.push('keys')
-    for (const [player, panel] of panels) {
-      send(player, {
-        t: 'level',
-        level,
-        panel,
-        fresh,
-        news,
-        introMs: introLeft * 1000
-      })
+    const features: Feature[] = []
+    if (gauges.length) features.push('gauges')
+    if (gauges.some(({valve}) => valve)) features.push('valves')
+    if (crew.length > 1 && level >= TUNING.keysFrom) features.push('keys')
+    const dealt: Topic[] = [...features, ...plans.flatMap(({kinds}) => kinds)]
+    const fresh = dealt.filter(topic => !introduced.has(topic))
+    fresh.forEach(topic => introduced.add(topic))
+
+    for (const {player, gauge, nudger, kinds} of plans) {
+      // Everyone learns what's new, as they'll meet it sooner or later. Anyone
+      // who joined late also catches up on what's in front of them.
+      const own: Topic[] = [...kinds]
+      if (gauge || nudger) own.push('gauges')
+      if (nudger?.valve) own.push('valves')
+      if (features.includes('keys')) own.push('keys')
+      const known = drilled.get(player)
+      const drills = [...new Set([...fresh, ...own])].filter(topic => !known?.has(topic))
+      if (!drills.length) ready.add(player)
+      toLearn.set(player, drills)
+      send(player, {t: 'level', level, panel: panels.get(player)!, drills})
     }
   }
 
@@ -337,8 +359,16 @@ export const createHost = (
     /** Starts a new game with whoever is present, skipping ahead if asked. */
     start(first = 1) {
       level = first - 1
-      // Skipped levels' controls aren't news; just this level's.
-      for (const kind of KIND_LIST) if (KINDS[kind].level < first) timesDealt.set(kind, 1)
+      // Whoever skips levels is taken to know what was in them.
+      for (const kind of KIND_LIST) {
+        if (KINDS[kind].level >= first) continue
+        timesDealt.set(kind, 1)
+        introduced.add(kind)
+      }
+      if (first > TUNING.gaugesFrom) introduced.add('gauges')
+      if (first > TUNING.valvesFrom) introduced.add('valves')
+      if (first > TUNING.keysFrom) introduced.add('keys')
+      for (const player of present) drilled.set(player, new Set(introduced))
       startLevel()
     },
 
@@ -352,6 +382,8 @@ export const createHost = (
           if (!panels.has(player)) send(player, {t: 'busy'})
           // Their phone may have dozed off and missed the end of the level.
           else if (phase === 'report' && lastReport) send(player, lastReport)
+          // …or been left behind at the drills.
+          else if (phase !== 'drill') send(player, {t: 'dive', introMs: phase === 'intro' ? introLeft * 1000 : 0})
         }
       }
       for (const order of [...orders.values()]) {
@@ -368,6 +400,13 @@ export const createHost = (
 
     receive(player: string, message: Up) {
       if (message.t === 'ready' && phase === 'report') {
+        ready.add(player)
+        broadcast({t: 'waiting', count: waitingFor().length})
+      } else if (message.t === 'drilled' && phase === 'drill' && message.level === level) {
+        if (!panels.has(player)) return
+        const known = drilled.get(player) ?? new Set()
+        toLearn.get(player)?.forEach(topic => known.add(topic))
+        drilled.set(player, known)
         ready.add(player)
         broadcast({t: 'waiting', count: waitingFor().length})
       } else if (message.t === 'nudge' && phase === 'play') {
@@ -417,7 +456,14 @@ export const createHost = (
     tick(dt: number) {
       if (phase === 'over') return
 
-      if (phase === 'intro') {
+      if (phase === 'drill') {
+        if (!waitingFor().length && present.size) {
+          phase = 'intro'
+          introLeft = TUNING.introSeconds
+          ready = new Set()
+          broadcast({t: 'dive', introMs: introLeft * 1000})
+        }
+      } else if (phase === 'intro') {
         introLeft -= dt
         if (introLeft <= 0) phase = 'play'
       } else if (phase === 'play') {

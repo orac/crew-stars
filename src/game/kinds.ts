@@ -22,7 +22,7 @@ export const shuffle = <T>(items: readonly T[], random: Random): T[] => {
 
 export const VERBS = [
   'PRIME', 'REBOOT', 'VENT', 'FLUSH', 'WAX', 'TICKLE', 'EJECT', 'DEFROST', 'POLISH', 'SOOTHE',
-  'BRIBE', 'INVERT', 'IGNITE', 'RATTLE', 'SALUTE', 'UNPLUG', 'GREASE', 'SCOLD', 'SPIN', 'DRAIN',
+  'BRIBE', 'INVERT', 'SUBMERGE', 'RATTLE', 'SALUTE', 'UNPLUG', 'GREASE', 'SCOLD', 'SPIN', 'DRAIN',
   'ALIGN', 'CUDDLE', 'PURGE', 'DETUNE', 'HUMBLE', 'SERENADE', 'BLESS', 'MARINATE', 'DEGLAZE',
   'QUANTISE', 'COMPRESS', 'REVERSE', 'JIGGLE', 'CALIBRATE', 'ENGAGE', 'DETACH', 'REMIX', 'FLUFF',
   'BEDAZZLE', 'FLATTER'
@@ -40,11 +40,11 @@ export const GEARS = ['1ST', '2ND', '3RD', '4TH', '5TH', 'REVERSE'] as const
 export const MELODY_LENGTH = 3
 
 type KindInfo = {
-  /** How a briefing announces it. */
+  /** What the one in its drill is called. */
   label: string
-  /** Shown on the control itself. */
+  /** How to work it. Only the drill says so, as on a panel it reads like an order. */
   hint: string
-  /** First level it can appear in. */
+  /** Level that introduces it. No more than two things, features included, should share one. */
   level: number
   /** Takes two rows, when there are three. */
   tall?: boolean
@@ -70,75 +70,88 @@ const fixed = (...options: string[]) => () => options
 
 export const KINDS: Record<Kind, KindInfo> = {
   actions: {
-    label: 'action buttons', hint: '', level: 1, seconds: 13,
+    label: 'Buttons', level: 1, seconds: 13,
+    hint: 'Tap the button with that verb on it.',
     options: random => shuffle(VERBS, random).slice(0, VERBS_PER_PANEL),
     order: (name, value) => `${value} the ${name}`
   },
   toggle: {
-    label: 'toggle switches', hint: 'flick', level: 1, seconds: 14, stateful: true,
+    label: 'Lights', level: 2, seconds: 14, stateful: true,
+    hint: 'Flick the switch up or down.',
     options: fixed('ON', 'OFF'),
     order: (name, value) => `Switch ${value} the ${name}`
   },
   slider: {
-    label: 'faders', hint: 'drag', level: 1, seconds: 14, stateful: true,
+    label: 'Fader', level: 1, seconds: 14, stateful: true,
+    hint: 'Drag the knob along.',
     options: fixed('0', '1', '2', '3', '4', '5'),
     order: (name, value) => `Slide the ${name} to ${value}`
   },
   dial: {
-    label: 'dials', hint: 'drag round', level: 1, seconds: 15, stateful: true,
+    label: 'Dial', level: 3, seconds: 15, stateful: true,
+    hint: 'Drag it round.',
     options: fixed('1', '2', '3', '4', '5', '6', '7', '8'),
     order: (name, value) => `Turn the ${name} to ${value}`
   },
   keypad: {
-    label: 'keypads', hint: 'tap the display to clear', level: 1, wide: true, seconds: 18,
+    label: 'Keypad', level: 2, wide: true, seconds: 18,
+    hint: 'Type the code. Tap the display if you need to start again.',
     options: fixed(),
-    digits: level => Math.min(7, 3 + Math.floor((level - 1) / 2)),
+    digits: level => Math.min(7, 3 + Math.max(0, Math.floor((level - 2) / 2))),
     secondsPerDigit: 2.5,
     target: (random, digits) =>
       Array.from({length: digits}, () => Math.floor(random() * 10)).join(''),
     order: (name, value) => `Enter ${[...value].join('-')} on the ${name}`
   },
   trace: {
-    label: 'tracing screens', hint: 'trace one of the lines', level: 1, wide: true, tall: true, seconds: 19,
+    label: 'Sonar Screen', level: 3, wide: true, tall: true, seconds: 19,
+    hint: 'Follow just that line with your finger.',
     options: random => shuffle(SHAPES, random).slice(0, 3),
     order: (name, value) => `Trace the ${value} on the ${name}`
   },
   lever: {
-    label: 'levers', hint: 'drag', level: 2, seconds: 14, stateful: true,
+    label: 'Lever', level: 10, seconds: 14, stateful: true,
+    hint: 'Drag it all the way.',
     options: fixed('UP', 'MIDDLE', 'DOWN'),
     order: (name, value) => `Throw the ${name} ${value}`
   },
   pump: {
-    label: 'pumps', hint: 'tap repeatedly', level: 2, seconds: 15, gradual: true,
+    label: 'Bilge Pump', level: 4, seconds: 15, gradual: true,
+    hint: 'Tap it that many times, then stop.',
     options: fixed('3', '4', '5', '6', '7'),
     order: (name, value) => `Pump the ${name} ${value} times`
   },
   notes: {
-    label: 'keyboards', hint: 'play the notes in order', level: 2, wide: true, seconds: 18, gradual: true,
+    label: 'Keyboard', level: 5, wide: true, seconds: 18, gradual: true,
+    hint: 'Play the notes in order.',
     options: fixed(),
     target: random => shuffle(NOTES, random).slice(0, MELODY_LENGTH).join(''),
     order: (name, value) => `Play ${[...value].join('–')} on the ${name}`
   },
   trackball: {
-    label: 'trackballs', hint: 'roll a mark to the middle', level: 3, seconds: 17, stateful: true,
+    label: 'Trackball', level: 4, seconds: 17, stateful: true,
+    hint: 'Roll the ball until that mark is in the middle.',
     options: fixed(...MARKS),
     order: (name, value) => `Roll the ${name} to the ${value}`
   },
   gearstick: {
-    label: 'gearsticks', hint: 'follow the track', level: 3, seconds: 16, stateful: true,
+    label: 'Gearstick', level: 6, seconds: 16, stateful: true,
+    hint: 'Drag the stick along the track.',
     options: fixed(...GEARS),
     order: (name, value) => `Shift the ${name} into ${value}`
   },
   crank: {
-    label: 'cranks', hint: 'wind it round', level: 3, seconds: 17, gradual: true,
+    label: 'Winch', level: 8, seconds: 17, gradual: true,
+    hint: 'Wind the handle round and round.',
     options: fixed('2', '3', '4', '5'),
     order: (name, value) => `Crank the ${name} ${value} turns`
   },
   safe: {
-    label: 'safe locks', hint: 'turn to a number, then back the other way for the next', level: 4,
+    label: 'Safe', level: 7,
     wide: true, seconds: 24,
+    hint: 'Turn to the first number, back the other way to the next, and so on. Let go on the last.',
     options: fixed(),
-    digits: level => Math.min(6, 3 + Math.max(0, Math.floor((level - 4) / 2))),
+    digits: level => Math.min(6, 3 + Math.max(0, Math.floor((level - 7) / 2))),
     secondsPerDigit: 5,
     // It starts at 0 and changes direction for each number, so it can't ask
     // for a 0 first or for the same number twice running.
@@ -153,30 +166,40 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: (name, value) => `Unlock the ${name} with ${[...value].join('-')}`
   },
   patch: {
-    label: 'patch cables', hint: 'drag the plug', level: 4, seconds: 16, stateful: true,
+    label: 'Cable', level: 9, seconds: 16, stateful: true,
+    hint: 'Drag the plug to that socket.',
     options: fixed(...SOCKETS),
     order: (name, value) => `Plug the ${name} into the ${value}`
   },
   guarded: {
-    label: 'guarded switches', hint: 'flick the cover up first', level: 4, seconds: 16, stateful: true,
+    label: 'Big Red Switch', level: 7, seconds: 16, stateful: true,
+    hint: 'Flick the cover up first, then the switch.',
     options: fixed('ON', 'OFF'),
     order: (name, value) => `Switch ${value} the ${name}`
   },
   swat: {
-    label: 'bugs', hint: 'tap the bug 3 times', level: 7, seconds: 17,
+    label: 'Circuits', level: 10, seconds: 17,
+    hint: 'Tap the bug three times. It won’t keep still.',
     options: fixed('SWATTED'),
     order: name => `Get the bug out of the ${name}`
   },
   scrub: {
-    label: 'gunk', hint: '', level: 6, seconds: 16,
+    label: 'Porthole', level: 6, seconds: 16,
+    hint: 'Rub it with your finger until it’s clean.',
     options: fixed('CLEAN'),
     order: name => `Scrub the ${name} clean`
   },
   charge: {
-    label: 'chargers', hint: 'hold, then let go in the zone', level: 8, seconds: 17,
+    label: 'Battery', level: 11, seconds: 17,
+    hint: 'Hold the button down, and let go when it reaches that zone.',
     options: fixed(...CHARGES),
     order: (name, value) => `Charge the ${name} to ${value}`
   }
 }
 
 export const KIND_LIST = Object.keys(KINDS) as Kind[]
+
+/** Things to learn that aren't controls dealt to a panel. */
+export type Feature = 'gauges' | 'valves' | 'keys'
+/** Anything that gets a drill. */
+export type Topic = Kind | Feature

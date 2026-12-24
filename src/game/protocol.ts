@@ -1,4 +1,4 @@
-import type {Kind} from './kinds.ts'
+import type {Kind, Topic} from './kinds.ts'
 import type {Award} from './awards.ts'
 
 export type Control = {
@@ -28,18 +28,18 @@ export type Report = {
   awards: Award[]
 }
 
-/** Things worth a mention in the briefing besides new kinds of control. */
-export type News = 'gauges' | 'valves' | 'keys'
-
 /** Host → player. */
 export type Down =
   /** A game is on; you'll join at the next level. */
   | {t: 'busy'}
   /** The game has ended, for anyone who didn't get the final report. */
   | {t: 'idle'}
-  | {t: 'level'; level: number; panel: Panel; fresh: Kind[]; news: News[]; introMs: number}
+  /** The next level's panel, and what to practise before it can begin. */
+  | {t: 'level'; level: number; panel: Panel; drills: Topic[]}
+  /** Everyone has practised, so the level starts after a short introduction. */
+  | {t: 'dive'; introMs: number}
   | {t: 'order'; text: string; ms: number}
-  /** Turn your launch key at the same moment as `partner`. */
+  /** Turn your dive key at the same moment as `partner`. */
   | {t: 'key'; partner: string; ms: number}
   /** You and your partner turned your keys too far apart. */
   | {t: 'desync'}
@@ -55,4 +55,7 @@ export type Up =
   | {t: 'act'; control: string; value: string}
   | {t: 'nudge'; gauge: string; amount: number}
   | {t: 'key'}
+  /** Finished with the report. */
   | {t: 'ready'}
+  /** Finished this level's drills. */
+  | {t: 'drilled'; level: number}

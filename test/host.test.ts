@@ -5,6 +5,7 @@ import {createHost, TUNING} from '../src/game/host.ts'
 import {KINDS, SHAPES} from '../src/game/kinds.ts'
 import type {Down, Panel} from '../src/game/protocol.ts'
 import {createRecord, giveAwards} from '../src/game/awards.ts'
+import {depthOf} from '../src/game/depths.ts'
 import {controlNames, objectNames} from '../src/game/words.ts'
 
 const seeded = (seed: number) => () => {
@@ -41,6 +42,8 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
       level = message.level
       if (level > maxLevel) finished = true
       panels.set(to, message.panel)
+      const {drills} = message
+      if (drills.length) pending.push({at: now, run: () => host.receive(to, {t: 'drilled', level})})
     } else if (message.t === 'order') {
       const wait = bots.react(level)
       if (wait === null) return
@@ -87,10 +90,10 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
 }
 
 for (const size of [1, 2, 3, 5, 8]) {
-  test(`a competent crew of ${size} gets through ten levels`, () => {
+  test(`a competent crew of ${size} gets through eleven levels`, () => {
     const crew = Array.from({length: size}, (_, i) => `p${i}`)
-    const {log, level} = play(crew, size, {react: () => 4, nudge: true}, 10)
-    assert.equal(level, 11)
+    const {log, level} = play(crew, size, {react: () => 4, nudge: true}, 11)
+    assert.equal(level, 12)
 
     const kinds = new Set<string>()
     for (const {message} of log) {
@@ -101,7 +104,7 @@ for (const size of [1, 2, 3, 5, 8]) {
           sum + (KINDS[kind].wide ? 2 : 1) * (KINDS[kind].tall && message.panel.rows > 2 ? 2 : 1), 0)
       assert.equal(cells, message.panel.rows * 2, 'panel is exactly full')
       const {controls} = message.panel
-      assert.equal(new Set(controls.map(({kind}) => kind)).size, controls.length, 'no repeats')
+      if (message.level > 1) assert.equal(new Set(controls.map(({kind}) => kind)).size, controls.length, 'no repeats')
     }
     assert.equal(kinds.size, Object.keys(KINDS).length, 'every kind turns up')
   })
@@ -143,6 +146,7 @@ test('orders never ask for a setting the control already has', () => {
   }, nameOf, seeded(9))
   host.setPresent(['a', 'b'])
   host.start()
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 1})
   for (let i = 0; i < 1500; i++) host.tick(0.1)
   assert.ok(sent.some(({t}) => t === 'order'))
 })
@@ -152,6 +156,7 @@ test('losing a player voids orders for their controls, and play goes on', () => 
   const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(2))
   host.setPresent(['a', 'b'])
   host.start()
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 1})
   for (let i = 0; i < TUNING.introSeconds * 10 + 20; i++) host.tick(0.1)
   sent.length = 0
   host.setPresent(['a'])
@@ -177,6 +182,7 @@ const gaugeRun = (offset: number) => {
   }, nameOf, seeded(6))
   host.setPresent(['a', 'b'])
   host.start(5)
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 5})
   const {low, high} = info!
   const goal = (low + high) / 2 + offset * (high - low) / 2
   const history: number[] = []
@@ -188,7 +194,7 @@ const gaugeRun = (offset: number) => {
   return history
 }
 
-test('a centred gauge speeds the ship up, more than one near the edge', () => {
+test('a centred gauge speeds the dive up, more than one near the edge', () => {
   const centred = gaugeRun(0).at(-1)!
   const edge = gaugeRun(0.8).at(-1)!
   assert.ok(centred > edge && edge >= 0, `${centred} > ${edge}`)
@@ -199,9 +205,9 @@ test('a gauge out of the zone undoes progress, but never below nothing', () => {
   assert.equal(gaugeRun(1.8).at(-1), 0)
 })
 
-test('launch keys work together, and only together', () => {
-  const together = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 0.3}, 8, 7)
-  const apart = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 1.5}, 7, 7)
+test('dive keys work together, and only together', () => {
+  const together = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 0.3}, 10, 9)
+  const apart = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 1.5}, 9, 9)
   const count = ({log}: typeof apart, t: Down['t']) => log.filter(({message}) => message.t === t).length
   assert.ok(count(together, 'key') >= 2)
   assert.equal(count(together, 'desync'), 0)
@@ -219,12 +225,84 @@ test('launch keys work together, and only together', () => {
   }
 })
 
-test('new mechanics arrive one at a time', () => {
-  const {log} = play(['a', 'b', 'c'], 8, {react: () => 3, nudge: true}, 9)
-  const news = new Map<number, string[]>()
-  for (const {message} of log) if (message.t === 'level') news.set(message.level, message.news)
-  assert.deepEqual([5, 6, 7].map(level => news.get(level)), [['gauges'], ['valves'], ['keys']])
-  assert.ok([1, 2, 3, 4, 8, 9].every(level => !news.get(level)!.length))
+test('everything is drilled once by everyone, at most two things a level', () => {
+  for (const size of [1, 2, 3, 5, 8]) {
+    for (let seed = 0; seed < 5; seed++) {
+      const crew = Array.from({length: size}, (_, i) => `p${i}`)
+      const {log} = play(crew, seed, {react: () => 3, nudge: true}, 13)
+      const learnt = new Map(crew.map(id => [id, new Set<string>()]))
+      for (const {to, message} of log) {
+        if (message.t !== 'level') continue
+        const known = learnt.get(to)!
+        const {drills, panel, level} = message
+        assert.ok(drills.length <= 2, `${size} at level ${level}: ${drills}`)
+        if (level < 12) assert.ok(drills.length, `something new at level ${level}`)
+        for (const topic of drills) {
+          assert.ok(!known.has(topic))
+          known.add(topic)
+        }
+        for (const {kind} of panel.controls) assert.ok(known.has(kind), `${kind} without a drill`)
+        if (panel.gauge || panel.nudger) assert.ok(known.has('gauges'))
+        if (panel.nudger?.valve) assert.ok(known.has('valves'))
+        if (level >= TUNING.keysFrom && size > 1) assert.ok(known.has('keys'))
+      }
+    }
+  }
+})
+
+test('nobody dives until everyone present has done their drills', () => {
+  const sent: {to: string; message: Down}[] = []
+  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(3))
+  const dives = () => sent.filter(({message}) => message.t === 'dive').length
+  const wait = () => { for (let i = 0; i < 100; i++) host.tick(0.1) }
+  host.setPresent(['a', 'b', 'c'])
+  host.start()
+  host.receive('a', {t: 'drilled', level: 1})
+  host.receive('b', {t: 'drilled', level: 7})
+  wait()
+  assert.equal(dives(), 0)
+  assert.ok(!sent.some(({message}) => message.t === 'order'))
+  host.receive('b', {t: 'drilled', level: 1})
+  wait()
+  assert.equal(dives(), 0)
+  // Someone wandering off doesn't hold up the rest, and they can catch up.
+  host.setPresent(['a', 'b'])
+  wait()
+  assert.equal(dives(), 2)
+  host.setPresent(['a', 'b', 'c'])
+  assert.deepEqual(sent.at(-1), {to: 'c', message: {t: 'dive', introMs: 0}})
+})
+
+test('someone who joins late is drilled on their own panel', () => {
+  const levels: {to: string; message: Level}[] = []
+  const host = createHost((to, message) => {
+    if (message.t === 'level') levels.push({to, message})
+    if (message.t === 'report') for (const id of ['a', 'b']) queue.push(() => host.receive(id, {t: 'ready'}))
+  }, nameOf, seeded(5))
+  const queue: (() => void)[] = []
+  host.setPresent(['a', 'b'])
+  host.start(6)
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 6})
+  host.setPresent(['a', 'b', 'c'])
+  // Force the level to end by working every control in every way.
+  for (let i = 0; i < 4000 && levels.length < 5; i++) {
+    host.tick(0.1)
+    for (const run of queue.splice(0)) run()
+    for (const {to, message} of levels) for (const {id, kind, options} of message.panel.controls)
+      for (const value of options) if (kind !== 'keypad') host.receive(to, {t: 'act', control: id, value})
+  }
+  const late = levels.find(({to}) => to === 'c')!
+  assert.ok(late)
+  for (const {kind} of late.message.panel.controls) assert.ok(late.message.drills.includes(kind))
+  const old = levels.find(({to, message}) => to === 'a' && message.level === 7)!
+  assert.ok(old.message.drills.length <= 2)
+})
+
+test('it only ever gets deeper', () => {
+  for (let level = 1; level < 40; level++) {
+    assert.ok(depthOf(level + 1).fathoms > depthOf(level).fathoms)
+    assert.ok(depthOf(level).note)
+  }
 })
 
 test('awards go to those who stand out, and to nobody for a fluke', () => {
@@ -287,7 +365,7 @@ test('two people are never told to use the same control at once', () => {
 })
 
 test('codes start at three digits and grow one at a time', () => {
-  for (const [kind, first] of [['keypad', 1], ['safe', 4]] as const) {
+  for (const [kind, first] of [['keypad', 2], ['safe', 7]] as const) {
     const {digits, target} = KINDS[kind]
     assert.equal(digits!(first), 3)
     for (let level = first; level < 20; level++) {
@@ -351,6 +429,7 @@ test('a phone that dozes through the end of a level still gets the report', () =
   }, nameOf, seeded(5))
   host.setPresent(['a'])
   host.start()
+  host.receive('a', {t: 'drilled', level: 1})
   host.setPresent(['a', 'late'])
   assert.ok(sent.some(({to, message}) => to === 'late' && message.t === 'busy'))
   const cleared = () => sent.some(({message}) => message.t === 'report' && message.report.cleared)
@@ -371,4 +450,12 @@ test('a phone that dozes through the end of a level still gets the report', () =
   sent.length = 0
   host.setPresent(['a'])
   assert.deepEqual(sent.map(({message}) => message.t), ['report'])
+
+  // It stays up until everyone has finished reading.
+  sent.length = 0
+  for (let i = 0; i < 50; i++) host.tick(0.1)
+  assert.ok(!sent.some(({message}) => message.t === 'level'))
+  host.receive('a', {t: 'ready'})
+  host.tick(0.1)
+  assert.ok(sent.some(({message}) => message.t === 'level'))
 })

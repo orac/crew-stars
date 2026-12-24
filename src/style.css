@@ -1,4 +1,4 @@
-/* A well-used spaceship: enamelled steel plates, engraved lettering, bakelite,
+/* A well-used submarine: enamelled steel plates, engraved lettering, bakelite,
    chrome and phosphor. The drawn controls' materials are gradients in index.html. */
 :root {
   color-scheme: dark;
@@ -730,16 +730,6 @@ body.playing main {
   padding: 0 0.5rem;
 }
 
-.cell small {
-  font-size: 0.78rem;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.cell small:empty {
-  display: none;
-}
-
 .cell .body {
   position: relative;
   display: flex;
@@ -994,6 +984,86 @@ svg .bug { font-size: 27px; }
   font-size: 1.25rem;
 }
 
+.overlay .count,
+.overlay .waiting,
+.overlay .note {
+  margin: 0;
+  text-align: center;
+}
+
+.overlay .count {
+  color: #b9b49f;
+}
+
+.intro .note {
+  margin: 1.2rem 0;
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+/* One new control at a time, at about the size it will be on a panel. */
+.drill {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.7rem;
+  overflow: hidden;
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.drill[hidden],
+.intro[hidden] {
+  display: none;
+}
+
+.drill h2 {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.intro h2 {
+  margin-bottom: 0.3rem;
+  font-size: 3rem;
+}
+
+.drill .screen {
+  flex: none;
+  min-height: 4.2rem;
+}
+
+.drill .screen p {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 0.95;
+  text-align: center;
+}
+
+.drill .cell {
+  --plate: var(--teal);
+  flex: 1;
+  width: 100%;
+  max-width: 24rem;
+  max-height: 17rem;
+  margin: 0 auto;
+}
+
+.drill .gauges-cell .body,
+.drill .valves-cell .body {
+  flex-direction: column;
+  justify-content: center;
+}
+
+.drill .hint {
+  margin: 0;
+  line-height: 1.2;
+  text-align: center;
+}
+
 /* A riveted brass plaque. */
 .award {
   margin-bottom: 0.8rem;
@@ -1041,6 +1111,24 @@ svg .bug { font-size: 27px; }
   }
 }
 
+@media (max-height: 700px) {
+  /* The valve's name moves beside the wheel, leaving more room for controls. */
+  .nudger.valve {
+    height: 5.8rem;
+    padding: 0.3rem 0.6rem;
+  }
+
+  .nudger.valve h3 {
+    position: static;
+    flex: 1.5;
+    order: -1;
+  }
+
+  .nudger .wheel {
+    width: 5.6rem;
+  }
+}
+
 /* Small phones, or browsers with a lot of toolbar: controls come first. */
 @media (max-height: 620px) {
   .order {
@@ -1059,8 +1147,9 @@ svg .bug { font-size: 27px; }
     width: 4.5rem;
   }
 
-  .cell small {
-    display: none;
+  .drill {
+    padding-top: calc(0.8rem + env(safe-area-inset-top));
+    padding-bottom: calc(0.8rem + env(safe-area-inset-bottom));
   }
 
   .actions .cap {

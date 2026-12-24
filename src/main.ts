@@ -34,18 +34,18 @@ let entering = false
 // Trystero refuses to rejoin a room until the previous leave() has finished.
 let leaving: Promise<void> = Promise.resolve()
 
-// ?sector=5 starts there, to try out later mechanics without earning them.
-const firstSector = Math.min(
+// ?level=5 starts there, to try out later mechanics without earning them.
+const firstLevel = Math.min(
   30,
-  Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get('sector'))) || 1)
+  Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get('level'))) || 1)
 )
 
 const pick = (options: string[]) =>
   options[Math.floor(Math.random() * options.length)]
 
 const randomName = () =>
-  `${pick(['Captain', 'Ensign', 'Doctor', 'Cadet', 'Engineer', 'Pilot'])} ` +
-  pick(['Wobble', 'Sprocket', 'Nebula', 'Biscuit', 'Quasar', 'Fader', 'Comet'])
+  `${pick(['Captain', 'Ensign', 'Doctor', 'Bosun', 'Engineer', 'Admiral'])} ` +
+  pick(['Wobble', 'Sprocket', 'Barnacle', 'Biscuit', 'Halibut', 'Fader', 'Kelp'])
 
 const isName = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= MAX_NAME
@@ -103,7 +103,7 @@ const startSession = (room: Room, self: string, code: string, myName: string): S
     }
   })
 
-  const hold = createHold(room, self, startButton, firstSector, {
+  const hold = createHold(room, self, startButton, firstLevel, {
     change: () => render(),
     start: game.start
   })
@@ -111,15 +111,15 @@ const startSession = (room: Room, self: string, code: string, myName: string): S
   const render = () => {
     const peers = Object.keys(room.getPeers())
     startButton.disabled = gameStatus === 'waiting'
-    $('start-label').textContent = gameStatus === 'waiting' ? 'Wait' : peers.length ? 'Launch' : 'Practise'
+    $('start-label').textContent = gameStatus === 'waiting' ? 'Wait' : peers.length ? 'Dive' : 'Practise'
     const missing = hold.missing()
     $('start-hint').textContent =
       gameStatus === 'waiting'
-        ? 'Game in progress. You’ll join at the next sector.'
+        ? 'Game in progress. You’ll join at the next depth.'
         : !peers.length
           ? 'Hold the button to practise on your own.'
           : missing.length > peers.length
-            ? 'To launch, everyone must hold the button at once.'
+            ? 'To dive, everyone must hold the button at once.'
             : missing.length
               ? `Waiting for ${missing.map(peer => (peer === self ? 'you' : nameOf(peer))).join(', ')}`
               : 'Hold on…'

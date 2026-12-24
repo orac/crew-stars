@@ -6,20 +6,20 @@ const HOLD_MS = 3000
 
 type Hold = {
   down: boolean
-  /** Sector to start from; anything but 1 is for testing. */
-  sector: number
+  /** Level to start from; anything but 1 is for testing. */
+  level: number
 }
 
 export const createHold = (
   room: Room,
   self: string,
   button: HTMLButtonElement,
-  sector: number,
+  level: number,
   on: {
     /** Someone pressed or let go, or arrived or left. */
     change: () => void
     /** Everyone held on. Called on one phone only. */
-    start: (sector: number) => void
+    start: (level: number) => void
   }
 ) => {
   const action = room.makeAction<Hold>('hold')
@@ -40,7 +40,7 @@ export const createHold = (
       frame = requestAnimationFrame(run)
     } else if (!started && crew().sort()[0] === self) {
       started = true
-      on.start(Math.max(...crew().map(peer => holds.get(peer)?.sector ?? 1)))
+      on.start(Math.max(...crew().map(peer => holds.get(peer)?.level ?? 1)))
     }
   }
 
@@ -61,7 +61,7 @@ export const createHold = (
 
   const setMine = (down: boolean) => {
     if (isHolding(self) === down) return
-    const hold = {down, sector}
+    const hold = {down, level}
     holds.set(self, hold)
     void action.send(hold).catch(console.warn)
     update()
@@ -83,7 +83,7 @@ export const createHold = (
 
   const subscriptions = [
     action.onMessage((hold, {peerId}) => {
-      holds.set(peerId, {down: hold?.down === true, sector: Number(hold?.sector) || 1})
+      holds.set(peerId, {down: hold?.down === true, level: Number(hold?.level) || 1})
       update()
     }),
     room.onPeerJoin(({peerId}) => {

@@ -80,10 +80,10 @@ const isBad = (tally: Tally) => tally.missed >= 2 && missRate(tally) >= 0.4
 const isLate = (tally: Tally) => tally.done >= ENOUGH && !tally.missed && share(tally) >= 0.65
 
 const TITLES = {
-  goodShout: ['The Golden Foghorn', 'Voice of the Galaxy', 'Royal Shakespeare Company Audition Slip'],
-  badShout: ['Order of the Inaudible Mumble', 'The Whispering Nebula Prize', 'Lifetime Achievement in Thinking It Really Loudly'],
+  goodShout: ['The Golden Foghorn', 'Voice of the Deep', 'Royal Shakespeare Company Audition Slip'],
+  badShout: ['Order of the Inaudible Mumble', 'The Whispering Clam Prize', 'Lifetime Achievement in Thinking It Really Loudly'],
   goodPress: ['Fastest Fingers in the Fleet', 'The Quicksilver Thumb', 'Commendation for Suspicious Competence'],
-  badPress: ['Medal for Selective Hearing', 'The Out-of-Office Star', 'Distinguished Service to Absolutely Nobody'],
+  badPress: ['Medal for Selective Hearing', 'The Out-of-Office Starfish', 'Distinguished Service to Absolutely Nobody'],
   late: ['The Nick of Time Cup', 'Certificate of Unbearable Suspense'],
   stray: ['The Percussive Maintenance Ribbon', 'Grand Prix for Pressing Things', 'Honorary Cat on a Keyboard'],
   goodGauge: ['The Steady Hands Trophy', 'Joint Chiefs of Vibes'],
@@ -116,7 +116,7 @@ export const giveAwards = (
   }
 
   nominate(good, 'goodShout', p => isGood(p.shouting), p => -share(p.shouting), ({shouting}) =>
-    `${shouting.done} orders shouted, ${shouting.done} obeyed at once. They heard you on the next ship.`)
+    `${shouting.done} orders shouted, ${shouting.done} obeyed at once. Passing whales have complained.`)
   nominate(good, 'goodPress', p => isGood(p.pressing), p => -share(p.pressing), ({pressing}) =>
     `Never missed, and dealt with the ${pressing.best!.name} in ${Math.max(0.1, pressing.best!.seconds).toFixed(1)} seconds.`)
   nominate(bad, 'badShout', p => isBad(p.shouting), p => missRate(p.shouting), ({shouting}) =>
@@ -134,7 +134,7 @@ export const giveAwards = (
     if (quality >= 0.55) {
       good.push({ids: players, award: 'goodGauge', why: 'Kept the needle right where the engineers like it.'})
     } else if (quality < 0) {
-      bad.push({ids: players, award: 'badGauge', why: 'Between them, flew the ship backwards.'})
+      bad.push({ids: players, award: 'badGauge', why: 'Between them, steered the submarine upwards.'})
     }
   }
   for (const {players, done, failed} of keyPairs.values()) {

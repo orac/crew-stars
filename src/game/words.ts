@@ -4,30 +4,30 @@ import {shuffle, type Random} from './kinds.ts'
 // a name is still enough to find the control.
 const FIRST = [
   'Flux', 'Glitter', 'Quantum', 'Sidechain', 'Velvet', 'Plasma', 'Turbo', 'Disco',
-  'Granular', 'Lunar', 'Sassy', 'Gamma', 'Wobble', 'Cosmic', 'Analogue', 'Fermented',
-  'Hyper', 'Moist', 'Polyphonic', 'Rogue', 'Sequin', 'Tachyon', 'Ultra', 'Vintage',
-  'Whirly', 'Xenon', 'Zesty', 'Astral', 'Bionic', 'Crispy', 'Doppler', 'Euclidean',
-  'Feral', 'Gravity', 'Haunted', 'Inverse', 'Jazz', 'Karaoke', 'Lavender', 'Magnetic',
-  'Neon', 'Orbital', 'Pickled', 'Recursive', 'Spicy', 'Thermal', 'Unlicensed', 'Vortex'
+  'Granular', 'Tidal', 'Sassy', 'Gamma', 'Wobble', 'Coral', 'Analogue', 'Fermented',
+  'Hyper', 'Moist', 'Polyphonic', 'Rogue', 'Sequin', 'Tentacle', 'Ultra', 'Vintage',
+  'Whirly', 'Xenon', 'Zesty', 'Briny', 'Bionic', 'Crispy', 'Doppler', 'Euclidean',
+  'Feral', 'Grumpy', 'Haunted', 'Inverse', 'Jazz', 'Karaoke', 'Lavender', 'Magnetic',
+  'Neon', 'Nautical', 'Pickled', 'Recursive', 'Spicy', 'Thermal', 'Unlicensed', 'Vortex'
 ]
 const SECOND = [
   'Manifold', 'Whisk', 'Capacitor', 'Trousers', 'Oscillator', 'Funnel', 'Gasket', 'Kettle',
   'Limiter', 'Sprocket', 'Antenna', 'Bagpipe', 'Compressor', 'Doily', 'Exhaust', 'Flange',
   'Gizmo', 'Hatch', 'Injector', 'Juicer', 'Kazoo', 'Lattice', 'Mixer', 'Nozzle',
-  'Oven', 'Piston', 'Reverb', 'Spanner', 'Turbine', 'Umbrella', 'Valve', 'Widget',
-  'Yoke', 'Accordion', 'Bellows', 'Chandelier', 'Decoupler', 'Engine', 'Filter', 'Gimbal',
+  'Oven', 'Piston', 'Reverb', 'Spanner', 'Turbine', 'Umbrella', 'Valve', 'Snorkel',
+  'Anchor', 'Accordion', 'Bellows', 'Chandelier', 'Decoupler', 'Engine', 'Filter', 'Gimbal',
   'Hairdryer', 'Inverter', 'Jukebox', 'Knocker', 'Lunchbox', 'Modulator', 'Noodle', 'Thruster'
 ]
-// For panels of action buttons: PRIME the Engines, FLATTER the Moon Lasers.
+// For panels of action buttons: PRIME the Engines, FLATTER the Torpedoes.
 const OBJECTS = [
-  'Engines', 'Boilers', 'Airlock', 'Moon Lasers', 'Cargo Bay', 'Life Support', 'Autopilot',
-  'Tea Urn', 'Mirror Ball', 'Shields', 'Escape Pods', 'Fuel Rods', 'Mainframe', 'Hot Tub',
-  'Subwoofers', 'Landing Gear', 'Android', 'Stabilisers', 'Tractor Beam', 'Wormhole', 'Radiators',
-  'Ballast', 'Solar Sails', 'Drum Machine', 'Greenhouse', 'Periscope', 'Black Box', 'Warp Core',
-  'Smoke Machine', 'Wind Chimes', 'Sick Bay', 'Hyperdrive'
+  'Engines', 'Boilers', 'Airlock', 'Torpedoes', 'Cargo Bay', 'Life Support', 'Autopilot',
+  'Tea Urn', 'Mirror Ball', 'Sonar', 'Escape Pods', 'Fuel Rods', 'Mainframe', 'Hot Tub',
+  'Subwoofers', 'Ballast Tanks', 'Android', 'Stabilisers', 'Kraken Alarm', 'Moon Pool', 'Radiators',
+  'Bilge', 'Diving Bell', 'Drum Machine', 'Greenhouse', 'Periscope', 'Black Box', 'Squid Cannon',
+  'Smoke Machine', 'Wind Chimes', 'Sick Bay', 'Propellers'
 ]
 const GAUGES = [
-  'Reactor Mood', 'Cabin Pressure', 'Core Sass', 'Soup Temperature', 'Shield Fizz',
+  'Reactor Mood', 'Cabin Pressure', 'Core Sass', 'Soup Temperature', 'Squid Proximity',
   'Bass Level', 'Existential Dread', 'Oxygen Sparkle'
 ]
 
