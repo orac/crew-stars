@@ -168,7 +168,7 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: name => `Get the bug out of the ${name}`
   },
   scrub: {
-    label: 'gunk', hint: 'rub it clean', level: 6, seconds: 16,
+    label: 'gunk', hint: '', level: 6, seconds: 16,
     options: fixed('CLEAN'),
     order: name => `Scrub the ${name} clean`
   },
