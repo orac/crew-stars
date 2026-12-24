@@ -722,6 +722,10 @@ body.playing main {
   grid-column: span 2;
 }
 
+.cell.tall {
+  grid-row: span 2;
+}
+
 .cell h3 {
   padding: 0 0.5rem;
 }
@@ -782,22 +786,20 @@ body.playing main {
   justify-content: center;
 }
 
-.pump .mushroom {
+.pump button {
   flex: none;
-  width: min(60cqw, 86cqh);
-  height: min(60cqw, 86cqh);
+  width: min(62cqw, 80cqh);
+  height: 96cqh;
   border: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle at 38% 28%, #ffe49a, #f0a51e 45%, #8d5404);
-  box-shadow:
-    inset 0 -4px 8px rgb(0 0 0 / 0.35), 0 6px 0 #4d2e02, 0 8px 5px rgb(0 0 0 / 0.5),
-    0 0 0 5px #2a2a26;
-  transform: translateY(-3px);
+  background: none;
 }
 
-.pump .mushroom:active {
-  transform: translateY(2px);
-  box-shadow: inset 0 2px 8px rgb(0 0 0 / 0.4), 0 1px 0 #4d2e02, 0 0 0 5px #2a2a26;
+.pump .piston {
+  transition: transform 0.09s;
+}
+
+.pump button:active .piston {
+  transform: translateY(30px);
 }
 
 .pump output {
@@ -806,10 +808,44 @@ body.playing main {
   line-height: 1.1;
 }
 
-.keypad .display {
-  width: 27%;
-  font-size: 2.3rem;
-  letter-spacing: 0.08em;
+.scrub {
+  container-type: size;
+  align-items: center;
+  justify-content: center;
+}
+
+.scrub div {
+  position: relative;
+  flex: none;
+  width: min(100cqw, 166.67cqh);
+  aspect-ratio: 120 / 72;
+}
+
+.scrub svg,
+.scrub canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.scrub canvas {
+  pointer-events: none;
+}
+
+.scrub .clean {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+/* Digits shrink to fit as codes get longer. */
+.keypad .display,
+.safe .display {
+  flex: none;
+  width: 34%;
+  overflow: hidden;
+  font-size: min(2.6rem, calc(62vw / var(--digits) * 0.68), calc(20rem / var(--digits) * 0.68));
+  letter-spacing: 0;
   color: #ff5a3c;
   background: radial-gradient(ellipse at 50% 30%, #2e0803, #120302);
   text-shadow: 0 0 8px rgb(255 60 30 / 0.8);
@@ -891,14 +927,20 @@ svg .copper { fill: none; stroke: #c98f3b; stroke-width: 1.6; }
 svg .spokes { stroke: #7c1208; stroke-width: 7; }
 svg .rim { fill: none; stroke: #c5301f; stroke-width: 8; }
 svg .rim.shade { stroke: #4d0803; stroke-width: 11; }
-svg .guide { fill: none; stroke: #1b6b33; stroke-width: 11; stroke-linejoin: round; stroke-linecap: round; opacity: 0.55; }
-svg .guide.active { opacity: 1; }
-svg .dot { fill: #6dff8c; }
-svg .dot.hit { fill: #fff; }
-svg .ink { fill: none; stroke: #d9ffe0; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+svg .outline { fill: none; stroke-width: 4.5; stroke-linejoin: round; stroke-linecap: round; }
+svg .style-0 { stroke: #ffb53a; }
+svg .style-1 { stroke: #4fe3ff; stroke-dasharray: 9 8; }
+svg .style-2 { stroke: #ff74d4; stroke-dasharray: 0.1 7.5; stroke-width: 5.5; }
+svg .ink { fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; opacity: 0.75; }
+svg .missed { stroke: #fff; stroke-width: 4; stroke-linecap: round; }
+svg .dust { stroke: #9d9274; stroke-width: 2; stroke-linecap: round; }
+svg .sight { fill: none; stroke: #c4200f; stroke-width: 1.6; stroke-linecap: round; opacity: 0.8; }
+svg .gate { fill: none; stroke: #0d0d0b; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+svg .gate.rim { stroke: #f3f3ee; stroke-width: 16; }
 svg text { font: 700 14px var(--label); }
 svg .engraved { fill: #1d1e1a; }
 svg .readout { fill: #ff7a3c; font: 400 20px var(--display); }
+svg .dial-number { fill: #f4eede; font-size: 13px; }
 svg .middle { text-anchor: middle; }
 svg .small { font-size: 11px; }
 svg .readout.small { font-size: 14px; }

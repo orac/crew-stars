@@ -6,6 +6,8 @@ export type Control = {
   kind: Kind
   name: string
   options: string[]
+  /** For codes, how many digits it takes; otherwise 0. */
+  digits: number
   /** Current setting; empty for controls that don't hold one. */
   state: string
 }

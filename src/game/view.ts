@@ -101,11 +101,11 @@ export const createView = (
     panel.style.gridTemplateRows = `repeat(${layout.rows}, minmax(0, 1fr))`
     panel.replaceChildren(
       ...layout.controls.map(control => {
-        const {wide, hint} = KINDS[control.kind]
+        const {wide, tall, hint} = KINDS[control.kind]
         const body = el('div', 'body')
         const cell = el(
           'section',
-          `cell ${control.kind}-cell${wide ? ' wide' : ''}`,
+          `cell ${control.kind}-cell${wide ? ' wide' : ''}${tall && layout.rows > 2 ? ' tall' : ''}`,
           el('h3', '', control.name),
           body,
           el('small', '', hint)

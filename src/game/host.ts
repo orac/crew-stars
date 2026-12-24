@@ -20,8 +20,9 @@ export const TUNING = {
   ownPanel: 0.12,
   missDamage: (crew: number) => 100 / (3 + 1.2 * crew),
   doneRepair: 3,
+  // None when playing alone, as nobody should have both halves of the job.
   gauges: (level: number, crew: number) =>
-    level < 5 ? 0 : Math.min(crew, MAX_GAUGES, 1 + Math.floor((level - 5) / 3) + (crew >= 5 ? 1 : 0)),
+    level < 5 || crew < 2 ? 0 : Math.min(crew, MAX_GAUGES, 1 + Math.floor((level - 5) / 3) + (crew >= 5 ? 1 : 0)),
   /** First level where some gauges are worked by a valve instead of buttons. */
   valvesFrom: 6,
   gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
@@ -115,7 +116,8 @@ export const createHost = (
     // Everyone gets action buttons: they're quick, and the verbs keep them varied.
     const kinds: Kind[] = [deal(true), 'actions']
     timesDealt.set('actions', 1)
-    while (kinds.length < rows * 2 - 1) kinds.push(deal(false, kinds))
+    let singles = rows * 2 - 3 - (KINDS[kinds[0]].tall && rows > 2 ? 2 : 0)
+    while (singles-- > 0) kinds.push(deal(false, kinds))
     return shuffle(kinds, random)
   }
 
@@ -131,7 +133,6 @@ export const createHost = (
         name,
         low,
         high: low + width,
-        // With a crew of one, you do both jobs yourself.
         watcher: crew[i],
         nudger: crew[(i + 1) % crew.length],
         value: low + width / 2,
@@ -165,6 +166,7 @@ export const createHost = (
               kind,
               name,
               options,
+              digits: KINDS[kind].digits?.(level) ?? 0,
               state: KINDS[kind].stateful ? pick(options, random) : ''
             }
           }),
@@ -228,11 +230,12 @@ export const createHost = (
         if (!choices.length) continue
 
         const control = pick(choices, random)
-        const {seconds, stateful, target, order} = KINDS[control.kind]
+        const {seconds, secondsPerDigit = 0, stateful, target, order} = KINDS[control.kind]
         const value = target
-          ? target(random)
+          ? target(random, control.digits)
           : pick(control.options.filter(option => !stateful || option !== control.state), random)
-        const allowed = seconds * TUNING.pace(level)
+        const extra = secondsPerDigit * Math.max(0, control.digits - 3)
+        const allowed = (seconds + extra) * TUNING.pace(level)
 
         recent = [control.id, ...recent].slice(0, Math.max(2, everyone.length))
         orders.set(holder, {holder, control, owner, value, allowed, elapsed: 0})

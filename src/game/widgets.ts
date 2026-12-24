@@ -1,19 +1,19 @@
 // How each kind of control looks and responds to fingers. A widget reports
 // what was done to it with `emit`; the host decides whether anyone wanted that.
-import {CHARGES, KEYPAD_LENGTH, MELODY_LENGTH, NOTES, type Kind} from './kinds.ts'
+import {CHARGES, MELODY_LENGTH, NOTES, type Kind} from './kinds.ts'
 import type {Control} from './protocol.ts'
+import {createMatcher, distance, OUTLINES, type Point} from './shapes.ts'
+import {paintSlime, wipe} from './slime.ts'
 import {clunk, tick, tone} from './sound.ts'
 
 type Mount = (
   root: HTMLElement,
-  control: Pick<Control, 'options' | 'state'>,
+  control: Pick<Control, 'options' | 'state' | 'digits'>,
   emit: (value: string) => void,
   /** Aborted when the panel is taken away. */
   signal: AbortSignal
 ) => void
-type Point = {x: number; y: number}
 
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
 const canvas = (root: HTMLElement, width: number, height: number) => {
@@ -291,7 +291,7 @@ const pump: Mount = (root, _, emit, signal) => {
     count = 0
     show()
   })
-  const plunger = button(root, '', () => {
+  const handle = button(root, '', () => {
     count++
     show()
     clunk()
@@ -299,10 +299,314 @@ const pump: Mount = (root, _, emit, signal) => {
     idle.restart()
     emit(`${count}`)
   })
-  plunger.className = 'mushroom'
-  plunger.setAttribute('aria-label', 'Pump')
+  handle.setAttribute('aria-label', 'Pump')
+  // A stirrup pump: the T-handle drives down into the barrel (see .piston).
+  const svg = canvas(handle, 90, 108)
+  draw(svg, 'ellipse', {cx: 47, cy: 99, rx: 34, ry: 7, fill: '#000', opacity: 0.35})
+  const piston = draw(svg, 'g', {class: 'piston'})
+  draw(piston, 'rect', {x: 40, y: 14, width: 10, height: 52, fill: 'url(#steel)', class: 'edge'})
+  draw(piston, 'rect', {x: 10, y: 5, width: 70, height: 16, rx: 8, fill: 'url(#guard)', class: 'edge'})
+  draw(piston, 'rect', {x: 16, y: 7.5, width: 58, height: 4, rx: 2, fill: '#fff', opacity: 0.35})
+  draw(svg, 'rect', {x: 27, y: 55, width: 36, height: 42, rx: 3, fill: 'url(#brass)', class: 'edge'})
+  draw(svg, 'rect', {x: 23, y: 50, width: 44, height: 10, rx: 3, fill: 'url(#steel)', class: 'edge'})
+  draw(svg, 'rect', {x: 15, y: 92, width: 60, height: 9, rx: 3, fill: 'url(#steel)', class: 'edge'})
   root.append(counter)
   show()
+}
+
+type Vector = [x: number, y: number, z: number]
+
+/** Turns a point about the centre, as if the front were pushed towards (dx, dy). */
+const roll = ([x, y, z]: Vector, dx: number, dy: number, angle: number): Vector => {
+  const along = x * dx + y * dy
+  const shift = along * Math.cos(angle) + z * Math.sin(angle) - along
+  return [x + dx * shift, y + dy * shift, z * Math.cos(angle) - along * Math.sin(angle)]
+}
+
+const trackball: Mount = (root, {state, options}, emit, signal) => {
+  const R = 38
+  const svg = canvas(root, 100, 100)
+  draw(svg, 'circle', {cx: 50, cy: 50, r: 48, fill: 'url(#steel)', class: 'edge'})
+  draw(svg, 'circle', {cx: 50, cy: 50, r: 42, fill: '#0b0b0a'})
+  draw(svg, 'circle', {cx: 50, cy: 50, r: R, fill: '#e9e0c6'})
+
+  // Flat drawings of the marks, wrapped onto the ball around their centres.
+  const box = (x: number, y: number, w: number, h: number) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+  const loop = (radius: number, inner = radius, points = 24) =>
+    Array.from({length: points}, (_, i) => {
+      const angle = (i / points) * 2 * Math.PI
+      const reach = i % 2 ? inner : radius
+      return [reach * Math.sin(angle), -reach * Math.cos(angle)]
+    })
+  const designs: Record<string, {colour: string; paths: number[][][]}> = {
+    CROSS: {colour: '#c4200f', paths: [box(-0.36, -0.12, 0.72, 0.24), box(-0.12, -0.36, 0.24, 0.72)]},
+    RING: {colour: '#1f5fb8', paths: [loop(0.36), loop(0.2).reverse()]},
+    STAR: {colour: '#1d1e1a', paths: [loop(0.42, 0.17, 10)]},
+    ARROW: {
+      colour: '#1c7a35',
+      paths: [[[0, -0.4], [0.32, -0.02], [0.13, -0.02], [0.13, 0.36], [-0.13, 0.36], [-0.13, -0.02], [-0.32, -0.02]]]
+    }
+  }
+
+  // Four marks around a pole, near enough that a neighbour is always in view.
+  const TILT = 0.84
+  const marks = options.map((name, i) => {
+    const around = (i * Math.PI) / 2
+    const place = ([u, v]: number[]): Vector => {
+      const size = Math.hypot(u, v, 1)
+      const flat: Vector = [u / size, v / size, 1 / size]
+      return roll(flat, Math.cos(around), Math.sin(around), TILT)
+    }
+    const element = draw(svg, 'path', {fill: designs[name].colour, 'data-mark': name})
+    return {name, centre: place([0, 0]), paths: designs[name].paths.map(path => path.map(place)), element}
+  })
+  // Specks make the rolling visible between marks.
+  let specks = Array.from({length: 70}, (_, i): Vector => {
+    const z = 1 - (2 * (i + 0.5)) / 70
+    const flat = Math.sqrt(1 - z * z)
+    return [flat * Math.cos(i * 2.4), flat * Math.sin(i * 2.4), z]
+  }).filter(speck => marks.every(({centre}) => Math.hypot(...speck.map((n, i) => n - centre[i])) > 0.5))
+  const dust = draw(svg, 'path', {class: 'dust'})
+  draw(svg, 'circle', {cx: 50, cy: 50, r: R, fill: 'url(#gloss)'})
+  draw(svg, 'path', {d: 'M50 28v7M50 65v7M28 50h7M65 50h7', class: 'sight'})
+
+  const show = () => {
+    for (const {centre, paths, element} of marks) {
+      const d = paths.map(path =>
+        `M${path
+          .map(([x, y, z]) => {
+            // Points over the horizon are pulled back to the edge.
+            const pull = z < 0 ? 1 / Math.hypot(x, y) : 1
+            return `${(50 + R * x * pull).toFixed(1)} ${(50 + R * y * pull).toFixed(1)}`
+          })
+          .join('L')}Z`
+      )
+      element.setAttribute('d', centre[2] > -0.25 ? d.join('') : '')
+    }
+    dust.setAttribute('d', specks.filter(([, , z]) => z > 0.1)
+      .map(([x, y]) => `M${(50 + R * x).toFixed(1)} ${(50 + R * y).toFixed(1)}h.01`).join(''))
+  }
+  const turn = (x: number, y: number, angle: number) => {
+    const length = Math.hypot(x, y)
+    if (!length) return
+    const move = (point: Vector) => roll(point, x / length, y / length, angle)
+    for (const mark of marks) {
+      mark.centre = move(mark.centre)
+      mark.paths = mark.paths.map(path => path.map(move))
+    }
+    specks = specks.map(move)
+  }
+  const offCentre = ({centre}: (typeof marks)[number]) => Math.acos(clamp(centre[2], -1, 1))
+
+  let frame = 0
+  signal.addEventListener('abort', () => cancelAnimationFrame(frame))
+  const settle = (mark: (typeof marks)[number]) => {
+    const [x, y] = mark.centre
+    const angle = offCentre(mark)
+    turn(-x, -y, angle > 0.02 ? angle * 0.35 : angle)
+    show()
+    if (angle > 0.02) frame = requestAnimationFrame(() => settle(mark))
+  }
+
+  const first = marks.find(({name}) => name === state)!
+  turn(-first.centre[0], -first.centre[1], offCentre(first))
+  show()
+  let last: Point = {x: 0, y: 0}
+  drag(svg, {
+    down: at => {
+      cancelAnimationFrame(frame)
+      last = at
+    },
+    move: at => {
+      turn(at.x - last.x, at.y - last.y, distance(at, last) / R)
+      last = at
+      show()
+    },
+    up: () => {
+      const nearest = marks.reduce((a, b) => (offCentre(b) < offCentre(a) ? b : a))
+      if (offCentre(nearest) > 0.42) return
+      settle(nearest)
+      clunk()
+      emit(nearest.name)
+    }
+  })
+}
+
+const gearstick: Mount = (root, {state, options}, emit) => {
+  const [TOP, NEUTRAL, BOTTOM] = [35, 63, 91]
+  const columns = [24, 60, 96]
+  const svg = canvas(root, 120, 126)
+  const gears = options.map((name, i) => ({name, x: columns[i >> 1], y: i % 2 ? BOTTOM : TOP}))
+  draw(svg, 'rect', {x: 2, y: 2, width: 116, height: 122, rx: 8, fill: 'url(#steel)', class: 'edge'})
+  const track = `M24 ${NEUTRAL}H96${columns.map(x => `M${x} ${TOP}V${BOTTOM}`).join('')}`
+  draw(svg, 'path', {d: track, class: 'gate rim'})
+  draw(svg, 'path', {d: track, class: 'gate'})
+  for (const {name, x, y} of gears) {
+    draw(svg, 'text', {x, y: y === TOP ? 18 : 119, class: 'engraved middle'}, name === 'REVERSE' ? 'R' : name[0])
+  }
+  const rod = draw(svg, 'path', {class: 'rod'})
+  const shadow = draw(svg, 'circle', {r: 14, fill: '#000', opacity: 0.4})
+  const knob = draw(svg, 'g', {})
+  draw(knob, 'circle', {r: 14, fill: 'url(#bakelite)', class: 'edge'})
+  draw(knob, 'path', {d: 'M-5 -5V5M0 -5V5M5 -5V5M-5 0H5', stroke: '#fff', 'stroke-width': 1.4})
+
+  let {x, y} = gears.find(({name}) => name === state)!
+  const show = () => {
+    set(rod, {d: `M60 ${NEUTRAL}L${x} ${y}`})
+    set(shadow, {cx: x + 4, cy: y + 6})
+    set(knob, {transform: `translate(${x} ${y})`})
+  }
+  /** Moves towards the finger, but only along the track. */
+  const step = (at: Point) => {
+    if (y !== NEUTRAL) y = Math.abs(at.y - NEUTRAL) < 11 ? NEUTRAL : clamp(at.y, TOP, BOTTOM)
+    if (y !== NEUTRAL) return
+    const column = columns.reduce((a, b) => (Math.abs(b - at.x) < Math.abs(a - at.x) ? b : a))
+    x = clamp(at.x, columns[0], columns[2])
+    if (Math.abs(at.y - NEUTRAL) >= 11 && Math.abs(x - column) <= 11) {
+      x = column
+      y = clamp(at.y, TOP, BOTTOM)
+    }
+  }
+  show()
+  let last: Point = {x, y}
+  let grip: Point = {x: 0, y: 0}
+  drag(svg, {
+    // Wherever you take hold, the stick moves with you rather than jumping.
+    down: at => {
+      grip = {x: at.x - x, y: at.y - y}
+      last = {x, y}
+    },
+    move: at => {
+      const goal = {x: at.x - grip.x, y: at.y - grip.y}
+      // Small steps, so a quick flick still has to go round the corners.
+      const steps = Math.ceil(distance(last, goal) / 3) || 1
+      for (let i = 1; i <= steps; i++) {
+        step({x: last.x + ((goal.x - last.x) * i) / steps, y: last.y + ((goal.y - last.y) * i) / steps})
+      }
+      last = goal
+      show()
+    },
+    up: () => {
+      const gear = gears.find(gear => distance(gear, {x, y}) < 15)
+      if (gear) ({x, y} = gear)
+      else y = NEUTRAL
+      show()
+      clunk()
+      if (gear) emit(gear.name)
+    }
+  })
+}
+
+const safe: Mount = (root, {digits}, emit, signal) => {
+  const STEP = 36
+  root.classList.add('safe')
+  const display = button(root, '', () => reset())
+  display.className = 'display'
+  display.style.setProperty('--digits', `${digits}`)
+  display.setAttribute('aria-label', 'Start again')
+  const svg = canvas(root, 116, 108)
+  draw(svg, 'circle', {cx: 60, cy: 60, r: 47, fill: '#000', opacity: 0.35})
+  draw(svg, 'circle', {cx: 58, cy: 57, r: 47, fill: 'url(#chrome)', class: 'edge'})
+  const plate = draw(svg, 'g', {})
+  draw(plate, 'circle', {cx: 58, cy: 57, r: 43, fill: '#161614'})
+  for (let i = 0; i < 50; i++) {
+    const long = i % 5 === 0
+    draw(plate, 'path', {
+      d: `M58 15V${long ? 22 : 18}`, transform: `rotate(${i * 7.2} 58 57)`,
+      stroke: '#f4eede', 'stroke-width': long ? 1.8 : 0.8
+    })
+  }
+  for (let i = 0; i < 10; i++) {
+    draw(plate, 'text', {x: 58, y: 35, class: 'dial-number middle', transform: `rotate(${i * STEP} 58 57)`}, `${i}`)
+  }
+  draw(plate, 'circle', {cx: 58, cy: 57, r: 18, fill: 'url(#chrome)', class: 'edge'})
+  draw(plate, 'path', {d: 'M58 42V72M43 57H73', stroke: '#33312c', 'stroke-width': 4, 'stroke-linecap': 'round'})
+  draw(svg, 'path', {d: 'M51 2H65L58 14Z', fill: '#d42d1b', class: 'edge'})
+
+  let code = ''
+  /** Total turn. Clockwise is positive, and brings lower numbers to the top. */
+  let angle = 0
+  /** The furthest it's been since the last change of direction, and that direction. */
+  let turningPoint = 0
+  let direction = 0
+  let last = 0
+  let notch = 0
+  let done = false
+
+  const pointer = (at: number) => (((Math.round(-at / STEP) % 10) + 10) % 10)
+  const show = () => {
+    plate.setAttribute('transform', `rotate(${angle} 58 57)`)
+    const current = done || !direction ? '' : `${pointer(angle)}`
+    display.textContent = (code + current).padEnd(digits, '_').slice(0, digits)
+  }
+  const reset = () => {
+    finish.stop()
+    abandon.stop()
+    code = ''
+    angle = turningPoint = notch = direction = 0
+    done = false
+    show()
+  }
+  const enter = (digit: number) => {
+    code += digit
+    tone(700, 0.08, 'square')
+    if (code.length < digits) return
+    done = true
+    clunk()
+    emit(code)
+    // Leave it up for a moment, then relock.
+    abandon.restart(900)
+  }
+  /** The last number has no turn after it, so letting go is what enters it. */
+  const finish = idler(650, signal, () => {
+    if (!done && direction && code.length === digits - 1) {
+      enter(pointer(angle))
+      show()
+    }
+  })
+  const abandon = idler(8000, signal, reset)
+  const heading = (at: Point) => (Math.atan2(at.x - 58, 57 - at.y) * 180) / Math.PI
+
+  show()
+  drag(svg, {
+    down: at => {
+      if (done) reset()
+      last = heading(at)
+      finish.stop()
+      abandon.stop()
+    },
+    move: at => {
+      const turned = turnBetween(last, heading(at))
+      last = heading(at)
+      if (done || !turned) return
+      angle += turned
+      if (!direction) {
+        if (Math.abs(angle) > 12) direction = Math.sign(angle)
+        turningPoint = angle
+      } else if ((angle - turningPoint) * direction > 0) {
+        turningPoint = angle
+      } else if (Math.abs(angle - turningPoint) > 15) {
+        // It has gone back on itself, so where it turned round was a number.
+        enter(pointer(turningPoint))
+        direction = -direction
+        turningPoint = angle
+      }
+      if (Math.round(angle / STEP) !== notch) {
+        notch = Math.round(angle / STEP)
+        tick()
+      }
+      show()
+    },
+    up: () => {
+      if (done) return
+      // Settle on the nearest number.
+      angle = Math.round(angle / STEP) * STEP
+      if ((angle - turningPoint) * direction > 0) turningPoint = angle
+      show()
+      finish.restart()
+      abandon.restart()
+    }
+  })
 }
 
 const dial: Mount = (root, {state, options}, emit) => {
@@ -474,7 +778,7 @@ const patch: Mount = (root, {state, options}, emit) => {
   })
 }
 
-const keypad: Mount = (root, _, emit, signal) => {
+const keypad: Mount = (root, {digits}, emit, signal) => {
   let typed = ''
   root.classList.add('keypad')
   const clear = () => {
@@ -484,20 +788,21 @@ const keypad: Mount = (root, _, emit, signal) => {
   const idle = idler(5000, signal, clear)
   const display = button(root, '', clear)
   display.className = 'display'
+  display.style.setProperty('--digits', `${digits}`)
   display.setAttribute('aria-label', 'Clear')
-  const show = () => (display.textContent = typed.padEnd(KEYPAD_LENGTH, '_'))
+  const show = () => (display.textContent = typed.padEnd(digits, '_'))
   const keys = document.createElement('div')
   keys.className = 'keys'
   root.append(keys)
   for (const digit of '1234567890') {
     button(keys, digit, () => {
       // A finished code stays up until the next key.
-      if (typed.length === KEYPAD_LENGTH) typed = ''
+      if (typed.length === digits) typed = ''
       typed += digit
       show()
       tone(600 + 40 * Number(digit), 0.07, 'square')
       idle.restart()
-      if (typed.length === KEYPAD_LENGTH) emit(typed)
+      if (typed.length === digits) emit(typed)
     })
   }
   show()
@@ -520,7 +825,10 @@ const notes: Mount = (root, _, emit, signal) => {
 }
 
 const scrub: Mount = (root, _, emit, signal) => {
-  const svg = canvas(root, 120, 72)
+  root.classList.add('scrub')
+  const frame = document.createElement('div')
+  root.append(frame)
+  const svg = canvas(frame, 120, 72)
   // A porthole onto a clean, starry sky.
   draw(svg, 'rect', {x: 1, y: 1, width: 118, height: 70, rx: 16, fill: 'url(#brass)', class: 'edge'})
   draw(svg, 'rect', {x: 7, y: 7, width: 106, height: 58, rx: 11, fill: '#0a1030', class: 'edge'})
@@ -529,36 +837,47 @@ const scrub: Mount = (root, _, emit, signal) => {
       cx: 12 + 96 * Math.random(), cy: 12 + 48 * Math.random(), r: 0.4 + Math.random(), fill: '#fff'
     })
   }
-  let blobs: {at: Point; left: number; element: SVGElement}[] = []
+  const slime = document.createElement('canvas')
+  const SCALE = 3
+  const WIPER = 9
+  slime.width = 120 * SCALE
+  slime.height = 72 * SCALE
+  frame.append(slime)
+
+  /** Spots that still need wiping. */
+  let spots: Point[] = []
   const splat = () => {
-    blobs = Array.from({length: 12}, (_, i) => {
-      const at = {
-        x: 17 + 28 * (i % 4) + 8 * Math.random(),
-        y: 13 + 20 * Math.floor(i / 4) + 6 * Math.random()
-      }
-      const element = draw(svg, 'circle', {cx: at.x, cy: at.y, r: 12 + 4 * Math.random(), fill: 'url(#slime)'})
-      return {at, left: 1, element}
-    })
+    paintSlime(slime)
+    slime.classList.remove('clean')
+    spots = []
+    for (let x = 10; x <= 110; x += 10) for (let y = 10; y <= 62; y += 10.4) spots.push({x, y})
   }
   const regrow = idler(1500, signal, splat)
   splat()
+  const ENOUGH = 0.08
+  const total = spots.length
   let last: Point | null = null
   drag(svg, {
     down: at => (last = at),
     move: at => {
-      const moved = last ? distance(last, at) : 0
-      // Judge from the middle of the stroke, so quick swipes don't skip over gunk.
-      const middle = last ? {x: (last.x + at.x) / 2, y: (last.y + at.y) / 2} : at
+      const from = last ?? at
       last = at
-      if (!blobs.length || !moved) return
-      for (const blob of blobs) {
-        if (distance(blob.at, middle) > 16 + moved / 2) continue
-        blob.left -= Math.min(moved, 30) / 55
-        blob.element.setAttribute('opacity', `${Math.max(0, blob.left)}`)
-        if (blob.left <= 0) blob.element.remove()
+      if (!spots.length) return
+      wipe(
+        slime,
+        {x: from.x * SCALE, y: from.y * SCALE},
+        {x: at.x * SCALE, y: at.y * SCALE},
+        WIPER * SCALE
+      )
+      const steps = Math.ceil(distance(from, at) / 4) || 1
+      for (let i = 0; i <= steps; i++) {
+        const hand = {x: from.x + ((at.x - from.x) * i) / steps, y: from.y + ((at.y - from.y) * i) / steps}
+        spots = spots.filter(spot => distance(spot, hand) > WIPER + 2)
       }
-      blobs = blobs.filter(({left}) => left > 0)
-      if (!blobs.length) {
+      // Nobody should lose over one missed speck.
+      if (spots.length <= total * ENOUGH) {
+        spots = []
+        slime.classList.add('clean')
         tone(1200, 0.2)
         emit('CLEAN')
         regrow.restart()
@@ -604,124 +923,66 @@ const swat: Mount = (root, _, emit, signal) => {
   })
 }
 
-// Outlines in a 100×100 box. Curves are sampled, so all become plain points.
-const curve = (at: (t: number) => Point): Point[] =>
-  Array.from({length: 49}, (_, i) => at((i / 48) * 2 * Math.PI))
-const corners = (...flat: number[]): Point[] =>
-  Array.from({length: flat.length / 2}, (_, i) => ({x: flat[2 * i], y: flat[2 * i + 1]}))
-const OUTLINES: Record<string, Point[]> = {
-  CIRCLE: curve(t => ({x: 50 + 38 * Math.sin(t), y: 50 - 38 * Math.cos(t)})),
-  TRIANGLE: corners(50, 12, 90, 84, 10, 84, 50, 12),
-  SQUARE: corners(14, 14, 86, 14, 86, 86, 14, 86, 14, 14),
-  STAR: Array.from({length: 11}, (_, i) => {
-    const radius = i % 2 ? 19 : 45
-    const angle = (i * Math.PI) / 5
-    return {x: 50 + radius * Math.sin(angle), y: 53 - radius * Math.cos(angle)}
-  }),
-  HEART: curve(t => ({
-    x: 50 + 2.5 * 16 * Math.sin(t) ** 3,
-    y: 46 - 2.5 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))
-  })),
-  LIGHTNING: corners(66, 8, 26, 52, 72, 48, 34, 92),
-  WAVE: curve(t => ({x: 8 + (84 * t) / (2 * Math.PI), y: 50 - 32 * Math.sin(t)})),
-  INFINITY: curve(t => ({x: 50 + 42 * Math.sin(t), y: 50 + 26 * Math.sin(2 * t)}))
-}
-const SPACING = 7
-
-const checkpoints = (points: Point[]): Point[] => {
-  const result = [points[0]]
-  for (let i = 1; i < points.length; i++) {
-    const [from, to] = [points[i - 1], points[i]]
-    const steps = Math.max(1, Math.round(distance(from, to) / SPACING))
-    for (let step = 1; step <= steps; step++) {
-      result.push({
-        x: from.x + ((to.x - from.x) * step) / steps,
-        y: from.y + ((to.y - from.y) * step) / steps
-      })
-    }
-  }
-  return result
-}
-
 const trace: Mount = (root, {options}, emit) => {
-  const REACH = 13
-  const STRAY = 24
-  const CELL = 104
   root.classList.add('scope')
-  const svg = canvas(root, CELL * options.length, 104)
-  const ink = draw(svg, 'path', {class: 'ink'})
-
-  const shapes = options.map((name, i) => {
-    // Each outline sits in its own part of the screen.
-    const place = ({x, y}: Point) => ({x: x + CELL * i + 2, y: y + 2})
-    const path = checkpoints(OUTLINES[name]).map(place)
-    const outline = `M${OUTLINES[name].map(place).map(({x, y}) => `${x} ${y}`).join('L')}`
-    const guide = draw(svg, 'path', {d: outline, class: 'guide', 'aria-label': name})
-    const dots = path.map(({x, y}) => draw(svg, 'circle', {cx: x, cy: y, r: 2, class: 'dot'}))
-    return {name, path, guide, dots, left: new Set(path.keys())}
+  const svg = canvas(root, 100, 100)
+  options.forEach((name, i) => {
+    draw(svg, 'path', {
+      d: `M${OUTLINES[name].map(({x, y}) => `${x} ${y}`).join('L')}`,
+      class: `outline style-${i}`,
+      'aria-label': name
+    })
   })
-  svg.append(ink)
-  type Shape = (typeof shapes)[number]
-
-  let current: Shape | null = null
+  const ink = draw(svg, 'path', {class: 'ink'})
+  const missed = draw(svg, 'path', {class: 'missed'})
+  const matcher = createMatcher(options)
   let strokes = ''
   let last: Point | null = null
+  let lifted = 0
 
   const restart = () => {
-    if (current) {
-      current.left = new Set(current.path.keys())
-      current.dots.forEach(dot => dot.classList.remove('hit'))
-      current.guide.classList.remove('active')
-    }
-    current = null
+    matcher.reset()
     strokes = ''
-    ink.setAttribute('d', '')
     last = null
-  }
-
-  const visit = ({path, dots, left}: Shape, at: Point): boolean => {
-    if (path.every(point => distance(point, at) > STRAY)) return false
-    for (const i of left) {
-      if (distance(path[i], at) > REACH) continue
-      left.delete(i)
-      dots[i].classList.add('hit')
-    }
-    return true
+    ink.setAttribute('d', '')
+    missed.setAttribute('d', '')
   }
 
   drag(svg, {
     down: at => {
-      const touched = shapes[clamp(Math.floor(at.x / CELL), 0, shapes.length - 1)]
-      // Lifting a finger half-way is fine, but moving to another shape starts afresh.
-      if (touched !== current) restart()
-      current = touched
-      current.guide.classList.add('active')
+      // Lifting a finger for a moment is fine; coming back later starts afresh.
+      if (performance.now() - lifted > 2500) restart()
       strokes += `M${at.x} ${at.y}`
       last = at
     },
     move: at => {
-      if (!last || !current) return // The stroke has finished or failed; wait for a new one.
-      const steps = Math.ceil(distance(last, at) / 4) || 1
+      if (!last) return // The stroke has finished or failed; wait for a new one.
+      const steps = Math.ceil(distance(last, at) / 3) || 1
+      const from = last
       for (let step = 1; step <= steps; step++) {
-        const between = {
-          x: last.x + ((at.x - last.x) * step) / steps,
-          y: last.y + ((at.y - last.y) * step) / steps
-        }
-        if (!visit(current, between)) {
+        const result = matcher.visit({
+          x: from.x + ((at.x - from.x) * step) / steps,
+          y: from.y + ((at.y - from.y) * step) / steps
+        })
+        if (!result) continue
+        if (result === 'STRAY') {
           tone(140, 0.15, 'sawtooth')
-          return restart()
+        } else {
+          tone(1000, 0.2)
+          emit(result)
         }
+        return restart()
       }
       last = at
       strokes += `L${at.x} ${at.y}`
       ink.setAttribute('d', strokes)
-      if (!current.left.size) {
-        tone(1000, 0.2)
-        emit(current.name)
-        restart()
-      }
+      // Nearly there: point out any bits that were skipped.
+      missed.setAttribute('d', matcher.remaining().map(({x, y}) => `M${x} ${y}h.01`).join(''))
     },
-    up: () => (last = null)
+    up: () => {
+      last = null
+      lifted = performance.now()
+    }
   })
 }
 
@@ -801,6 +1062,6 @@ export const mountKey = (root: HTMLElement, onTurn: () => void) => {
 }
 
 export const WIDGETS: Record<Kind, Mount> = {
-  actions, toggle, guarded, lever, slider, pump, trace, keypad, notes, dial, crank, patch, scrub,
-  swat, charge
+  actions, toggle, guarded, lever, slider, pump, trackball, gearstick, trace, keypad, safe, notes, dial,
+  crank, patch, scrub, swat, charge
 }

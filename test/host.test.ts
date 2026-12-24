@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import {createMatcher, OUTLINES} from '../src/game/shapes.ts'
 import {createHost, TUNING} from '../src/game/host.ts'
-import {KINDS} from '../src/game/kinds.ts'
+import {KINDS, SHAPES} from '../src/game/kinds.ts'
 import type {Down, Panel} from '../src/game/protocol.ts'
 import {createRecord, giveAwards} from '../src/game/awards.ts'
 import {controlNames, objectNames} from '../src/game/words.ts'
@@ -47,10 +48,10 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
         for (const control of controls) {
           if (!message.text.includes(control.name)) continue
           const info = KINDS[control.kind]
-          const digits = /[\d-]+(?= on)/.exec(message.text)?.[0].replaceAll('-', '')
+          const digits = /\d(?:-\d)+/.exec(message.text)?.[0].replaceAll('-', '')
           const notes = /[A-G]–[A-G]–[A-G]/.exec(message.text)?.[0].replaceAll('–', '')
           const value =
-            control.kind === 'keypad' ? digits!
+            KINDS[control.kind].digits ? digits!
             : control.kind === 'notes' ? notes!
             : control.options.find(option => info.order(control.name, option) === message.text)!
           pending.push({at: now + wait, run: () => host.receive(player, {t: 'act', control: control.id, value})})
@@ -97,7 +98,7 @@ for (const size of [1, 2, 3, 5, 8]) {
       message.panel.controls.forEach(({kind}) => kinds.add(kind))
       const cells = message.panel.controls.reduce(
         (sum, {kind}) =>
-          sum + (KINDS[kind].wide ? 2 : 1), 0)
+          sum + (KINDS[kind].wide ? 2 : 1) * (KINDS[kind].tall && message.panel.rows > 2 ? 2 : 1), 0)
       assert.equal(cells, message.panel.rows * 2, 'panel is exactly full')
       const {controls} = message.panel
       assert.equal(new Set(controls.map(({kind}) => kind)).size, controls.length, 'no repeats')
@@ -229,7 +230,7 @@ test('new mechanics arrive one at a time', () => {
 test('awards go to those who stand out, and to nobody for a fluke', () => {
   const order = (holder: string, owner: string, elapsed: number) => ({
     holder, owner, elapsed, allowed: 20, value: '',
-    control: {id: 'x', kind: 'dial', name: 'Moist Bagpipe', options: [], state: ''}
+    control: {id: 'x', kind: 'dial', name: 'Moist Bagpipe', options: [], digits: 0, state: ''}
   } as const)
   const record = createRecord()
   record.done(order('a', 'b', 2))
@@ -243,6 +244,96 @@ test('awards go to those who stand out, and to nobody for a fluke', () => {
   const awards = giveAwards(record, nameOf, seeded(1))
   assert.equal(new Set(awards.map(({who}) => who)).size, 2)
   assert.ok(awards.some(({why}) => why.includes('Moist Bagpipe') || why.includes('4 orders')))
+})
+
+test('nobody ever has both halves of the same gauge, even alone', () => {
+  for (const size of [1, 2, 3, 6]) {
+    const crew = Array.from({length: size}, (_, i) => `p${i}`)
+    for (let seed = 0; seed < 5; seed++) {
+      const {log} = play(crew, seed, {react: () => 1, nudge: true}, 12, 5)
+      for (const {message} of log) {
+        if (message.t !== 'level' || !message.panel.gauge) continue
+        assert.notEqual(message.panel.gauge.id, message.panel.nudger?.id)
+        assert.notEqual(message.panel.gauge.name, message.panel.nudger?.name)
+      }
+      if (size === 1) assert.ok(!log.some(({message}) => message.t === 'level' && message.panel.gauge))
+    }
+  }
+})
+
+test('two people are never told to use the same control at once', () => {
+  for (const size of [2, 3, 8]) {
+    const crew = Array.from({length: size}, (_, i) => `p${i}`)
+    for (let seed = 0; seed < 5; seed++) {
+      const {log} = play(crew, seed, {react: () => 9, nudge: true}, 9)
+      const names = new Set<string>()
+      const live = new Map<string, string>()
+      let checked = 0
+      for (const {to, message} of log) {
+        if (message.t === 'level') {
+          live.clear()
+          message.panel.controls.forEach(({name}) => names.add(name))
+        } else if (message.t === 'result') live.delete(to)
+        else if (message.t === 'order') {
+          const name = [...names].filter(n => message.text.includes(n)).sort((a, b) => b.length - a.length)[0]
+          assert.ok(![...live.values()].includes(name), `${name} twice`)
+          live.set(to, name)
+          checked++
+        }
+      }
+      assert.ok(checked > 20)
+    }
+  }
+})
+
+test('codes start at three digits and grow one at a time', () => {
+  for (const [kind, first] of [['keypad', 1], ['safe', 4]] as const) {
+    const {digits, target} = KINDS[kind]
+    assert.equal(digits!(first), 3)
+    for (let level = first; level < 20; level++) {
+      const step = digits!(level + 1) - digits!(level)
+      assert.ok(step === 0 || step === 1)
+    }
+    assert.ok(digits!(first + 4) === 5)
+    const random = seeded(4)
+    for (let i = 0; i < 200; i++) {
+      const code = target!(random, 5)
+      assert.match(code, /^\d{5}$/)
+      if (kind === 'safe') assert.ok(!/^0|(\d)\1/.test(code), code)
+    }
+  }
+})
+
+test('overlaid outlines are told apart, even with a wobbly finger', () => {
+  const random = seeded(11)
+  for (const a of SHAPES) for (const b of SHAPES) for (const c of SHAPES) {
+    if (a === b || b === c || a === c) continue
+    const matcher = createMatcher([a, b, c])
+    const drift = {x: 0, y: 0}
+    let result: string | null = null
+    // Start anywhere on closed shapes, and go round a bit past the start.
+    const points = OUTLINES[a]
+    const closed = points[0].x === points.at(-1)!.x || ['CIRCLE', 'HEART', 'INFINITY', 'STAR'].includes(a)
+    const offset = closed ? Math.floor(random() * (points.length - 1)) : 0
+    const loop = closed ? [...points.slice(offset, -1), ...points.slice(0, offset + 2)] : points
+    for (let i = 1; i < loop.length && !result; i++) {
+      for (let t = 0; t <= 1 && !result; t += 0.1) {
+        for (const axis of ['x', 'y'] as const) drift[axis] = drift[axis] * 0.9 + (random() - 0.5) * 3
+        result = matcher.visit({
+          x: loop[i - 1].x + (loop[i].x - loop[i - 1].x) * t + drift.x,
+          y: loop[i - 1].y + (loop[i].y - loop[i - 1].y) * t + drift.y
+        })
+      }
+    }
+    assert.equal(result, a, `${a} among ${b}, ${c}`)
+  }
+})
+
+test('scribbling is not tracing', () => {
+  const matcher = createMatcher(['CIRCLE', 'STAR', 'WAVE'])
+  let result: string | null = null
+  for (let y = 5; y < 95 && !result; y += 5) for (let x = 5; x < 95 && !result; x += 3) result = matcher.visit({x, y})
+  assert.equal(result, 'STRAY')
 })
 
 test('control names are unique, even for a huge crew', () => {
