@@ -1,6 +1,6 @@
 // How each kind of control looks and responds to fingers. A widget reports
 // what was done to it with `emit`; the host decides whether anyone wanted that.
-import {CHARGES, MELODY_LENGTH, NOTES, SAFE_NUMBERS, type Kind} from './kinds.ts'
+import {CHARGES, MELODY_LENGTH, NOTES, SAFE_NUMBERS, TIMES, type Kind} from './kinds.ts'
 import type {Control} from './protocol.ts'
 import {createMatcher, distance, OUTLINES, type Point} from './shapes.ts'
 import {creep, paintSlime, wipe} from './slime.ts'
@@ -1015,6 +1015,82 @@ const patch: Mount = (root, {state, options}, emit) => {
   })
 }
 
+const clock: Mount = (root, {state}, emit) => {
+  const svg = canvas(root, 100, 100)
+  draw(svg, 'circle', {cx: 51, cy: 52, r: 48, fill: '#000', opacity: 0.4})
+  draw(svg, 'circle', {cx: 50, cy: 50, r: 48.5, fill: 'url(#brass)', class: 'edge'})
+  draw(svg, 'circle', {cx: 50, cy: 50, r: 43.5, fill: '#efe7cf', class: 'edge'})
+  for (let i = 0; i < 60; i++) {
+    const onHour = i % 5 === 0
+    draw(svg, 'path', {
+      d: `M50 7.5V${onHour ? 11.5 : 9.5}`, class: onHour ? 'hour-mark' : 'minute-mark',
+      transform: `rotate(${6 * i} 50 50)`
+    })
+  }
+  for (let hour = 1; hour <= 12; hour++) {
+    const angle = (hour * Math.PI) / 6
+    draw(svg, 'text', {
+      x: 50 + 32.5 * Math.sin(angle), y: 50 - 32.5 * Math.cos(angle) + 3.6, class: 'engraved middle clock-number'
+    }, `${hour}`)
+  }
+
+  // A red bead on the end of each hand says that it's for dragging.
+  const LENGTHS = {hour: 21, minute: 39}
+  const hand = (name: 'hour' | 'minute', width: number, bead: number) => {
+    const group = draw(svg, 'g', {class: `${name}-hand`})
+    const end = 50 - LENGTHS[name]
+    draw(group, 'path', {
+      d: `M${50 - width} 57L${50 - width / 2} ${end}H${50 + width / 2}L${50 + width} 57Z`, fill: '#1b1b1d'
+    })
+    draw(group, 'circle', {cx: 50, cy: end, r: bead, fill: 'url(#redball)', class: 'edge'})
+    return group
+  }
+  const hands = {hour: hand('hour', 3, 5.5), minute: hand('minute', 2, 4.5)}
+  draw(svg, 'circle', {cx: 50, cy: 50, r: 4.5, fill: 'url(#brass)', class: 'edge'})
+
+  const at = TIMES.indexOf(state)
+  let hour = Math.floor(at / 12)
+  let minute = (at % 12) * 5
+  /** The hour hand creeps along between hours, as it should. */
+  const angles = () => ({hour: 30 * hour + minute / 2, minute: 6 * minute})
+  const show = () => {
+    const {hour, minute} = angles()
+    set(hands.hour, {transform: `rotate(${hour} 50 50)`})
+    set(hands.minute, {transform: `rotate(${minute} 50 50)`})
+  }
+  show()
+
+  let held: 'hour' | 'minute' = 'minute'
+  let grip = 0
+  drag(svg, {
+    down: point => {
+      const out = distance(point, {x: 50, y: 50})
+      const off = (name: 'hour' | 'minute') => {
+        const angle = (angles()[name] * Math.PI) / 180
+        const along = Math.min(out, LENGTHS[name])
+        return distance(point, {x: 50 + along * Math.sin(angle), y: 50 - along * Math.cos(angle)})
+      }
+      const [toHour, toMinute] = [off('hour'), off('minute')]
+      // Where they overlap, the inner part is the hour hand's.
+      const overlap = Math.abs(toHour - toMinute) < 3
+      held = (overlap ? out < 29 : toHour < toMinute) ? 'hour' : 'minute'
+      grip = turnBetween(angles()[held], heading(point))
+    },
+    // Each hand moves only what it stands for: taking the minutes past twelve
+    // o'clock doesn't undo an hour that has already been set.
+    move: point => {
+      const angle = heading(point) - grip
+      const before = `${hour}:${minute}`
+      if (held === 'hour') hour = (Math.round((angle - minute / 2) / 30) + 24) % 12
+      else minute = ((Math.round(angle / 30) + 24) % 12) * 5
+      if (`${hour}:${minute}` === before) return
+      tick()
+      show()
+    },
+    up: () => emit(TIMES[hour * 12 + minute / 5])
+  })
+}
+
 const keypad: Mount = (root, {digits}, emit, signal) => {
   let typed = ''
   root.classList.add('keypad')
@@ -1381,5 +1457,5 @@ export const mountKey = (root: HTMLElement, onTurn: () => void) => {
 
 export const WIDGETS: Record<Kind, Mount> = {
   actions, toggle, guarded, lever, slider, pump, trackball, gearstick, trace, keypad, safe, notes, dial,
-  crank, patch, scrub, swat, charge, phone, automatic
+  crank, patch, scrub, swat, charge, phone, automatic, clock
 }

@@ -127,6 +127,15 @@ const SCRIPTS: Record<Topic, Script> = {
       yield {path: arc(73, 71, 41, 60 - 30 * place, 120)}
     }
   },
+  *clock(root, goal) {
+    const [hour, minute] = goal.split(':').map(Number)
+    for (const [name, reach, to] of [['hour', 21, 30 * hour], ['minute', 39, 6 * minute]] as const) {
+      const from = Number(root.querySelector(`.${name}-hand`)!.getAttribute('transform')!.match(/[\d.]+/)![0])
+      // The hour hand is already partway to the next hour.
+      const end = name === 'hour' ? to + (from % 30) : to
+      yield {path: arc(50, 50, reach, from, from + (((end - from + 540) % 360) - 180))}
+    }
+  },
   *swat(root) {
     for (let i = 0; i < 3; i++) yield {button: root.querySelector('.bug')!}
   },

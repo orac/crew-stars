@@ -998,6 +998,9 @@ svg .readout { fill: #ff7a3c; font: 400 20px var(--display); }
 svg .dial-number { fill: #f4eede; font-size: 13px; }
 svg .dial-number.big { font-size: 20px; }
 svg .phone-number { font-size: 15px; }
+svg .clock-number { font-size: 10px; }
+svg .minute-mark { stroke: #1b1b1d; stroke-width: 0.6; }
+svg .hour-mark { stroke: #1b1b1d; stroke-width: 1.6; }
 svg .exchange { font-size: 9.5px; }
 svg .letter { font-size: 19px; }
 svg .middle { text-anchor: middle; }
@@ -1200,6 +1203,7 @@ svg .bug { font-size: 27px; }
 }
 
 .drill .phone-cell,
+.drill .clock-cell,
 .drill .safe-cell,
 .drill .trace-cell {
   min-height: 13rem;

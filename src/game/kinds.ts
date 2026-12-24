@@ -4,7 +4,7 @@
 export type Kind =
   | 'actions' | 'toggle' | 'slider' | 'dial' | 'keypad' | 'trace'
   | 'lever' | 'pump' | 'notes' | 'trackball' | 'gearstick' | 'crank' | 'guarded' | 'safe' | 'patch'
-  | 'scrub' | 'swat' | 'charge' | 'phone' | 'automatic'
+  | 'scrub' | 'swat' | 'charge' | 'phone' | 'automatic' | 'clock'
 
 export type Random = () => number
 
@@ -40,6 +40,9 @@ export const GEARS = ['1ST', '2ND', '3RD', '4TH', '5TH', 'REVERSE', 'NEUTRAL'] a
 /** In the order they come along the track. */
 export const POSITIONS = ['REVERSE', 'PARK', 'DRIVE', 'TURBO'] as const
 export const MELODY_LENGTH = 3
+/** Every five minutes round the clock, from 12:00 to 11:55. */
+export const TIMES = Array.from({length: 144}, (_, i) =>
+  `${Math.floor(i / 12) || 12}:${`${(i % 12) * 5}`.padStart(2, '0')}`)
 /** The safe's dial goes from 0 to one less than this. */
 export const SAFE_NUMBERS = 6
 
@@ -145,6 +148,11 @@ export const KINDS: Record<Kind, KindInfo> = {
       Array.from({length: digits}, () => Math.floor(random() * 10)).join(''),
     order: (name, value) => `Phone ${[...value].join('-')} on the ${name}`
   },
+  clock: {
+    label: 'Clock', level: 9, wide: true, tall: true, seconds: 19, stateful: true, gradual: true,
+    options: fixed(...TIMES),
+    order: (name, value) => `Set the ${name} to ${value}`
+  },
   crank: {
     label: 'Winch', level: 10, seconds: 17, gradual: true,
     options: fixed('2', '3', '4', '5'),
@@ -169,7 +177,7 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: (name, value) => `Unlock the ${name} with ${[...value].join('-')}`
   },
   patch: {
-    label: 'Cable', level: 9, seconds: 16, stateful: true,
+    label: 'Cable', level: 12, seconds: 16, stateful: true,
     options: fixed(...SOCKETS),
     order: (name, value) => `Plug the ${name} into the ${value}`
   },
@@ -186,7 +194,7 @@ export const KINDS: Record<Kind, KindInfo> = {
   scrub: {
     label: 'Porthole', level: 7, seconds: 16,
     options: fixed('CLEAN'),
-    order: name => `Scrub the ${name} clean`
+    order: name => `Wipe the ${name}`
   },
   charge: {
     label: 'Battery', level: 12, seconds: 17,
