@@ -8,6 +8,7 @@ import {
   normaliseCode,
   relayStatus
 } from './net'
+import {createGame, type GameStatus} from './game/game'
 
 const POLL_MS = 2000
 const MAX_NAME = 20
@@ -20,9 +21,12 @@ const roomView = $('room')
 const nameInput = $<HTMLInputElement>('name')
 const codeInput = $<HTMLInputElement>('code')
 const crewList = $('crew')
+const gameView = $('game')
+const startButton = $<HTMLButtonElement>('start')
 
-type Session = {code: string; leave: () => Promise<void>}
+type Session = {code: string; start: () => void; leave: () => Promise<void>}
 let session: Session | null = null
+let entering = false
 // Trystero refuses to rejoin a room until the previous leave() has finished.
 let leaving: Promise<void> = Promise.resolve()
 
@@ -56,7 +60,7 @@ const span = (className: string, text: string) => {
   return element
 }
 
-const startSession = (room: Room, code: string, myName: string): Session => {
+const startSession = (room: Room, self: string, code: string, myName: string): Session => {
   const errorText = $('room-error')
   const links = new Map<string, string>()
   // null is what others hold for us until our name arrives.
@@ -64,8 +68,35 @@ const startSession = (room: Room, code: string, myName: string): Session => {
     validate: isName
   })
 
+  let gameStatus: GameStatus = 'idle'
+  const game = createGame(room, self, code, gameView, {
+    status: status => {
+      gameStatus = status
+      const playing = status === 'playing'
+      document.body.classList.toggle('playing', playing)
+      gameView.hidden = !playing
+      roomView.hidden = playing
+      if (playing) errorText.textContent = ''
+      render()
+    },
+    hostLeft: () => {
+      errorText.textContent =
+        'The phone running the game left, so it ended. Anyone can start a new one.'
+    },
+    quit: () => {
+      if (confirm('Leave the game and the room?')) leaveRoom()
+    }
+  })
+
   const render = () => {
     const peers = Object.entries(room.getPeers())
+    startButton.disabled = gameStatus === 'waiting'
+    startButton.textContent =
+      gameStatus === 'waiting'
+        ? 'Game in progress: you’ll join at the next sector'
+        : peers.length
+          ? 'Start game'
+          : 'Practise on your own'
     const me = document.createElement('li')
     me.append(span('name', myName), span('link', 'you'))
 
@@ -143,8 +174,12 @@ const startSession = (room: Room, code: string, myName: string): Session => {
 
   return {
     code,
+    start: game.start,
     leave: () => {
       stopped = true
+      game.destroy()
+      gameView.hidden = true
+      document.body.classList.remove('playing')
       clearInterval(timer)
       return room.leave()
     }
@@ -182,13 +217,18 @@ const enterRoom = async (code: string) => {
     // Storage can be blocked; the name just won't be remembered.
   }
 
+  if (entering) return
+  entering = true
   await leaving
-  if (session) return
   try {
-    session = startSession(connect(code), code, name)
+    const room = connect(code)
+    const {peerId} = await room.getSelf()
+    session = startSession(room, peerId, code, name)
   } catch (error) {
     homeError.textContent = `Couldn’t open the room: ${(error as Error).message}`
     return
+  } finally {
+    entering = false
   }
 
   history.replaceState(null, '', `#${code}`)
@@ -234,6 +274,7 @@ $('join-form').addEventListener('submit', event => {
 codeInput.addEventListener('input', () => {
   codeInput.value = normaliseCode(codeInput.value)
 })
+startButton.addEventListener('click', () => session?.start())
 $('leave').addEventListener('click', leaveRoom)
 addEventListener('hashchange', readLink)
 

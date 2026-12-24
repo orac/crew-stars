@@ -2,7 +2,7 @@
 <html lang="en-GB">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1026" />
     <title>Crew Stars</title>
     <link rel="stylesheet" href="/src/style.css" />
@@ -45,11 +45,15 @@
         <ul id="crew"></ul>
         <p id="waiting"></p>
 
+        <button id="start" type="button"></button>
+
         <p id="relays" class="muted"></p>
         <p id="room-error" class="error" role="alert"></p>
         <button id="leave" type="button" class="secondary">Leave room</button>
       </section>
     </main>
+
+    <section id="game" hidden></section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
