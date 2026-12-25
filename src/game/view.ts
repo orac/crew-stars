@@ -8,23 +8,27 @@ import {mountHeading} from './heading.ts'
 import {mountHelm, mountKey, mountThrottle, mountThumbwheel, mountValve, WIDGETS} from './widgets.ts'
 
 type Lesson = {label: string; order: string; hint?: string}
+const PAIRED = '👀 One sees it. 🖐 One moves it.'
 const FEATURES: Record<Feature, Lesson> = {
   gauges: {
     label: 'Gauge',
     order: 'Get the needle to the middle',
-    hint: '👀 One of you sees it. 🖐 Another moves it.'
+    hint: PAIRED
   },
   helm: {
     label: 'Helm',
-    order: 'Steer into the green'
+    order: 'Steer into the green',
+    hint: PAIRED
   },
   throttle: {
     label: 'Throttle',
-    order: 'Get the needle to the middle'
+    order: 'Get the needle to the middle',
+    hint: PAIRED
   },
   valves: {
     label: 'Valve',
-    order: 'Get the needle to the middle'
+    order: 'Get the needle to the middle',
+    hint: PAIRED
   },
   keys: {
     label: 'Dive Key',
@@ -329,7 +333,9 @@ export const createView = (
       cell.append(el('h3', '', label), body)
       praise.textContent = order
       open(
-        el('p', 'pips', ...topics.map((_, i) => el('i', i < done ? 'done' : i === done ? 'now' : ''))),
+        ...(topics.length > 1
+          ? [el('p', 'pips', ...topics.map((_, i) => el('i', i < done ? 'done' : i === done ? 'now' : '')))]
+          : []),
         el('div', 'screen', praise),
         cell,
         ...(words ? [el('p', 'hint', words)] : [])
@@ -368,8 +374,8 @@ export const createView = (
     } else {
       const {label, order, options: makeOptions, target, stateful, digits: count} = KINDS[topic]
       const random = Math.random
-      const options = makeOptions(random, level)
-      const digits = count?.(level) ?? 0
+      const options = makeOptions(random, 0)
+      const digits = count?.(0) ?? 0
       const state = stateful ? pick(options, random) : ''
       const goal = target
         ? target(random, digits)

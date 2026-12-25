@@ -591,7 +591,7 @@ const turnArrow = (svg: SVGSVGElement, cx: number, cy: number, radius: number, w
   return group
 }
 
-const safe: Mount = (root, {digits}, emit, signal) => {
+const safe: Mount = (root, {digits, preview}, emit, signal) => {
   const STEP = 360 / SAFE_NUMBERS
   const [CX, CY] = [70, 66]
   root.classList.add('safe')
@@ -601,7 +601,7 @@ const safe: Mount = (root, {digits}, emit, signal) => {
   display.setAttribute('aria-label', 'Start again')
   const svg = canvas(root, 140, 116)
 
-  // Only the one that says which way to turn now is shown.
+  // Only the one that says which way to turn now is shown, and only in the drill.
   const arrows = {1: turnArrow(svg, CX, CY, 57, 1), [-1]: turnArrow(svg, CX, CY, 57, -1)} as Record<1 | -1, SVGElement>
 
   draw(svg, 'circle', {cx: CX + 2, cy: CY + 3, r: 47, fill: '#000', opacity: 0.35})
@@ -645,7 +645,7 @@ const safe: Mount = (root, {digits}, emit, signal) => {
     const moved = !done && Math.round(travel() / STEP) > 0
     display.textContent = (code + (moved ? number() : '')).padEnd(digits, '_')
     for (const way of [1, -1] as const) {
-      arrows[way].classList.toggle('now', !done && way === direction)
+      arrows[way].classList.toggle('now', !!preview && !done && way === direction)
     }
   }
   const reset = () => {

@@ -12,12 +12,13 @@ everybody holds the dive button together for three seconds, you're off. Your
 screen shows an order and a panel of controls, but the control you need is
 usually on someone else's phone, so shout.
 
-Each level is a new depth, in fathoms, and brings at most two new things: more
-kinds of control, then gauges that one player watches and another adjusts (from
-level 5: a heading and the helm, a velocity and the throttle, a pressure and its
-valve), and dive keys that two players must turn together (from level 9).
-Everyone tries out what's new before the dive carries on, on the same screen that
-cites crew members who stood out, for better or worse.
+Each level is a new depth, in fathoms, and brings each player one new thing,
+which needn't be the same as anyone else's. It could be a kind of control, or
+from level 5 a gauge that one player watches and another adjusts (a heading and
+the helm, a velocity and the throttle, a pressure and its valve), or from level 9
+a dive key that two players must turn together. Players try out what's new to
+them before the dive carries on, on the same screen that cites crew members who
+stood out, for better or worse.
 
 You can also practise alone, or open several tabs on one computer.
 
@@ -65,13 +66,13 @@ address before making or joining a room.
 - **Difficulty:** `TUNING` in `src/game/host.ts`.
 - **Kinds of control:** rules in `src/game/kinds.ts`, looks and gestures in
   `src/game/widgets.ts`, and the finger that demonstrates it in
-  `src/game/demos.ts`. Adding one means an entry in each. Its `level` decides
-  when it's introduced; keep to two new things per level.
+  `src/game/demos.ts`. Adding one means an entry in each. Its `level` is
+  the earliest that anyone can be given it.
 - **Depths:** `src/game/depths.ts`.
 - **Silly names:** `src/game/words.ts`, and citations in `src/game/awards.ts`.
 - **Materials** (chrome, brass, bakelite…): gradients in `index.html`.
 
 ## Deployment
 
-Pushing to `main` (or, for now, `claude/upbeat-maxwell-2ad1gd`) builds and publishes the site to GitHub Pages. This needs
+Pushing to `main` builds and publishes the site to GitHub Pages. This needs
 Settings → Pages → Source set to "GitHub Actions".
