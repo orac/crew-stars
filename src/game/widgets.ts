@@ -1,6 +1,8 @@
 // How each kind of control looks and responds to fingers. A widget reports
 // what was done to it with `emit`; the host decides whether anyone wanted that.
-import {CHARGES, MELODY_LENGTH, NOTES, SAFE_NUMBERS, TIMES, type Kind} from './kinds.ts'
+import {
+  CHARGES, daysIn, DIAL_REACH, MELODY_LENGTH, MONTHS, NOTES, SAFE_NUMBERS, TIMES, YEAR, type Kind
+} from './kinds.ts'
 import type {Control} from './protocol.ts'
 import {createMatcher, distance, OUTLINES, type Point} from './shapes.ts'
 import {creep, paintSlime, wipe} from './slime.ts'
@@ -848,34 +850,47 @@ const phone: Mount = (root, {digits, preview}, emit, signal) => {
 }
 
 const dial: Mount = (root, {state, options}, emit) => {
-  const svg = canvas(root, 100, 100)
-  const step = 360 / options.length
-  let angle = step * options.indexOf(state)
-  let grip = 0
+  // Like a knob on an amplifier, it stops at each end, with a gap at the bottom.
+  const svg = canvas(root, 100, 90)
+  const step = (2 * DIAL_REACH) / (options.length - 1)
+  const within = (angle: number) => Math.max(-DIAL_REACH, Math.min(DIAL_REACH, angle))
+  let angle = step * options.indexOf(state) - DIAL_REACH
+  /** Where the finger has turned it to, which can be past the end. */
+  let pulled = angle
+  let last = 0
   options.forEach((option, i) => {
-    const radians = (step * i * Math.PI) / 180
+    const turn = step * i - DIAL_REACH
+    const radians = (turn * Math.PI) / 180
     draw(svg, 'text', {
-      x: 50 + 42 * Math.sin(radians), y: 50 - 42 * Math.cos(radians) + 4.5, class: 'engraved middle'
+      x: 50 + 43 * Math.sin(radians), y: 50 - 43 * Math.cos(radians) + 4.5, class: 'engraved middle'
     }, option)
+    draw(svg, 'path', {d: 'M50 16.5V13', class: 'line', transform: `rotate(${turn} 50 50)`})
   })
   draw(svg, 'circle', {cx: 52, cy: 54, r: 31, fill: '#000', opacity: 0.35})
   draw(svg, 'circle', {cx: 50, cy: 50, r: 31, fill: 'url(#chrome)', class: 'edge'})
   draw(svg, 'circle', {cx: 50, cy: 50, r: 28, fill: 'url(#bakelite)'})
-  const knob = draw(svg, 'g', {})
+  const knob = draw(svg, 'g', {class: 'knob'})
   draw(knob, 'path', {d: 'M41 74L43 22Q50 17 57 22L59 74Q50 80 41 74Z', fill: 'url(#fader)', class: 'edge'})
   draw(knob, 'path', {d: 'M50 42V22', stroke: '#fff', 'stroke-width': 3.5, 'stroke-linecap': 'round'})
   const show = () => knob.setAttribute('transform', `rotate(${angle} 50 50)`)
   show()
   drag(svg, {
     // Touching a number turns straight to it; grabbing the knob doesn't jump.
-    down: at => (grip = distance(at, {x: 50, y: 50}) > 31 ? 0 : heading(at) - angle),
+    down: at => {
+      last = heading(at)
+      pulled = distance(at, {x: 50, y: 50}) > 31 ? turnBetween(0, last) : angle
+      angle = within(pulled)
+      show()
+    },
     move: at => {
-      angle = heading(at) - grip
+      pulled += turnBetween(last, heading(at))
+      last = heading(at)
+      angle = within(pulled)
       show()
     },
     up: () => {
-      const stop = ((Math.round(angle / step) % options.length) + options.length) % options.length
-      angle = step * stop
+      const stop = Math.round((angle + DIAL_REACH) / step)
+      angle = step * stop - DIAL_REACH
       show()
       tick()
       emit(options[stop])
@@ -1634,7 +1649,51 @@ export const mountKey = (root: HTMLElement, onTurn: () => void) => {
   })
 }
 
+const calendar: Mount = (root, {state}, emit) => {
+  root.classList.add('calendar')
+  let chosen = state
+  let month = MONTHS.findIndex(name => state.endsWith(` ${name}`))
+
+  const header = document.createElement('header')
+  const page = document.createElement('div')
+  page.className = 'dates'
+  root.append(header, page)
+
+  const show = () => {
+    title.textContent = MONTHS[month]
+    page.replaceChildren()
+    for (let day = 1; day <= daysIn(month); day++) {
+      const date = `${day} ${MONTHS[month]}`
+      const element = button(page, `${day}`, () => {
+        chosen = date
+        page.querySelector('.chosen')?.classList.remove('chosen')
+        element.classList.add('chosen')
+        tick()
+        emit(date)
+      })
+      element.classList.toggle('chosen', date === chosen)
+    }
+    // Weeks start on Monday, as they should.
+    const first = (new Date(Date.UTC(YEAR, month, 1)).getUTCDay() + 6) % 7
+    ;(page.firstElementChild as HTMLElement).style.gridColumnStart = `${first + 1}`
+  }
+  const turn = (by: number) => () => {
+    month = (month + by + 12) % 12
+    tick()
+    show()
+  }
+  const earlier = button(header, '', turn(-1))
+  earlier.className = 'earlier'
+  earlier.setAttribute('aria-label', 'Earlier')
+  const title = document.createElement('p')
+  header.append(title)
+  const later = button(header, '', turn(1))
+  later.className = 'later'
+  later.setAttribute('aria-label', 'Later')
+  show()
+}
+
 export const WIDGETS: Record<Kind, Mount> = {
   actions, toggle, guarded, lever, slider, pump, trackball, gearstick, trace, keypad, safe, notes, dial,
-  crank, patch, scrub, swat, charge, phone, automatic, clock, compass
+  crank, patch, scrub, swat, charge, phone, automatic, clock, compass, calendar
 }

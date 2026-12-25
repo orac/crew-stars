@@ -5,6 +5,7 @@ export type Kind =
   | 'actions' | 'toggle' | 'slider' | 'dial' | 'keypad' | 'trace'
   | 'lever' | 'pump' | 'notes' | 'trackball' | 'gearstick' | 'crank' | 'guarded' | 'safe' | 'patch'
   | 'scrub' | 'swat' | 'charge' | 'phone' | 'automatic' | 'clock' | 'compass'
+  | 'calendar'
 
 export type Random = () => number
 
@@ -48,6 +49,17 @@ export const POINTS = [
 /** Every five minutes round the clock, from 12:00 to 11:55. */
 export const TIMES = Array.from({length: 144}, (_, i) =>
   `${Math.floor(i / 12) || 12}:${`${(i % 12) * 5}`.padStart(2, '0')}`)
+export const MONTHS = [
+  'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+  'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
+] as const
+export const YEAR = 2027
+export const daysIn = (month: number) => new Date(Date.UTC(YEAR, month + 1, 0)).getUTCDate()
+/** Every day of the year. */
+export const DATES = MONTHS.flatMap((name, month) =>
+  Array.from({length: daysIn(month)}, (_, i) => `${i + 1} ${name}`))
+/** How far round a dial's first and last numbers are from the top, in degrees. */
+export const DIAL_REACH = 135
 /** The safe's dial goes from 0 to one less than this. */
 export const SAFE_NUMBERS = 6
 
@@ -60,6 +72,8 @@ type KindInfo = {
   after?: Kind
   /** Takes two rows, when there are three. */
   tall?: boolean
+  /** Too fiddly for anything less than two rows out of three. */
+  roomy?: boolean
   /** Takes a whole row of the panel rather than half of one. */
   wide?: boolean
   /** Seconds allowed for an order, before scaling by level. */
@@ -123,6 +137,12 @@ export const KINDS: Record<Kind, KindInfo> = {
     label: 'Sonar Screen', level: 2, wide: true, tall: true, seconds: 19,
     options: random => shuffle(SHAPES, random).slice(0, 3),
     order: (name, value) => `Trace the ${value} on the ${name}`
+  },
+  calendar: {
+    label: 'Calendar', level: 3, wide: true, tall: true, roomy: true, seconds: 20, stateful: true,
+    options: fixed(...DATES),
+    // Kept on one line.
+    order: (name, value) => `Set the ${name} to ${value.replace(' ', '\u00a0')}`
   },
   lever: {
     label: 'Lever', level: 1, seconds: 14, stateful: true,

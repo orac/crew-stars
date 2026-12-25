@@ -130,11 +130,12 @@ export const createHost = (
     shuffle(kinds, random).sort((a, b) => (timesDealt.get(a) ?? 0) - (timesDealt.get(b) ?? 0))
 
   /** The next kind of control for a player to learn, if there are any left. */
-  const chooseNewKind = (player: string, taken: Set<Kind>): Kind | undefined => {
+  const chooseNewKind = (player: string, rows: number, taken: Set<Kind>): Kind | undefined => {
     const has = known(player)
     const choices = byRarity(KIND_LIST.filter(kind => {
-      const {level: from, after} = KINDS[kind]
-      return kind !== 'actions' && from <= level && !has.has(kind) && (!after || has.has(after))
+      const {level: from, after, roomy} = KINDS[kind]
+      return kind !== 'actions' && from <= level && !has.has(kind) && (!after || has.has(after)) &&
+        (!roomy || rows > 2)
     }))
     // Spread them around, so that not everyone is new to the same thing.
     choices.sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))
@@ -149,7 +150,7 @@ export const createHost = (
 
   /** A panel of what they know, with `fresh` if there is one. Null if that would take repeats. */
   const fillPanel = (player: string, rows: number, fresh?: Kind): Kind[] | null => {
-    const others = byRarity(knownKinds(player).filter(kind => kind !== 'actions'))
+    const others = byRarity(knownKinds(player).filter(kind => kind !== 'actions' && (!KINDS[kind].roomy || rows > 2)))
     const small = others.filter(kind => !KINDS[kind].wide)
     // Everyone gets action buttons: they're quick, and the verbs keep them varied.
     const kinds: Kind[] = fresh ? ['actions', fresh] : ['actions']
@@ -220,7 +221,9 @@ export const createHost = (
       const lessons: Topic[] = []
       if (duty && !has.has(GAUGE_TOPICS[duty.style])) lessons.push(GAUGE_TOPICS[duty.style])
       else if (!has.has('keys') && canTurnKeys.length > 1 && canTurnKeys.includes(player)) lessons.push('keys')
-      const fresh = lessons.length ? undefined : chooseNewKind(player, taken)
+      // Gauge duty takes up room and attention, so there's less else to do.
+      const rows = duty ? 2 : TUNING.rows(level)
+      const fresh = lessons.length ? undefined : chooseNewKind(player, rows, taken)
       if (fresh) taken.add(fresh)
       if (!has.has('actions')) lessons.push('actions')
       if (fresh) lessons.push(fresh)
@@ -229,8 +232,7 @@ export const createHost = (
         lessons,
         gauge: duty?.watcher === player ? duty : undefined,
         nudger: duty?.nudger === player ? duty : undefined,
-        // Gauge duty takes up room and attention, so there's less else to do.
-        ...dealPanel(player, duty ? 2 : TUNING.rows(level), fresh)
+        ...dealPanel(player, rows, fresh)
       }
     })
   }

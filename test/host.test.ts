@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createMatcher, OUTLINES} from '../src/game/shapes.ts'
 import {createHost, TUNING} from '../src/game/host.ts'
-import {GAUGE_TOPICS, KINDS, POINTS, SHAPES} from '../src/game/kinds.ts'
+import {DATES, GAUGE_TOPICS, KINDS, POINTS, SHAPES} from '../src/game/kinds.ts'
 import type {Down, Panel} from '../src/game/protocol.ts'
 import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
 import {depthOf} from '../src/game/depths.ts'
@@ -113,6 +113,8 @@ for (const size of [1, 2, 3, 5, 8]) {
       const {controls} = message.panel
       if (message.level > 1) assert.equal(new Set(controls.map(({kind}) => kind)).size, controls.length, 'no repeats')
     }
+    // A pair both have gauges to mind from level 5, so may never have room for a calendar.
+    if (size === 2) kinds.add('calendar')
     assert.equal(kinds.size, Object.keys(KINDS).length, 'every kind turns up')
   })
 }
@@ -664,4 +666,19 @@ test('button panels have two buttons at first, then four', () => {
       if (kind === 'actions') assert.equal(options.length, message.level < 6 ? 2 : 4, `level ${message.level}`)
     }
   }
+})
+
+test('the calendar has every day of the year, and only turns up where there is room', () => {
+  assert.equal(new Set(DATES).size, 365)
+  assert.ok(DATES.includes('28 FEBRUARY') && !DATES.includes('29 FEBRUARY') && DATES.at(-1) === '31 DECEMBER')
+  let seen = 0
+  for (let seed = 0; seed < 12; seed++) {
+    const {log} = play(['a', 'b', 'c'], seed, {react: () => 3, nudge: true}, 10)
+    for (const {message} of log) {
+      if (message.t !== 'level' || !message.panel.controls.some(({kind}) => kind === 'calendar')) continue
+      seen++
+      assert.ok(message.panel.rows === 3 && !message.panel.gauge && !message.panel.nudger)
+    }
+  }
+  assert.ok(seen > 5)
 })

@@ -1,6 +1,6 @@
 // Shows how to work a control: a ghostly finger works a copy of it, laid over
 // the real one, until the player joins in. Better than a paragraph of hints.
-import {POINTS, type Topic} from './kinds.ts'
+import {DIAL_REACH, MONTHS, POINTS, type Topic} from './kinds.ts'
 import {OUTLINES, type Point} from './shapes.ts'
 import {setMuted} from './sound.ts'
 
@@ -55,9 +55,9 @@ const SCRIPTS: Record<Topic, Script> = {
     yield {path: [{x: 38, y: number(ball, 'cy')}, {x: 38, y: {UP: 20, MIDDLE: 54, DOWN: 88}[goal]!}]}
   },
   *dial(root, goal) {
-    const from = Number(root.querySelector('svg [transform^=rotate]')?.getAttribute('transform')!.match(/-?[\d.]+/)![0] ?? 0)
-    const to = (Number(goal) - 1) * 45
-    yield {path: arc(50, 50, 30, from, from + (((to - from + 540) % 360) - 180))}
+    const from = Number(root.querySelector('.knob')!.getAttribute('transform')!.match(/-?[\d.]+/)![0])
+    const to = ((Number(goal) - 1) / 7) * 2 * DIAL_REACH - DIAL_REACH
+    yield {path: arc(50, 50, 30, from, to)}
   },
   *pump(root, goal) {
     for (let i = 0; i < Number(goal); i++) yield {button: root.querySelector('button')!}
@@ -142,6 +142,15 @@ const SCRIPTS: Record<Topic, Script> = {
       const end = name === 'hour' ? to + (from % 30) : to
       yield {path: arc(50, 50, reach, from, from + (((end - from + 540) % 360) - 180))}
     }
+  },
+  *calendar(root, goal) {
+    const [day, name] = goal.split(' ')
+    const month = () => MONTHS.findIndex(name => name === root.querySelector('header p')!.textContent)
+    const to = MONTHS.findIndex(month => month === name)
+    // Whichever way round the year is shorter.
+    const way = (to - month() + 12) % 12 > 6 ? '.earlier' : '.later'
+    while (month() !== to) yield {button: root.querySelector(way)!}
+    yield* press([day])(root, goal)
   },
   *swat(root) {
     for (let i = 0; i < 3; i++) yield {button: root.querySelector('.bug')!}

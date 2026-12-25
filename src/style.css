@@ -1653,6 +1653,98 @@ svg .bug { font-size: 27px; }
   }
 }
 
+/* A page of a paper calendar, with the date ringed in red pen. */
+.cell .body.calendar {
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  margin: 0.2rem 0 0.3rem;
+  border-radius: 4px;
+  background: linear-gradient(#fbf6e6, #eae1c6);
+  box-shadow: 0 1px 0 #cfc5a5, 0 3px 0 #f1e9d2, 0 4px 0 #b9ae8c, 0 6px 6px rgb(0 0 0 / 0.55);
+  container-type: size;
+}
+
+.calendar header {
+  display: flex;
+  flex: 1.25;
+  align-items: stretch;
+  min-height: 0;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(#cf3a26, #a32113);
+  color: #fff6e0;
+}
+
+.calendar header p {
+  flex: 1;
+  align-self: center;
+  margin: 0;
+  font: 700 min(1.6rem, 11cqh) / 1 var(--label);
+  letter-spacing: 0.06em;
+}
+
+.calendar button {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 700 min(1.35rem, 9.5cqh) / 1 var(--label);
+  cursor: pointer;
+}
+
+.calendar header button {
+  align-self: stretch;
+  width: 24%;
+  height: auto;
+  color: inherit;
+}
+
+.calendar header button::before {
+  content: '';
+  display: block;
+  width: min(1.3rem, 9cqh);
+  aspect-ratio: 0.85;
+  margin: auto;
+  background: currentcolor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.calendar .earlier::before {
+  scale: -1 1;
+}
+
+.calendar button:active,
+.calendar button.pressed {
+  background: rgb(0 0 0 / 0.16);
+}
+
+/* Always room for six weeks, so that the days stay put. */
+.dates {
+  display: grid;
+  flex: 6;
+  grid-template: repeat(6, minmax(0, 1fr)) / repeat(7, minmax(0, 1fr));
+  min-height: 0;
+  padding: 0 0.2rem;
+}
+
+.dates .chosen::after {
+  content: '';
+  position: absolute;
+  inset: 6% 0;
+  width: min(2.5rem, 100%);
+  margin: auto;
+  border: 2.5px solid #d3200f;
+  border-radius: 48% 52% 55% 45% / 55% 47% 53% 45%;
+  rotate: -8deg;
+}
+
+.drill .calendar-cell {
+  min-height: min(22rem, 56svh);
+}
+
 /* Small phones, or browsers with a lot of toolbar: controls come first. */
 @media (max-height: 620px) {
   .order {
