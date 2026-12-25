@@ -876,9 +876,17 @@ body.playing main {
   box-shadow: inset 0 2px 5px #000, 0 1px 0 rgb(255 255 255 / 0.4);
 }
 
+.cell .actions.pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .actions .cap {
   font-size: 0.95rem;
   letter-spacing: 0;
+}
+
+.actions.pair .cap {
+  font-size: 1.25rem;
 }
 
 .cell .pump {
@@ -1668,7 +1676,7 @@ svg .bug { font-size: 27px; }
     padding-bottom: calc(0.8rem + env(safe-area-inset-bottom));
   }
 
-  .actions .cap {
+  .actions:not(.pair) .cap {
     font-size: 0.88rem;
   }
 }

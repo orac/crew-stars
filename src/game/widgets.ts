@@ -103,6 +103,7 @@ const cap = (root: HTMLElement, text: string, colour: string, onPress: () => voi
 
 const actions: Mount = (root, {options}, emit) => {
   root.classList.add('actions')
+  root.classList.toggle('pair', options.length === 2)
   options.forEach((verb, i) =>
     cap(root, verb, ['bone', 'amber', 'red', 'bone'][i % 4], () => {
       clunk()

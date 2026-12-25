@@ -655,3 +655,13 @@ test('compasses have four points at first, then eight', () => {
   assert.deepEqual(options(seeded(1), 0), ['NORTH', 'EAST', 'SOUTH', 'WEST'])
   assert.deepEqual(options(seeded(1), 9), [...POINTS])
 })
+
+test('button panels have two buttons at first, then four', () => {
+  const {log} = play(['a', 'b', 'c'], 5, {react: () => 3, nudge: true}, 8)
+  for (const {message} of log) {
+    if (message.t !== 'level') continue
+    for (const {kind, options} of message.panel.controls) {
+      if (kind === 'actions') assert.equal(options.length, message.level < 6 ? 2 : 4, `level ${message.level}`)
+    }
+  }
+})

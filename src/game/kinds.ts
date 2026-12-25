@@ -27,7 +27,8 @@ export const VERBS = [
   'QUANTISE', 'COMPRESS', 'REVERSE', 'JIGGLE', 'CALIBRATE', 'ENGAGE', 'DETACH', 'REMIX', 'FLUFF',
   'BEDAZZLE', 'FLATTER'
 ] as const
-const VERBS_PER_PANEL = 4
+/** Two to begin with, as four are a lot to read. */
+const verbsPerPanel = (practice: number) => practice < 5 ? 2 : 4
 
 export const SHAPES = [
   'CIRCLE', 'TRIANGLE', 'SQUARE', 'STAR', 'HEART', 'LIGHTNING', 'WAVE', 'INFINITY'
@@ -85,7 +86,7 @@ const fixed = (...options: string[]) => () => options
 export const KINDS: Record<Kind, KindInfo> = {
   actions: {
     label: 'Buttons', level: 1, seconds: 13,
-    options: random => shuffle(VERBS, random).slice(0, VERBS_PER_PANEL),
+    options: (random, practice) => shuffle(VERBS, random).slice(0, verbsPerPanel(practice)),
     order: (name, value) => `${value} the ${name}`
   },
   toggle: {
