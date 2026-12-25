@@ -14,7 +14,8 @@ usually on someone else's phone, so shout.
 
 Each level is a new depth, in fathoms, and brings at most two new things: more
 kinds of control, then gauges that one player watches and another adjusts (from
-level 5), and dive keys that two players must turn together (from level 9).
+level 5: a heading and the helm, a velocity and the throttle, a pressure and its
+valve), and dive keys that two players must turn together (from level 9).
 Everyone tries out what's new before the dive carries on, on the same screen that
 cites crew members who stood out, for better or worse.
 

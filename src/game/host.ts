@@ -1,7 +1,10 @@
-import {KIND_LIST, KINDS, pick, shuffle, type Feature, type Kind, type Random, type Topic} from './kinds.ts'
+import {
+  GAUGE_TOPICS, KIND_LIST, KINDS, pick, shuffle, type Feature, type GaugeStyle, type Kind, type Random,
+  type Topic
+} from './kinds.ts'
 import type {Control, Down, GaugeInfo, Panel, Report, Up} from './protocol.ts'
 import {createRecord, giveAwards, giveHonours} from './awards.ts'
-import {controlNames, gaugeNames, MAX_GAUGES, objectNames} from './words.ts'
+import {chooseGauges, controlNames, objectNames} from './words.ts'
 
 // ---- Difficulty. These are the numbers to fiddle with after a play test. ----
 export const TUNING = {
@@ -24,10 +27,13 @@ export const TUNING = {
   doneRepair: 3,
   // None when playing alone, as nobody should have both halves of the job.
   gaugesFrom: 5,
+  // Otherwise each takes two people, as two instruments don't fit on a small screen.
   gauges: (level: number, crew: number) =>
-    level < TUNING.gaugesFrom || crew < 2 ? 0 : Math.min(crew, MAX_GAUGES, 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
-  /** First level where some gauges are worked by a valve instead of a thumb wheel. */
-  valvesFrom: 8,
+    level < TUNING.gaugesFrom ? 0 : Math.min(Math.floor(crew / 2), 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
+  /** The first level with each style of gauge. */
+  gaugeStyles: {wheel: 5, helm: 6, throttle: 7, valve: 8} as Record<GaugeStyle, number>,
+  /** How far a gauge can drift from where its throttle is set. Any more could be out of reach. */
+  throttleSlip: 0.28,
   gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
   /** How violently the gauge's drift changes. */
   gaugeWander: (level: number) => 0.03 + 0.003 * level,
@@ -58,7 +64,6 @@ type Gauge = GaugeInfo & {
   nudger: string
   value: number
   speed: number
-  valve: boolean
 }
 type Keys = {players: [string, string]; allowed: number; elapsed: number; first: {player: string; at: number} | null}
 
@@ -147,19 +152,23 @@ export const createHost = (
     const veterans = new Set(panels.keys())
     const crew = shuffle([...present], random)
 
-    gauges = gaugeNames(TUNING.gauges(level, crew.length), random).map((name, i) => {
+    const styles = shuffle(Object.keys(TUNING.gaugeStyles) as GaugeStyle[], random)
+      .filter(style => TUNING.gaugeStyles[style] <= level)
+      // A new one goes first, to be sure of a place.
+      .sort((a, b) => Number(introduced.has(GAUGE_TOPICS[a])) - Number(introduced.has(GAUGE_TOPICS[b])))
+    gauges = chooseGauges(TUNING.gauges(level, crew.length), styles, random).map(({name, style}, i) => {
       const width = TUNING.gaugeWidth(level)
       const low = 0.15 + random() * (0.7 - width)
       return {
         id: `g${i}`,
         name,
+        style,
         low,
         high: low + width,
-        watcher: crew[i],
-        nudger: crew[(i + 1) % crew.length],
+        watcher: crew[2 * i],
+        nudger: crew[2 * i + 1],
         value: low + width / 2,
-        speed: 0,
-        valve: level === TUNING.valvesFrom || (level > TUNING.valvesFrom && random() < 0.5)
+        speed: 0
       }
     })
 
@@ -181,7 +190,7 @@ export const createHost = (
         {
           rows,
           controls: kinds.map(kind => {
-            const options = KINDS[kind].options(random)
+            const options = KINDS[kind].options(random, level)
             const name = (kind === 'actions' ? objects : names).pop()!
             return {
               id: `c${nextId++}`,
@@ -192,8 +201,8 @@ export const createHost = (
               state: KINDS[kind].stateful ? pick(options, random) : ''
             }
           }),
-          gauge: gauge ? {id: gauge.id, name: gauge.name, low: gauge.low, high: gauge.high} : null,
-          nudger: nudger ? {id: nudger.id, name: nudger.name, valve: nudger.valve} : null
+          gauge: gauge ? {id: gauge.id, name: gauge.name, style: gauge.style, low: gauge.low, high: gauge.high} : null,
+          nudger: nudger ? {id: nudger.id, name: nudger.name, style: nudger.style, at: nudger.value} : null
         }
       ])
     )
@@ -212,12 +221,10 @@ export const createHost = (
     goal = TUNING.goal(level, crew.length)
     phase = 'drill'
 
-    const features: Feature[] = []
-    if (gauges.length) features.push('gauges')
-    if (gauges.some(({valve}) => valve)) features.push('valves')
+    const features: Feature[] = gauges.map(({style}) => GAUGE_TOPICS[style])
     if (crew.length > 1 && level >= TUNING.keysFrom) features.push('keys')
     const dealt: Topic[] = [...features, ...plans.flatMap(({kinds}) => kinds)]
-    const fresh = dealt.filter(topic => !introduced.has(topic))
+    const fresh = [...new Set(dealt)].filter(topic => !introduced.has(topic))
     fresh.forEach(topic => introduced.add(topic))
 
     for (const {player, gauge, nudger, kinds} of plans) {
@@ -225,7 +232,7 @@ export const createHost = (
       // who joined late also catches up on what's in front of them.
       const own: Topic[] = [...kinds]
       if (gauge || nudger) own.push('gauges')
-      if (nudger?.valve) own.push('valves')
+      for (const duty of [gauge, nudger]) if (duty) own.push(GAUGE_TOPICS[duty.style])
       if (features.includes('keys')) own.push('keys')
       const known = drilled.get(player)
       const drills = [...new Set([...fresh, ...own])].filter(topic => !known?.has(topic))
@@ -295,8 +302,14 @@ export const createHost = (
         Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
       gauge.speed += TUNING.gaugeWander(level) * Math.sqrt(dt) * gaussian - 0.6 * gauge.speed * dt
       gauge.value += gauge.speed * dt
-      if (gauge.value < 0 || gauge.value > 1) {
-        gauge.value = Math.min(1, Math.max(0, gauge.value))
+      let [lowest, highest] = [0, 1]
+      if (gauge.style === 'throttle') {
+        const {at} = panels.get(gauge.nudger)!.nudger!
+        lowest = Math.max(0, at - TUNING.throttleSlip)
+        highest = Math.min(1, at + TUNING.throttleSlip)
+      }
+      if (gauge.value < lowest || gauge.value > highest) {
+        gauge.value = Math.min(highest, Math.max(lowest, gauge.value))
         gauge.speed = 0
       }
 
@@ -416,8 +429,9 @@ export const createHost = (
         timesDealt.set(kind, 1)
         introduced.add(kind)
       }
-      if (first > TUNING.gaugesFrom) introduced.add('gauges')
-      if (first > TUNING.valvesFrom) introduced.add('valves')
+      for (const style of Object.keys(TUNING.gaugeStyles) as GaugeStyle[]) {
+        if (first > TUNING.gaugeStyles[style]) introduced.add(GAUGE_TOPICS[style])
+      }
       if (first > TUNING.keysFrom) introduced.add('keys')
       for (const player of present) drilled.set(player, new Set(introduced))
       startLevel()
@@ -506,7 +520,14 @@ export const createHost = (
         const gauge = gauges.find(({id}) => id === message.gauge)
         if (gauge?.nudger !== player) return
         if (!Number.isFinite(message.amount)) return
-        const amount = Math.min(TUNING.maxNudge, Math.max(-TUNING.maxNudge, message.amount))
+        let amount = Math.min(TUNING.maxNudge, Math.max(-TUNING.maxNudge, message.amount))
+        if (gauge.style === 'throttle') {
+          // It can only move the gauge as far as the lever goes.
+          const lever = panels.get(player)!.nudger!
+          const before = lever.at
+          lever.at = Math.min(1, Math.max(0, before + amount))
+          amount = lever.at - before
+        }
         gauge.value = Math.min(1, Math.max(0, gauge.value + amount))
         // A firm push also takes the wind out of the drift.
         gauge.speed *= 1 - 0.5 * Math.abs(amount / TUNING.maxNudge)

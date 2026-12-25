@@ -724,7 +724,7 @@ const safe: Mount = (root, {digits}, emit, signal) => {
   })
 }
 
-const phone: Mount = (root, {digits}, emit, signal) => {
+const phone: Mount = (root, {digits, preview}, emit, signal) => {
   /** Where the finger stop is, clockwise from the top, and the gap between holes. */
   const [STOP, GAP] = [120, 30]
   const [CX, CY] = [73, 71]
@@ -770,12 +770,12 @@ const phone: Mount = (root, {digits}, emit, signal) => {
   draw(svg, 'path', {d: `M${outer.x} ${outer.y}L${inner.x} ${inner.y}`, class: 'finger-stop shade'})
   draw(svg, 'path', {d: `M${outer.x} ${outer.y}L${inner.x} ${inner.y}`, class: 'finger-stop'})
 
-  // Pull it round clockwise, then let it spring back.
+  // Pull it round clockwise, then let it spring back. Only the drill says so.
   const pull = turnArrow(svg, CX, CY, 63, 1, 48)
   const spring = turnArrow(svg, CX, CY, 63, -1, 48)
   const point = (returning: boolean) => {
-    pull.classList.toggle('now', !returning)
-    spring.classList.toggle('now', returning)
+    pull.classList.toggle('now', !!preview && !returning)
+    spring.classList.toggle('now', !!preview && returning)
   }
   point(false)
 
@@ -1015,6 +1015,73 @@ const patch: Mount = (root, {state, options}, emit) => {
   })
 }
 
+const compass: Mount = (root, {state, options}, emit) => {
+  const [CX, CY] = [50, 56]
+  /** Turns of the knob to go right round the compass. */
+  const GEARING = 6
+  const step = 360 / options.length
+  const svg = canvas(root, 100, 101)
+  const spot = (angle: number, radius: number) =>
+    `${CX + radius * Math.sin((angle * Math.PI) / 180)} ${CY - radius * Math.cos((angle * Math.PI) / 180)}`
+
+  draw(svg, 'circle', {cx: CX, cy: CY, r: 42, fill: '#efe7cf'})
+  const card = draw(svg, 'g', {class: 'card'})
+  for (let i = 0; i < 32; i++) {
+    draw(card, 'path', {d: `M${CX} ${CY - 41}v${i % 4 ? 2.5 : 5}`, class: 'hour-mark', transform: `rotate(${11.25 * i} ${CX} ${CY})`})
+  }
+  options.forEach((option, i) => {
+    const name = option.split('-').map(([initial]) => initial).join('')
+    draw(card, 'text', {
+      x: CX, y: CY - 27.5, transform: `rotate(${step * i} ${CX} ${CY})`,
+      class: `engraved middle ${option === 'NORTH' ? 'north ' : ''}point`
+    }, name)
+  })
+  // The casing has a window in it, so only a little of the card shows at a time.
+  const EDGE = 58
+  draw(svg, 'path', {
+    d: `M${CX - 44} ${CY}a44 44 0 1 0 88 0a44 44 0 1 0 -88 0`
+      + `M${spot(-EDGE, 40)}A40 40 0 0 1 ${spot(EDGE, 40)}L${spot(EDGE, 26)}A26 26 0 0 0 ${spot(-EDGE, 26)}Z`,
+    fill: 'url(#brass)', 'fill-rule': 'evenodd', class: 'edge'
+  })
+  draw(svg, 'path', {d: `M${CX} ${CY - 38}l-5.5 -11h11Z`, fill: '#c4170a', class: 'edge'})
+
+  draw(svg, 'circle', {cx: CX + 1.5, cy: CY + 2.5, r: 24, fill: '#000', opacity: 0.4})
+  const knob = draw(svg, 'g', {})
+  draw(knob, 'circle', {cx: CX, cy: CY, r: 24, fill: 'url(#bakelite)', class: 'edge'})
+  for (let i = 0; i < 20; i++) {
+    draw(knob, 'path', {d: `M${CX} ${CY - 23}v4`, class: 'knurl', transform: `rotate(${18 * i} ${CX} ${CY})`})
+  }
+  draw(knob, 'circle', {cx: CX, cy: CY - 11, r: 6.5, fill: 'url(#chrome)', class: 'edge'})
+
+  let turned = -step * options.indexOf(state) * GEARING
+  const show = () => {
+    set(knob, {transform: `rotate(${turned % 360} ${CX} ${CY})`})
+    set(card, {transform: `rotate(${(turned / GEARING) % 360} ${CX} ${CY})`})
+  }
+  show()
+  const angleOf = (at: Point) => (Math.atan2(at.x - CX, CY - at.y) * 180) / Math.PI
+  let last = 0
+  drag(svg, {
+    down: at => (last = angleOf(at)),
+    move: at => {
+      const before = turned
+      turned += turnBetween(last, angleOf(at))
+      last = angleOf(at)
+      if (Math.floor(before / 45) !== Math.floor(turned / 45)) tick()
+      show()
+    },
+    up: () => {
+      const place = Math.round(-turned / GEARING / step)
+      // Settles if it's close, or else waits for another go at the knob.
+      if (Math.abs(-turned / GEARING - place * step) > 13) return
+      turned = -place * step * GEARING
+      show()
+      clunk()
+      emit(options[((place % options.length) + options.length) % options.length])
+    }
+  })
+}
+
 const clock: Mount = (root, {state}, emit) => {
   const svg = canvas(root, 100, 100)
   draw(svg, 'circle', {cx: 51, cy: 52, r: 48, fill: '#000', opacity: 0.4})
@@ -1091,6 +1158,13 @@ const clock: Mount = (root, {state}, emit) => {
   })
 }
 
+/** Rows and columns of a telephone keypad, and the pair of tones each key makes. */
+const KEYPAD = ['123', '456', '789', '*0#']
+const ROW_TONES = [697, 770, 852, 941]
+const COLUMN_TONES = [1209, 1336, 1477]
+/** It was built for six digits, whether or not you've been given that many. */
+const DISPLAY_SLOTS = 6
+
 const keypad: Mount = (root, {digits}, emit, signal) => {
   let typed = ''
   root.classList.add('keypad')
@@ -1101,23 +1175,32 @@ const keypad: Mount = (root, {digits}, emit, signal) => {
   const idle = idler(5000, signal, clear)
   const display = button(root, '', clear)
   display.className = 'display'
-  display.style.setProperty('--digits', `${digits}`)
   display.setAttribute('aria-label', 'Clear')
-  const show = () => (display.textContent = typed.padEnd(digits, '_'))
+  const slots = Array.from({length: Math.max(DISPLAY_SLOTS, digits)}, () => document.createElement('span'))
+  display.style.setProperty('--slots', `${slots.length}`)
+  display.append(...slots)
+  // Red for locked and green for open, as on any door.
+  const lamps = document.createElement('div')
+  lamps.className = 'door-lamps'
+  lamps.append(document.createElement('i'), document.createElement('i'))
+  root.append(lamps)
+  const show = () => slots.forEach((slot, i) => (slot.textContent = typed[i] ?? (i < digits ? '_' : '')))
   const keys = document.createElement('div')
   keys.className = 'keys'
   root.append(keys)
-  for (const digit of '1234567890') {
-    button(keys, digit, () => {
+  KEYPAD.forEach((row, y) => [...row].forEach((key, x) => {
+    button(keys, key, () => {
+      for (const pitch of [ROW_TONES[y], COLUMN_TONES[x]]) tone(pitch, 0.14, 'sine')
+      // Nobody has ever known what these are for.
+      if (key === '*' || key === '#') return
       // A finished code stays up until the next key.
       if (typed.length === digits) typed = ''
-      typed += digit
+      typed += key
       show()
-      tone(600 + 40 * Number(digit), 0.07, 'square')
       idle.restart()
       if (typed.length === digits) emit(typed)
     })
-  }
+  }))
   show()
 }
 
@@ -1382,6 +1465,101 @@ export const mountValve = (root: HTMLElement, onNudge: (amount: number) => void)
   })
 }
 
+/** An aircraft's yoke. The further it's turned, the faster the heading changes; let go and it centres. */
+export const mountHelm = (root: HTMLElement, onNudge: (amount: number) => void) => {
+  const [LOCK, PERIOD, CX, CY] = [70, 100, 60, 48]
+  const svg = canvas(root, 120, 96)
+  // The horns can poke out of the top and bottom while it's turned.
+  set(svg, {viewBox: '8 14 104 68', class: 'helm-drawing'})
+  draw(svg, 'circle', {cx: CX, cy: CY + 2, r: 20, fill: '#000', opacity: 0.35})
+  draw(svg, 'circle', {cx: CX, cy: CY, r: 18, fill: 'url(#chrome)', class: 'edge'})
+  const yoke = draw(svg, 'g', {class: 'yoke'})
+  const horns = 'M22 24C15 38 17 56 28 62C38 66 44 56 60 56C76 56 82 66 92 62C103 56 105 38 98 24'
+  draw(yoke, 'path', {d: horns, class: 'horns rim'})
+  draw(yoke, 'path', {d: horns, class: 'horns'})
+  draw(yoke, 'path', {d: horns, class: 'horns shine', transform: 'translate(-1.5 -2)'})
+  draw(yoke, 'rect', {x: CX - 14, y: CY - 7, width: 28, height: 22, rx: 6, fill: 'url(#bakelite)', class: 'edge'})
+  draw(yoke, 'path', {d: `M${CX} ${CY - 3}V${CY + 5}M${CX - 5} ${CY + 1}L${CX} ${CY - 4}L${CX + 5} ${CY + 1}`, class: 'chevron'})
+
+  let angle = 0
+  let last: Point = {x: 0, y: 0}
+  let timer = 0
+  const show = () => ((yoke as SVGElement).style.transform = `rotate(${angle}deg)`)
+  const steer = () => {
+    // It may have been taken away while someone was holding it.
+    if (!svg.isConnected) return clearInterval(timer)
+    if (Math.abs(angle) > 5) onNudge((0.034 * angle) / LOCK)
+  }
+  const bearing = (at: Point) => (Math.atan2(at.x - CX, CY - at.y) * 180) / Math.PI
+  let turned = 0
+  drag(svg, {
+    down: at => {
+      last = at
+      turned = 0
+      yoke.classList.add('held')
+      clearInterval(timer)
+      timer = window.setInterval(steer, PERIOD)
+    },
+    move: at => {
+      // Near the hub, sideways is all that makes sense.
+      const near = Math.min(distance(at, {x: CX, y: CY}), distance(last, {x: CX, y: CY})) < 16
+      turned += near ? 1.6 * (at.x - last.x) : turnBetween(bearing(last), bearing(at))
+      last = at
+      const before = angle
+      angle = clamp(turned, -LOCK, LOCK)
+      if (Math.trunc(before / 15) !== Math.trunc(angle / 15)) tick()
+      show()
+    },
+    up: () => {
+      clearInterval(timer)
+      yoke.classList.remove('held')
+      angle = 0
+      show()
+    }
+  })
+}
+
+/** A lever that stays where it's put. It reports each movement, in steps the host will accept. */
+export const mountThrottle = (root: HTMLElement, start: number, onNudge: (amount: number) => void) => {
+  const [TOP, TRAVEL, STEP] = [17, 64, 0.02]
+  const svg = canvas(root, 120, 100)
+  draw(svg, 'rect', {x: 8, y: 2, width: 72, height: 96, rx: 6, fill: 'url(#steel)', class: 'edge'})
+  for (let i = 0; i <= 8; i++) {
+    const [y, long] = [TOP + (TRAVEL * i) / 8, i % 4 === 0]
+    draw(svg, 'path', {d: `M${long ? 14 : 18} ${y}H24M64 ${y}H${long ? 74 : 70}`, class: 'line'})
+  }
+  draw(svg, 'rect', {x: 39, y: 7, width: 10, height: 84, rx: 5, class: 'well'})
+  // No words needed.
+  draw(svg, 'text', {x: 101, y: 29, class: 'emoji middle'}, '🐇')
+  draw(svg, 'text', {x: 101, y: 92, class: 'emoji middle'}, '🐢')
+  const lever = draw(svg, 'g', {class: 'throttle-lever'})
+  draw(lever, 'rect', {x: 21, y: -5, width: 52, height: 18, rx: 8, fill: '#000', opacity: 0.35})
+  draw(lever, 'rect', {x: 40, y: -5, width: 8, height: 10, fill: 'url(#chrome)', class: 'edge'})
+  draw(lever, 'rect', {x: 18, y: -9, width: 52, height: 18, rx: 8, fill: 'url(#redball)', class: 'edge'})
+  draw(lever, 'path', {d: 'M28 -3H60M28 1H60M28 5H60', stroke: '#000', 'stroke-width': 1.2, opacity: 0.45})
+
+  let at = start
+  /** Where the host thinks it is. */
+  let told = start
+  let grip = 0
+  const yOf = () => TOP + TRAVEL * (1 - at)
+  const show = () => set(lever, {transform: `translate(0 ${yOf()})`})
+  show()
+  drag(svg, {
+    down: point => (grip = point.y - yOf()),
+    move: point => {
+      at = clamp(1 - (point.y - grip - TOP) / TRAVEL, 0, 1)
+      show()
+      if (Math.abs(at - told) >= STEP) tick()
+      while (Math.abs(at - told) >= STEP) {
+        const amount = clamp(at - told, -0.06, 0.06)
+        told += amount
+        onNudge(amount)
+      }
+    }
+  })
+}
+
 /** A ribbed wheel set edge-on into the panel, for nudging someone else's gauge. */
 export const mountThumbwheel = (root: HTMLElement, onNudge: (amount: number) => void) => {
   const [WIDTH, NOTCH, RIBS] = [200, 8, 30]
@@ -1457,5 +1635,5 @@ export const mountKey = (root: HTMLElement, onTurn: () => void) => {
 
 export const WIDGETS: Record<Kind, Mount> = {
   actions, toggle, guarded, lever, slider, pump, trackball, gearstick, trace, keypad, safe, notes, dial,
-  crank, patch, scrub, swat, charge, phone, automatic, clock
+  crank, patch, scrub, swat, charge, phone, automatic, clock, compass
 }

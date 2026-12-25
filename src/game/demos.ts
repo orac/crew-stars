@@ -1,6 +1,6 @@
 // Shows how to work a control: a ghostly finger works a copy of it, laid over
 // the real one, until the player joins in. Better than a paragraph of hints.
-import type {Topic} from './kinds.ts'
+import {POINTS, type Topic} from './kinds.ts'
 import {OUTLINES, type Point} from './shapes.ts'
 import {setMuted} from './sound.ts'
 
@@ -127,6 +127,13 @@ const SCRIPTS: Record<Topic, Script> = {
       yield {path: arc(73, 71, 41, 60 - 30 * place, 120)}
     }
   },
+  *compass(root, goal) {
+    const [card] = root.querySelector('.card')!.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+    const to = 45 * POINTS.indexOf(goal as (typeof POINTS)[number])
+    // Six turns of the knob to one of the card, which goes the same way.
+    const turn = ((((-to - card) % 360) + 540) % 360) - 180
+    yield {path: arc(50, 56, 15, 0, 6 * turn)}
+  },
   *clock(root, goal) {
     const [hour, minute] = goal.split(':').map(Number)
     for (const [name, reach, to] of [['hour', 21, 30 * hour], ['minute', 39, 6 * minute]] as const) {
@@ -145,6 +152,13 @@ const SCRIPTS: Record<Topic, Script> = {
   *gauges() {
     yield {path: [{x: 50, y: 23}, {x: 145, y: 23}]}
     yield {path: [{x: 50, y: 23}, {x: 145, y: 23}]}
+  },
+  *helm() {
+    yield {path: [...arc(60, 48, 42, -62, 0), {x: 60 + 42 * Math.sin(0.1), y: 48 - 42 * Math.cos(0.1), hold: 1500}]}
+  },
+  *throttle(root) {
+    const {y} = placeOf(root.querySelector('.throttle-lever')!)
+    yield {path: [{x: 44, y}, {x: 44, y: y - 30}]}
   },
   *valves() {
     yield {path: arc(50, 50, 38, -40, 470)}

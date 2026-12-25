@@ -1,4 +1,4 @@
-import type {Kind, Topic} from './kinds.ts'
+import type {GaugeStyle, Kind, Topic} from './kinds.ts'
 import type {Award} from './awards.ts'
 
 export type Control = {
@@ -11,8 +11,14 @@ export type Control = {
   /** Current setting; empty for controls that don't hold one. */
   state: string
 }
-export type GaugeInfo = {id: string; name: string; low: number; high: number}
-export type NudgerInfo = {id: string; name: string; valve: boolean}
+export type GaugeInfo = {id: string; name: string; style: GaugeStyle; low: number; high: number}
+export type NudgerInfo = {
+  id: string
+  name: string
+  style: GaugeStyle
+  /** Where a throttle has been left, from 0 to 1. The others don't stay put. */
+  at: number
+}
 
 export type Panel = {
   rows: number

@@ -1,4 +1,4 @@
-import {shuffle, type Random} from './kinds.ts'
+import {shuffle, type GaugeStyle, type Random} from './kinds.ts'
 
 // Within a level no first word or second word is ever reused, so half-hearing
 // a name is still enough to find the control.
@@ -26,10 +26,16 @@ const OBJECTS = [
   'Bilge', 'Diving Bell', 'Drum Machine', 'Greenhouse', 'Periscope', 'Black Box', 'Squid Cannon',
   'Smoke Machine', 'Wind Chimes', 'Sick Bay', 'Propellers'
 ]
-const GAUGES = [
-  'Reactor Mood', 'Cabin Pressure', 'Core Sass', 'Soup Temperature', 'Squid Proximity',
-  'Bass Level', 'Existential Dread', 'Oxygen Sparkle'
-]
+const GAUGES: Record<GaugeStyle, string[]> = {
+  wheel: [
+    'Reactor Mood', 'Core Sass', 'Soup Temperature', 'Squid Proximity', 'Bass Level',
+    'Existential Dread', 'Oxygen Sparkle'
+  ],
+  valve: ['Hull Pressure', 'Internal Pressure', 'Ballast Pressure'],
+  throttle: ['Forward Velocity', 'Propeller Velocity', 'Terminal Velocity'],
+  // There's only one way to be going, so only ever one of these.
+  helm: ['Heading']
+}
 
 export const controlNames = (count: number, random: Random): string[] => {
   const first = shuffle(FIRST, random)
@@ -49,6 +55,9 @@ export const objectNames = (count: number, random: Random): string[] => {
   })
 }
 
-export const gaugeNames = (count: number, random: Random): string[] =>
-  shuffle(GAUGES, random).slice(0, count)
-export const MAX_GAUGES = GAUGES.length
+/** Gauges for a level, going round the styles in the order given. */
+export const chooseGauges = (count: number, styles: GaugeStyle[], random: Random) => {
+  const pools = styles.map(style => shuffle(GAUGES[style], random).map(name => ({style, name})))
+  const longest = Math.max(0, ...pools.map(({length}) => length))
+  return Array.from({length: longest}, (_, i) => pools.flatMap(pool => pool[i] ?? [])).flat().slice(0, count)
+}

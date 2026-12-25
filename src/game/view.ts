@@ -1,10 +1,11 @@
 import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
 import {depthOf} from './depths.ts'
-import {KINDS, pick, type Feature} from './kinds.ts'
+import {GAUGE_TOPICS, KINDS, pick, type Feature, type GaugeStyle} from './kinds.ts'
 import type {Down, GaugeInfo, NudgerInfo, Report, Up} from './protocol.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
-import {mountKey, mountThumbwheel, mountValve, WIDGETS} from './widgets.ts'
+import {mountHeading} from './heading.ts'
+import {mountHelm, mountKey, mountThrottle, mountThumbwheel, mountValve, WIDGETS} from './widgets.ts'
 
 type Lesson = {label: string; order: string; hint?: string}
 const FEATURES: Record<Feature, Lesson> = {
@@ -12,6 +13,14 @@ const FEATURES: Record<Feature, Lesson> = {
     label: 'Gauge',
     order: 'Get the needle to the middle',
     hint: '👀 One of you sees it. 🖐 Another moves it.'
+  },
+  helm: {
+    label: 'Helm',
+    order: 'Steer into the green'
+  },
+  throttle: {
+    label: 'Throttle',
+    order: 'Get the needle to the middle'
   },
   valves: {
     label: 'Valve',
@@ -37,58 +46,74 @@ const el = <K extends keyof HTMLElementTagNameMap>(
 
 const percent = (share: number) => `${Math.round(share * 100)}%`
 
+/** What to shout when a gauge is too low, and too high. */
+const ADVICE: Record<GaugeStyle, [string, string]> = {
+  wheel: ['Too low! Shout UP!', 'Too high! Shout DOWN!'],
+  valve: ['Too low! Shout UP!', 'Too high! Shout DOWN!'],
+  throttle: ['Shout FASTER!', 'Shout SLOWER!'],
+  helm: ['Shout RIGHT! ▶', '◀ Shout LEFT!']
+}
+
 /** A gauge, and a function that moves its needle. */
-const createGauge = ({name, low, high}: GaugeInfo) => {
-  const needle = el('b')
-  const zone = el('i')
-  zone.style.left = percent(low)
-  zone.style.width = percent(high - low)
+const createGauge = ({name, style, low, high}: Omit<GaugeInfo, 'id'>) => {
   const advice = el('span')
-  const element = el('section', 'gauge', el('h3', '', name, advice), el('div', 'scale', zone, needle))
+  const element = el('section', `gauge ${style}`, el('h3', '', name, advice))
+  let move: (value: number) => void
+  if (style === 'helm') {
+    const dial = el('div', 'heading')
+    move = mountHeading(dial, low, high)
+    element.prepend(dial)
+  } else {
+    const needle = el('b')
+    const zone = el('i')
+    zone.style.left = percent(low)
+    zone.style.width = percent(high - low)
+    element.append(el('div', 'scale', zone, needle))
+    move = value => (needle.style.left = percent(value))
+  }
   const middle = (low + high) / 2
   return {
     element,
-    middle,
     show(value: number) {
-      needle.style.left = percent(value)
+      move(value)
       const tooLow = value < low
       const danger = tooLow || value > high
       const centred = Math.abs(value - middle) < (high - low) / 6
       element.classList.toggle('danger', danger)
-      advice.textContent = danger
-        ? `Too ${tooLow ? 'low' : 'high'}! Shout ${tooLow ? 'UP' : 'DOWN'}!`
-        : centred ? 'Full boost' : 'Boost'
+      advice.textContent = danger ? ADVICE[style][tooLow ? 0 : 1] : centred ? 'Full boost' : 'Boost'
       // The further out it goes, the more urgent it gets.
       const urgency = Math.min(1, (tooLow ? low - value : value - high) * 3)
       return {danger, centred, urgency}
     },
     standBy() {
-      needle.style.left = percent(middle)
+      move(middle)
       advice.textContent = 'Stand by'
     }
   }
 }
 
-/** What moves somebody else's gauge: a thumb wheel, or a valve. */
-const createNudger = ({name, valve}: Omit<NudgerInfo, 'id'>, nudge: (amount: number) => void) => {
-  if (valve) {
-    const wheel = el('div', 'wheel')
+/** What moves somebody else's gauge. */
+const createNudger = ({name, style, at}: Omit<NudgerInfo, 'id'>, nudge: (amount: number) => void) => {
+  const wheel = el('div', style === 'wheel' ? 'thumbwheel' : 'wheel')
+  const sign = (symbol: string, ...words: string[]) => el('span', 'sign', el('b', '', symbol), ...words)
+  if (style === 'valve') {
     mountValve(wheel, nudge)
-    return el(
-      'section', 'nudger valve',
-      el('span', 'sign', el('b', '', '−'), '↺ Down'),
-      wheel,
-      el('span', 'sign', el('b', '', '+'), '↻ Up'),
-      el('h3', '', name)
-    )
+    return el('section', 'nudger big valve', sign('−', '↺ Down'), wheel, sign('+', '↻ Up'), el('h3', '', name))
   }
-  const wheel = el('div', 'thumbwheel')
+  if (style === 'helm') {
+    mountHelm(wheel, nudge)
+    return el('section', 'nudger big helm', sign('◀'), wheel, sign('▶'), el('h3', '', 'Helm'))
+  }
+  if (style === 'throttle') {
+    mountThrottle(wheel, at, nudge)
+    return el('section', 'nudger big throttle', wheel, el('h3', '', name))
+  }
   mountThumbwheel(wheel, nudge)
-  return el(
-    'section', 'nudger',
-    el('h3', '', name), el('span', 'sign', el('b', '', '−')), wheel, el('span', 'sign', el('b', '', '+'))
-  )
+  return el('section', 'nudger', el('h3', '', name), sign('−'), wheel, sign('+'))
 }
+
+const isGauge = (topic: string): topic is (typeof GAUGE_TOPICS)[GaugeStyle] =>
+  Object.values<string>(GAUGE_TOPICS).includes(topic)
 
 /** Everything a player sees during a game. */
 export const createView = (
@@ -174,7 +199,11 @@ export const createView = (
     order.classList.remove('good', 'bad')
 
     cells = new Map()
-    panel.style.gridTemplateRows = `repeat(${layout.rows}, minmax(0, 1fr))`
+    // With only two rows, a tall control gets a bit more. The grid is dense,
+    // so a wide one is in the first row only if it comes first.
+    const big = layout.rows === 2 ? layout.controls.findIndex(({kind}) => KINDS[kind].tall) : -1
+    panel.style.gridTemplateRows = Array.from({length: layout.rows}, (_, row) =>
+      `minmax(0, ${big >= 0 && row === Math.min(1, big) ? 1.25 : 1}fr)`).join(' ')
     panel.replaceChildren(
       ...layout.controls.map(control => {
         const {wide, tall} = KINDS[control.kind]
@@ -322,12 +351,14 @@ export const createView = (
 
     if (topic === 'keys') {
       present(FEATURES[topic], 'done', (root, emit) => mountKey(root, () => emit('done')))
-    } else if (topic === 'gauges' || topic === 'valves') {
+    } else if (isGauge(topic)) {
       present(FEATURES[topic], 'done', (root, emit) => {
-        const gauge = createGauge({id: '', name: 'Squid Proximity', low: 0.35, high: 0.75})
+        const style = (Object.keys(GAUGE_TOPICS) as GaugeStyle[]).find(style => GAUGE_TOPICS[style] === topic)!
+        const name = {wheel: 'Squid Proximity', helm: 'Heading', throttle: 'Forward Velocity', valve: 'Hull Pressure'}[style]
+        const gauge = createGauge({name, style, low: 0.35, high: 0.75})
         let value = 0.12
         gauge.show(value)
-        const nudger = createNudger({name: 'Squid Proximity', valve: topic === 'valves'}, amount => {
+        const nudger = createNudger({name, style, at: value}, amount => {
           if (finished) return
           value = Math.min(1, Math.max(0, value + amount))
           if (gauge.show(value).centred) emit('done')
@@ -337,7 +368,7 @@ export const createView = (
     } else {
       const {label, order, options: makeOptions, target, stateful, digits: count} = KINDS[topic]
       const random = Math.random
-      const options = makeOptions(random)
+      const options = makeOptions(random, level)
       const digits = count?.(level) ?? 0
       const state = stateful ? pick(options, random) : ''
       const goal = target

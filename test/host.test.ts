@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createMatcher, OUTLINES} from '../src/game/shapes.ts'
 import {createHost, TUNING} from '../src/game/host.ts'
-import {KINDS, SHAPES} from '../src/game/kinds.ts'
+import {GAUGE_TOPICS, KINDS, POINTS, SHAPES} from '../src/game/kinds.ts'
 import type {Down, Panel} from '../src/game/protocol.ts'
 import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
 import {depthOf} from '../src/game/depths.ts'
@@ -97,10 +97,10 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
 }
 
 for (const size of [1, 2, 3, 5, 8]) {
-  test(`a competent crew of ${size} gets through twelve levels`, () => {
+  test(`a competent crew of ${size} gets through every level with something new`, () => {
     const crew = Array.from({length: size}, (_, i) => `p${i}`)
-    const {log, level} = play(crew, size, {react: () => 4, nudge: true}, 12)
-    assert.equal(level, 13)
+    const {log, level} = play(crew, size, {react: () => 4, nudge: true}, 14)
+    assert.equal(level, 15)
 
     const kinds = new Set<string>()
     for (const {message} of log) {
@@ -236,21 +236,21 @@ test('everything is drilled once by everyone, at most two things a level', () =>
   for (const size of [1, 2, 3, 5, 8]) {
     for (let seed = 0; seed < 5; seed++) {
       const crew = Array.from({length: size}, (_, i) => `p${i}`)
-      const {log} = play(crew, seed, {react: () => 3, nudge: true}, 13)
+      const {log} = play(crew, seed, {react: () => 3, nudge: true}, 15)
       const learnt = new Map(crew.map(id => [id, new Set<string>()]))
       for (const {to, message} of log) {
         if (message.t !== 'level') continue
         const known = learnt.get(to)!
         const {drills, panel, level} = message
         assert.ok(drills.length <= 2, `${size} at level ${level}: ${drills}`)
-        if (level <= 12) assert.ok(drills.length, `something new at level ${level}`)
+        if (level <= 14) assert.ok(drills.length, `something new at level ${level}`)
         for (const topic of drills) {
           assert.ok(!known.has(topic))
           known.add(topic)
         }
         for (const {kind} of panel.controls) assert.ok(known.has(kind), `${kind} without a drill`)
         if (panel.gauge || panel.nudger) assert.ok(known.has('gauges'))
-        if (panel.nudger?.valve) assert.ok(known.has('valves'))
+        for (const duty of [panel.gauge, panel.nudger]) if (duty) assert.ok(known.has(GAUGE_TOPICS[duty.style]))
         if (level >= TUNING.keysFrom && size > 1) assert.ok(known.has('keys'))
       }
     }
@@ -396,15 +396,14 @@ test('awards go to those who stand out, and to nobody for a fluke', () => {
   assert.ok(awards.some(({why}) => why.includes('Moist Bagpipe') || why.includes('4 orders')))
 })
 
-test('nobody ever has both halves of the same gauge, even alone', () => {
+test('nobody ever has two gauges to deal with, or one when alone', () => {
   for (const size of [1, 2, 3, 6]) {
     const crew = Array.from({length: size}, (_, i) => `p${i}`)
     for (let seed = 0; seed < 5; seed++) {
       const {log} = play(crew, seed, {react: () => 1, nudge: true}, 12, 5)
       for (const {message} of log) {
         if (message.t !== 'level' || !message.panel.gauge) continue
-        assert.notEqual(message.panel.gauge.id, message.panel.nudger?.id)
-        assert.notEqual(message.panel.gauge.name, message.panel.nudger?.name)
+        assert.equal(message.panel.nudger, null)
       }
       if (size === 1) assert.ok(!log.some(({message}) => message.t === 'level' && message.panel.gauge))
     }
@@ -539,8 +538,8 @@ test('a phone that dozes through the end of a level still gets the report', () =
 })
 
 test('a level with nothing new still waits for everyone to read the report', () => {
-  const {log} = play(['a', 'b'], 4, {react: () => 3, nudge: true}, 14)
-  const plain = log.filter(({message}) => message.t === 'level' && message.level === 14)
+  const {log} = play(['a', 'b'], 4, {react: () => 3, nudge: true}, 16)
+  const plain = log.filter(({message}) => message.t === 'level' && message.level === 16)
   assert.equal(plain.length, 2)
   for (const {message} of plain) {
     assert.ok(message.t === 'level' && !message.drills.length && message.report && !message.ready)
@@ -586,4 +585,52 @@ test('someone who may have missed things is sent them again', () => {
   assert.deepEqual(sent.map(({to, message}) => [to, message.t]), [['a', 'level'], ['a', 'dive'], ['a', 'order']])
   const after = sent.at(-1)!.message
   assert.ok(after.t === 'order' && before.t === 'order' && after.text === before.text && after.ms < before.ms)
+})
+
+test('each style of gauge turns up when it should, with only one heading', () => {
+  const {log} = play(['a', 'b', 'c', 'd', 'e', 'f'], 3, {react: () => 3, nudge: true}, 16)
+  const styles = new Map<number, string[]>()
+  for (const {message} of log) {
+    if (message.t !== 'level' || !message.panel.gauge) continue
+    styles.set(message.level, [...(styles.get(message.level) ?? []), message.panel.gauge.style])
+  }
+  for (const [style, from] of Object.entries(TUNING.gaugeStyles)) {
+    assert.ok(styles.get(from)!.includes(style), `${style} at level ${from}`)
+    for (const [level, used] of styles) if (level < from) assert.ok(!used.includes(style))
+  }
+  for (const used of styles.values()) assert.ok(used.filter(style => style === 'helm').length <= 1)
+})
+
+test('a throttle can always bring its gauge back, and remembers where it was left', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    let gauge = 0
+    const panels = new Map<string, Panel>()
+    const host = createHost((to, message) => {
+      if (message.t === 'level') panels.set(to, message.panel)
+      if (message.t === 'status') gauge = message.gauge ?? gauge
+    }, nameOf, seeded(seed))
+    host.setPresent(['a', 'b'])
+    host.start(TUNING.gaugeStyles.throttle)
+    for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: TUNING.gaugeStyles.throttle})
+    const [nudger, {nudger: lever}] = [...panels].find(([, panel]) => panel.nudger)!
+    const {low, high} = [...panels.values()].find(panel => panel.gauge)!.gauge!
+    assert.equal(lever!.style, 'throttle')
+    // Let it drift, then give it what it needs.
+    for (let i = 0; i < 90; i++) host.tick(0.1)
+    for (let i = 0; i < 30; i++) {
+      host.tick(0.2)
+      host.receive(nudger, {t: 'nudge', gauge: lever!.id, amount: (low + high) / 2 - gauge})
+    }
+    host.tick(0.2)
+    assert.ok(gauge > low && gauge < high, `seed ${seed}: ${gauge} in ${low}–${high}`)
+    host.refresh(nudger)
+    const {at} = panels.get(nudger)!.nudger!
+    assert.ok(at >= 0 && at <= 1 && Math.abs(at - gauge) <= TUNING.throttleSlip + 0.01)
+  }
+})
+
+test('compasses have four points at first, then eight', () => {
+  const {options, level} = KINDS.compass
+  assert.deepEqual(options(seeded(1), level), ['NORTH', 'EAST', 'SOUTH', 'WEST'])
+  assert.deepEqual(options(seeded(1), 9), [...POINTS])
 })

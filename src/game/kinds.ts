@@ -4,7 +4,7 @@
 export type Kind =
   | 'actions' | 'toggle' | 'slider' | 'dial' | 'keypad' | 'trace'
   | 'lever' | 'pump' | 'notes' | 'trackball' | 'gearstick' | 'crank' | 'guarded' | 'safe' | 'patch'
-  | 'scrub' | 'swat' | 'charge' | 'phone' | 'automatic' | 'clock'
+  | 'scrub' | 'swat' | 'charge' | 'phone' | 'automatic' | 'clock' | 'compass'
 
 export type Random = () => number
 
@@ -40,6 +40,10 @@ export const GEARS = ['1ST', '2ND', '3RD', '4TH', '5TH', 'REVERSE', 'NEUTRAL'] a
 /** In the order they come along the track. */
 export const POSITIONS = ['REVERSE', 'PARK', 'DRIVE', 'TURBO'] as const
 export const MELODY_LENGTH = 3
+/** Clockwise from the top. */
+export const POINTS = [
+  'NORTH', 'NORTH-EAST', 'EAST', 'SOUTH-EAST', 'SOUTH', 'SOUTH-WEST', 'WEST', 'NORTH-WEST'
+] as const
 /** Every five minutes round the clock, from 12:00 to 11:55. */
 export const TIMES = Array.from({length: 144}, (_, i) =>
   `${Math.floor(i / 12) || 12}:${`${(i % 12) * 5}`.padStart(2, '0')}`)
@@ -65,7 +69,7 @@ type KindInfo = {
   /** Reports steps along the way (1 pump, 2 pumps…), so extras aren't mistakes. */
   gradual?: boolean
   /** The values this particular control offers. */
-  options: (random: Random) => string[]
+  options: (random: Random, level: number) => string[]
   /** Picks a value to ask for; defaults to any option. */
   target?: (random: Random, digits: number) => string
   order: (name: string, value: string) => string
@@ -95,7 +99,7 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: (name, value) => `Turn the ${name} to ${value}`
   },
   keypad: {
-    label: 'Keypad', level: 2, wide: true, seconds: 18,
+    label: 'Keypad', level: 2, wide: true, tall: true, seconds: 18,
     options: fixed(),
     digits: level => Math.min(7, 3 + Math.max(0, Math.floor((level - 2) / 2))),
     secondsPerDigit: 2.5,
@@ -103,13 +107,19 @@ export const KINDS: Record<Kind, KindInfo> = {
       Array.from({length: digits}, () => Math.floor(random() * 10)).join(''),
     order: (name, value) => `Enter ${[...value].join('-')} on the ${name}`
   },
+  compass: {
+    label: 'Compass', level: 4, seconds: 19, stateful: true, gradual: true,
+    // The ones in between come once the main four are familiar.
+    options: (_, level) => POINTS.filter((_, i) => level >= 7 || i % 2 === 0),
+    order: (name, value) => `Turn the ${name} to ${value}`
+  },
   trace: {
     label: 'Sonar Screen', level: 3, wide: true, tall: true, seconds: 19,
     options: random => shuffle(SHAPES, random).slice(0, 3),
     order: (name, value) => `Trace the ${value} on the ${name}`
   },
   lever: {
-    label: 'Lever', level: 11, seconds: 14, stateful: true,
+    label: 'Lever', level: 13, seconds: 14, stateful: true,
     options: fixed('UP', 'MIDDLE', 'DOWN'),
     order: (name, value) => `Throw the ${name} ${value}`
   },
@@ -125,17 +135,17 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: (name, value) => `Play ${[...value].join('–')} on the ${name}`
   },
   trackball: {
-    label: 'Trackball', level: 4, seconds: 17, stateful: true,
+    label: 'Trackball', level: 10, seconds: 17, stateful: true,
     options: fixed(...MARKS),
     order: (name, value) => `Roll the ${name} to the ${value}`
   },
   gearstick: {
-    label: 'Gearstick', level: 6, seconds: 16, stateful: true,
+    label: 'Gearstick', level: 10, seconds: 16, stateful: true,
     options: fixed(...GEARS),
     order: (name, value) => `Shift the ${name} into ${value}`
   },
   automatic: {
-    label: 'Automatic', level: 10, seconds: 16, stateful: true,
+    label: 'Automatic', level: 11, seconds: 16, stateful: true,
     options: fixed(...POSITIONS),
     order: (name, value) => `Put the ${name} in ${value}`
   },
@@ -154,7 +164,7 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: (name, value) => `Set the ${name} to ${value}`
   },
   crank: {
-    label: 'Winch', level: 10, seconds: 17, gradual: true,
+    label: 'Winch', level: 12, seconds: 17, gradual: true,
     options: fixed('2', '3', '4', '5'),
     order: (name, value) => `Crank the ${name} ${value} turns`
   },
@@ -177,17 +187,17 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: (name, value) => `Unlock the ${name} with ${[...value].join('-')}`
   },
   patch: {
-    label: 'Cable', level: 12, seconds: 16, stateful: true,
+    label: 'Cable', level: 14, seconds: 16, stateful: true,
     options: fixed(...SOCKETS),
     order: (name, value) => `Plug the ${name} into the ${value}`
   },
   guarded: {
-    label: 'Big Red Switch', level: 7, seconds: 16, stateful: true,
+    label: 'Big Red Switch', level: 11, seconds: 16, stateful: true,
     options: fixed('ON', 'OFF'),
     order: (name, value) => `Switch ${value} the ${name}`
   },
   swat: {
-    label: 'Circuits', level: 11, seconds: 17,
+    label: 'Circuits', level: 12, seconds: 17,
     options: fixed('SWATTED'),
     order: name => `Get the bug out of the ${name}`
   },
@@ -197,7 +207,7 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: name => `Wipe the ${name}`
   },
   charge: {
-    label: 'Battery', level: 12, seconds: 17,
+    label: 'Battery', level: 13, seconds: 17,
     options: fixed(...CHARGES),
     order: (name, value) => `Charge the ${name} to ${value}`
   }
@@ -205,7 +215,14 @@ export const KINDS: Record<Kind, KindInfo> = {
 
 export const KIND_LIST = Object.keys(KINDS) as Kind[]
 
+/** What a gauge measures, and so what moves it. In each pair, one player has each. */
+export type GaugeStyle = 'wheel' | 'helm' | 'throttle' | 'valve'
+/** The drill for each. The first also covers how gauges work in general. */
+export const GAUGE_TOPICS = {
+  wheel: 'gauges', helm: 'helm', throttle: 'throttle', valve: 'valves'
+} as const satisfies Record<GaugeStyle, string>
+
 /** Things to learn that aren't controls dealt to a panel. */
-export type Feature = 'gauges' | 'valves' | 'keys'
+export type Feature = (typeof GAUGE_TOPICS)[GaugeStyle] | 'keys'
 /** Anything that gets a drill. */
 export type Topic = Kind | Feature
