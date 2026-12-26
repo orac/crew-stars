@@ -3,23 +3,28 @@ import {button, canvas, draw, idler} from './parts.ts'
 import {control, fixed} from './widget.ts'
 
 export const pump = control({
-  label: 'Bilge Pump', level: 1, size: 'half', seconds: 15, gradual: true,
-  hint: 'Keep count! If you stop, it starts again from 0.',
+  label: 'Bilge Pump', level: 1, size: 'half', seconds: 16,
+  hint: 'Keep count, and stop after the last one. Too many, and you have to start again.',
   options: fixed('3', '4', '5', '6', '7'),
   order: (name, value) => `Pump the ${name} ${value} times`,
 
   mount(root, _, emit, signal) {
+    /** How long without a pump means that they've finished. Longer than anyone leaves between two. */
+    const PAUSE = 800
     root.classList.add('pump')
     let count = 0
-    // It never says how many so far: counting is the player's job.
-    const idle = idler(1800, signal, () => (count = 0))
+    // It never says how many so far, as counting is the player's job. Nor does it
+    // report until they stop, or going past the right number would do.
+    const idle = idler(PAUSE, signal, () => {
+      emit(`${count}`)
+      count = 0
+    })
     const handle = button(root, '', () => {
       count++
       stroke()
       clunk()
       tone(120 + count * 40, 0.12, 'sine')
       idle.restart()
-      emit(`${count}`)
     })
     handle.setAttribute('aria-label', 'Pump')
     // A stirrup pump: the T-handle drives down into the barrel.

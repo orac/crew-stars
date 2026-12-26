@@ -86,7 +86,7 @@ export type Rules = {
    * `value` makes its state, or null if it can't be done. It starts out empty.
    */
   change?: (state: string, value: string) => string | null
-  /** Reports steps along the way (1 pump, 2 pumps…), so extras aren't mistakes. */
+  /** Reports steps along the way (each key of a tune, say), so extras aren't mistakes. */
   gradual?: boolean
   /** Draws up a control's options: see `Deal`. */
   options: (random: Random, practice: number, takeIcons: TakeIcons) => string[]

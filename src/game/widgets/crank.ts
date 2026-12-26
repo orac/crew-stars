@@ -1,15 +1,15 @@
 import {arc, bearingOf, turnBetween} from '../geometry.ts'
 import {tone} from '../sound.ts'
-import {canvas, drag, draw, idler} from './parts.ts'
+import {canvas, drag, draw} from './parts.ts'
 import {control, fixed} from './widget.ts'
 
 export const crank = control({
-  label: 'Winch', level: 3, size: 'half', seconds: 17, gradual: true,
-  hint: 'Drag the handle round. Keep count! If you stop, it starts again from 0.',
+  label: 'Winch', level: 3, size: 'half', seconds: 17,
+  hint: 'Drag the handle round. Keep count, and let go after the last turn. Too many, and you have to start again.',
   options: fixed('2', '3', '4', '5'),
   order: (name, value) => `Crank the ${name} ${value} turns`,
 
-  mount(root, _, emit, signal) {
+  mount(root, _, emit) {
     const CENTRE = {x: 50, y: 50}
     /** From the centre to the middle of the handle's knob. */
     const ARM = 33
@@ -25,12 +25,10 @@ export const crank = control({
     let last = 0
     let turned = 0
     let turns = 0
-    // It never says how many so far: counting is the player's job.
-    const idle = idler(2000, signal, () => (turned = turns = 0))
     drag(svg, {
       down: at => {
         last = bearingOf(at, CENTRE)
-        idle.stop()
+        turned = turns = 0
       },
       move: at => {
         const now = bearingOf(at, CENTRE)
@@ -42,10 +40,13 @@ export const crank = control({
         if (complete > turns) {
           turns = complete
           tone(200 + turns * 60, 0.1)
-          emit(`${turns}`)
         }
       },
-      up: () => idle.restart()
+      // It never says how many so far, as counting is the player's job. Nor does it
+      // report until they let go, or going past the right number would do.
+      up: cancelled => {
+        if (turns && !cancelled) emit(`${turns}`)
+      }
     })
     return {
       *demo(goal) {
