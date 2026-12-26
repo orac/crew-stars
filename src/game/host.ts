@@ -1,310 +1,132 @@
 import {clamp} from './geometry.ts'
 import {pick, shuffle, type Random} from './random.ts'
-import type {Control, Down, GaugeInfo, Panel, Report, Up} from './protocol.ts'
-import {createRecord, giveAwards, giveHonours} from './awards.ts'
-import {chooseGauges, controlNames, objectNames} from './words.ts'
+import type {Down, Report, Up} from './protocol.ts'
+import {createRecord, emptyRecord, giveAwards, giveHonours, type CrewRecord, type Job} from './awards.ts'
+import {dealLevel, plan} from './deal.ts'
 import {
-  CONTROLS, GAUGE_STYLES, GAUGES, KIND_LIST, type GaugeStyle, type Kind, type Topic
-} from './widgets/index.ts'
-import {ask, cellsFor, deal, fits, secondsFor} from './widgets/widget.ts'
-import {placeZone, qualityOf} from './zone.ts'
+  countdown, expired, has, isHolding, learn, msLeft, rest, seatOf,
+  type Career, type Dealt, type Game, type Holding, type OrderTask, type PlayerId, type SeatId
+} from './state.ts'
+import {TUNING} from './tuning.ts'
+import {CONTROLS, GAUGES} from './widgets/index.ts'
+import {ask, secondsFor} from './widgets/widget.ts'
+import {qualityOf} from './zone.ts'
 
-// ---- Difficulty. These are the numbers to fiddle with after a play test. ----
-export const TUNING = {
-  introSeconds: 5,
-  /** Pause between an order ending and the next one arriving. */
-  breather: 1.2,
-  /** How long a level waits for any of its crew to come back before it's dealt afresh. */
-  abandonedAfter: 5,
-  /** The same, when it was done in time and deserves a quick “Nice!” */
-  niceBreather: 0.95,
-  /** Extra time after the visible countdown ends, to be kind to slow networks. */
-  grace: 0.4,
-  /** Multiplies each kind's `seconds`. */
-  pace: (level: number) => Math.max(0.5, 1.4 * 0.93 ** (level - 1)),
-  /** Completed orders needed to clear a level. */
-  goal: (level: number, crew: number) => Math.round(crew * (4 + 0.5 * Math.min(level, 8))),
-  /** Rows of controls per player. */
-  rows: (level: number) => (level < 3 ? 2 : 3),
-  /** Chance of a panel with no big controls, given enough small ones. */
-  allSmall: 0.35,
-  /** Chance of an order being for a control on your own panel. */
-  ownPanel: 0.12,
-  missDamage: (crew: number) => 100 / (3 + 1.2 * crew),
-  doneRepair: 3,
-  // None when playing alone, as nobody should have both halves of the job.
-  gaugesFrom: 5,
-  // Otherwise each takes two people, as two instruments don't fit on a small screen.
-  gauges: (level: number, crew: number) =>
-    level < TUNING.gaugesFrom ? 0 : Math.min(Math.floor(crew / 2), 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
-  /** How far a gauge can drift from where its throttle is set. Any more could be out of reach. */
-  throttleSlip: 0.28,
-  gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
-  /** How violently the gauge's drift changes. */
-  gaugeWander: (level: number) => 0.03 + 0.003 * level,
-  /** The most one bit of a turn can move a gauge, and as firm a push as there is. */
-  maxNudge: 0.07,
-  /**
-   * Progress per second from all gauges together, if each is dead centre. It
-   * falls to zero at the edge of the safe zone and carries on down outside.
-   */
-  gaugeBoost: (crew: number) => 0.035 * crew,
-  /** The worst a gauge can do, as a multiple of the best. */
-  worstBoost: -1.5,
-  /** Dive keys: first level, and seconds between goes. */
-  keysFrom: 9,
-  keysEvery: 18,
-  keySeconds: 22,
-  /** How far apart, in seconds, two turns can be and still count as together. */
-  keyWindow: 0.8,
-  /** Worth two ordinary orders, as it occupies two people. */
-  keyProgress: 2
-}
+export {TUNING}
 
 const STATUS_INTERVAL = 0.2
 
-export type Order = {holder: string; control: Control; owner: string; value: string; allowed: number; elapsed: number}
-type Gauge = GaugeInfo & {
-  watcher: string
-  nudger: string
-  value: number
-  speed: number
-}
-type Keys = {players: [string, string]; allowed: number; elapsed: number; first: {player: string; at: number} | null}
+/** How a task ended: `void` is when it was nobody's fault. */
+type Outcome = Extract<Down, {t: 'result'}>['outcome']
+
+const newCareer = (): Career => ({
+  seats: [], timesDealt: {}, gaugesDealt: {}, hulls: [], lastReport: null, record: emptyRecord()
+})
 
 /**
  * The authoritative game, run on one player's phone. It knows nothing of the
  * network or the clock: feed it messages, who's around, and elapsed time.
  */
 export const createHost = (
-  send: (player: string, message: Down) => void,
-  nameOf: (player: string) => string,
+  send: (player: PlayerId, message: Down) => void,
+  nameOf: (player: PlayerId) => string,
   random: Random = Math.random
 ) => {
-  /** Who did what: this level, and over the whole game. */
-  let record = createRecord()
-  let fullRecord = createRecord()
-  let timesDealt = new Map<Kind, number>()
-
-  let gaugesDealt = new Map<GaugeStyle, number>()
-
-  /** What each player has practised, and the level they first did. */
-  let learnt = new Map<string, Map<Topic, number>>()
-  let toLearn = new Map<string, Topic[]>()
-
-  let phase: 'drill' | 'intro' | 'play' | 'over' = 'over'
-  let level = 0
-  /** Everyone who's around, whether or not they're in this level. */
-  let present = new Set<string>()
-  /** By player, for those dealt one this level, whether or not they're still around. */
-  let panels = new Map<string, Panel>()
-  let orders = new Map<string, Order>()
-  let nextOrderIn = new Map<string, number>()
-  let gauges: Gauge[] = []
-  let recent: string[] = []
-  let ready = new Set<string>()
-  let introLeft = 0
+  /**
+   * Null until it's started or taken over. The helpers below are only for when
+   * there is one.
+   */
+  let game: Game | null = null
+  /** Everyone who's around, seated or not. Known before there's a game, so kept beside it. */
+  let present = new Set<PlayerId>()
+  // These two aren't saved, so a new host starts its waits afresh.
   let statusIn = 0
-  /** Seconds with nobody active. Not saved, so a new host starts the wait again. */
+  /** Seconds with nobody active. */
   let abandonedFor = 0
-  let hull = 100
-  /** What was left of it after each level so far. */
-  let hulls: number[] = []
-  let progress = 0
-  let goal = 0
-  let boost = 0
-  let keys: Keys | null = null
-  /** Picked for the next keys, and just finishing what they're doing. */
-  let keyPair: [string, string] | null = null
-  let keysIn = 0
-  /** On the level before this one. */
-  let lastReport: Report | null = null
 
-  const dealt = () => [...panels.keys()]
+  // The game deals in seats, and the network in phones. These cross between them.
+  const phoneAt = (seat: SeatId) => game!.seats[seat].occupant
+  const nameAt = (seat: SeatId) => nameOf(phoneAt(seat))
+  const tell = (seat: SeatId, message: Down) => send(phoneAt(seat), message)
+  const isHere = (seat: SeatId) => present.has(phoneAt(seat))
+  const dealtIn = (seat: SeatId) => game!.level.crew.find(dealt => dealt.seat === seat)!
+  const dealtTo = (player: PlayerId) => {
+    const seat = game && seatOf(game, player)
+    return seat ? game!.level.crew.find(dealt => dealt.seat === seat.id) : undefined
+  }
+  const toReport = (report: Career['lastReport']): Report | null =>
+    report && {level: report.level, awards: report.awards.map(award => ({...award, ids: award.ids.map(phoneAt)}))}
+
   /** Dealt and present: those actually playing this level. */
-  const active = () => dealt().filter(player => present.has(player))
-  const broadcast = (message: Down) => active().forEach(player => send(player, message))
+  const active = () => game!.level.crew.filter(({seat}) => isHere(seat))
+  const waitingFor = () => active().filter(({ready}) => !ready)
+  /** Those with an order to shout, in the order they were given it. */
+  const holding = () => game!.level.crew.filter(isHolding).sort((a, b) => a.task.nth - b.task.nth)
 
-  const known = (player: string) => learnt.get(player) ?? new Map<Topic, number>()
-  const learn = (player: string, topics: Topic[]) => {
-    const all = known(player)
-    for (const topic of topics) if (!all.has(topic)) all.set(topic, level)
-    learnt.set(player, all)
-  }
-  const knownKinds = (player: string) => KIND_LIST.filter(kind => known(player).has(kind))
-  const isSmall = (kind: Kind) => CONTROLS[kind].size === 'half'
-  const cells = (kind: Kind, rows: number) => cellsFor(CONTROLS[kind], rows)
-  /** Knows enough to fill a panel, so there's room to learn about something other than controls. */
-  const isSeasoned = (player: string) => knownKinds(player).some(kind => !isSmall(kind))
-
-  /** Least dealt first, so that everything rotates. */
-  const byRarity = (kinds: Kind[]) =>
-    shuffle(kinds, random).sort((a, b) => (timesDealt.get(a) ?? 0) - (timesDealt.get(b) ?? 0))
-
-  /** The next kind of control for a player to learn, if there are any left. */
-  const chooseNewKind = (player: string, rows: number, taken: Set<Kind>): Kind | undefined => {
-    const has = known(player)
-    const choices = byRarity(KIND_LIST.filter(kind => {
-      const {level: from, after} = CONTROLS[kind]
-      return kind !== 'actions' && from <= level && !has.has(kind) && (!after || has.has(after)) &&
-        fits(CONTROLS[kind], rows)
-    }))
-    // Spread them around, so that not everyone is new to the same thing.
-    choices.sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))
-    // Something small to begin with. Then something big, or the panel would need repeats.
-    const size = has.has('actions') ? 'block' : 'half'
-    if (isSeasoned(player)) return choices[0]
-    return choices.find(kind => CONTROLS[kind].size === size)
+  /** Writes something down for both this level and the whole game. */
+  const note = (write: (record: CrewRecord<SeatId>) => void) => {
+    for (const data of [game!.level.record, game!.record]) write(createRecord(data))
   }
 
-  /** A panel of what they know, with `fresh` if there is one. Null if that would take repeats. */
-  const fillPanel = (player: string, rows: number, fresh?: Kind): Kind[] | null => {
-    const others = byRarity(knownKinds(player).filter(kind => kind !== 'actions' && fits(CONTROLS[kind], rows)))
-    const small = others.filter(isSmall)
-    // Everyone gets action buttons: they're quick, and the verbs keep them varied.
-    const kinds: Kind[] = fresh ? ['actions', fresh] : ['actions']
-    const space = kinds.reduce((left, kind) => left - cells(kind, rows), rows * 2)
-    if (fresh && !isSmall(fresh)) {
-      return small.length >= space ? [...kinds, ...small.slice(0, space)] : null
+  const controlOf = ({owner, control}: OrderTask) =>
+    dealtIn(owner).panel.controls.find(({id}) => id === control)!
+  const jobOf = ({seat, task}: Holding): Job<SeatId> => ({
+    holder: seat, owner: task.owner, control: controlOf(task), allowed: task.allowed, elapsed: task.elapsed
+  })
+
+  /** Tells someone what they're to do, if anything. Also for when they may have missed it. */
+  const tellTask = ({seat, task}: Dealt) => {
+    if (task.t === 'order') {
+      const control = controlOf(task)
+      tell(seat, {t: 'order', text: CONTROLS[control.kind].order(control.name, task.value), ms: msLeft(task)})
+    } else if (task.t === 'key') {
+      const {players, turning} = game!.level.keys!
+      const partner = players.find(other => other !== seat)!
+      tell(seat, {t: 'key', partner: nameAt(partner), ms: msLeft(turning!)})
     }
-    const wides: (Kind | null)[] = others.filter(kind => !isSmall(kind))
-    if (random() < TUNING.allSmall) wides.unshift(null)
-    else wides.push(null)
-    for (const wide of wides) {
-      const left = space - (wide ? cells(wide, rows) : 0)
-      if (left < 0 || left > small.length) continue
-      return [...kinds, ...(wide ? [wide] : []), ...small.slice(0, left)]
+  }
+
+  /** Ends a task: what that does for the crew, then a rest for those who had it. */
+  const finish = (those: Dealt[], outcome: Outcome, worth = 1) => {
+    const {level} = game!
+    if (outcome === 'done') {
+      level.progress += worth
+      level.hull = Math.min(100, level.hull + TUNING.doneRepair)
+    } else if (outcome === 'missed') {
+      level.hull -= TUNING.missDamage(level.crew.length)
     }
-    return null
-  }
-
-  const dealPanel = (player: string, most: number, fresh?: Kind): {rows: number; kinds: Kind[]} => {
-    let rows = most
-    let kinds = fillPanel(player, rows, fresh)
-    if (!kinds && rows > 2) kinds = fillPanel(player, (rows = 2), fresh)
-    if (!kinds) {
-      // A beginner's panel has two of each thing.
-      const pair: Kind[] = ['actions', fresh ?? knownKinds(player).find(kind => isSmall(kind) && kind !== 'actions') ?? 'actions']
-      kinds = [...pair, ...pair]
+    for (const dealt of those) {
+      dealt.task = rest(outcome === 'done' ? TUNING.niceBreather : TUNING.breather)
+      tell(dealt.seat, {t: 'result', outcome})
     }
-    for (const kind of new Set(kinds)) timesDealt.set(kind, (timesDealt.get(kind) ?? 0) + 1)
-    return {rows, kinds: shuffle(kinds, random)}
   }
 
-  /** Decides who does what on this level, with no more than one new thing each after their first. */
-  const plan = () => {
-    const crew = shuffle([...present], random)
-    const seasoned = crew.filter(isSeasoned)
-    const styles = shuffle(GAUGE_STYLES, random)
-      .filter(style => GAUGES[style].level <= level)
-      .sort((a, b) => (gaugesDealt.get(a) ?? 0) - (gaugesDealt.get(b) ?? 0))
-    gauges = chooseGauges(TUNING.gauges(level, seasoned.length), styles, random).map(({name, style}, i) => {
-      gaugesDealt.set(style, (gaugesDealt.get(style) ?? 0) + 1)
-      const {zone, middle} = placeZone(TUNING.gaugeWidth(level), random)
-      return {
-        id: `g${i}`,
-        name,
-        style,
-        ...zone,
-        watcher: seasoned[2 * i],
-        nudger: seasoned[2 * i + 1],
-        value: middle,
-        speed: 0
-      }
-    })
+  /** Calls off a task without a word. */
+  const drop = (dealt: Dealt) => (dealt.task = rest(TUNING.breather))
 
-    // Keys are no use to one person, so at least two must know or be free to learn.
-    const dutyOf = (player: string) =>
-      gauges.find(({watcher, nudger}) => watcher === player || nudger === player)
-    const canTurnKeys = level < TUNING.keysFrom ? [] : seasoned.filter(player => {
-      const duty = dutyOf(player)
-      return known(player).has('keys') || !duty || known(player).has(duty.style)
-    })
-
-    const taken = new Set<Kind>()
-    return crew.map(player => {
-      const duty = dutyOf(player)
-      const has = known(player)
-      const lessons: Topic[] = []
-      if (duty && !has.has(duty.style)) lessons.push(duty.style)
-      else if (!has.has('keys') && canTurnKeys.length > 1 && canTurnKeys.includes(player)) lessons.push('keys')
-      // Gauge duty takes up room and attention, so there's less else to do.
-      const rows = duty ? 2 : TUNING.rows(level)
-      const fresh = lessons.length ? undefined : chooseNewKind(player, rows, taken)
-      if (fresh) taken.add(fresh)
-      if (!has.has('actions')) lessons.push('actions')
-      if (fresh) lessons.push(fresh)
-      return {
-        player,
-        lessons,
-        gauge: duty?.watcher === player ? duty : undefined,
-        nudger: duty?.nudger === player ? duty : undefined,
-        ...dealPanel(player, rows, fresh)
-      }
-    })
-  }
-
-  /** Deals the next level, or the same one again. */
-  const startLevel = (next = level + 1) => {
-    level = next
-    const veterans = new Set(dealt())
-    const plans = plan()
-    const crew = plans.map(({player}) => player)
-    const names = controlNames(plans.reduce((sum, {kinds}) => sum + kinds.length, 0), random)
-    const boards = plans.flatMap(({kinds}) => kinds).filter(kind => kind === 'actions')
-    const objects = objectNames(boards.length, random)
-    let nextId = 0
-
-    panels = new Map(
-      plans.map(({player, gauge, nudger, rows, kinds}) => [
-        player,
-        {
-          rows,
-          controls: kinds.map(kind => {
-            const practice = level - (known(player).get(kind) ?? level)
-            const name = (kind === 'actions' ? objects : names).pop()!
-            return {id: `c${nextId++}`, kind, name, ...deal(CONTROLS[kind], practice, random)}
-          }),
-          gauge: gauge ? {id: gauge.id, name: gauge.name, style: gauge.style, low: gauge.low, high: gauge.high} : null,
-          nudger: nudger ? {id: nudger.id, name: nudger.name, style: nudger.style, at: nudger.value} : null
-        }
-      ])
-    )
-
-    orders = new Map()
-    // Stagger the first orders so that not everyone shouts at once.
-    nextOrderIn = new Map(crew.map((player, i) => [player, i * 0.7]))
-    recent = []
-    ready = new Set()
-    hull = 100
-    progress = 0
-    boost = 0
-    keys = keyPair = null
-    keysIn = 6
+  /** Deals a level, the next or the same again, and tells its crew. */
+  const startLevel = (career: Career, number: number, veterans: Dealt[] = []) => {
+    const level = dealLevel(career, present, number, random)
+    game = {...career, level}
     abandonedFor = 0
-    record = createRecord()
-    goal = TUNING.goal(level, crew.length)
-    phase = 'drill'
 
-    toLearn = new Map()
-    for (const {player, lessons} of plans) {
-      const report = veterans.has(player) ? lastReport : null
+    const lastReport = toReport(game.lastReport)
+    for (const dealt of level.crew) {
+      const report = veterans.some(({seat}) => seat === dealt.seat) ? lastReport : null
       // With nothing to learn, there's still the report to read.
-      if (!lessons.length && !report) ready.add(player)
-      toLearn.set(player, lessons)
-      send(player, {
-        t: 'level', level, panel: panels.get(player)!, drills: lessons, report, ready: ready.has(player)
-      })
+      if (!dealt.lessons.length && !report) dealt.ready = true
+      tell(dealt.seat, {t: 'level', level: number, panel: dealt.panel, drills: dealt.lessons, report, ready: dealt.ready})
     }
   }
 
-  const issueOrder = (holder: string) => {
-    const busy = new Set([...orders.values()].map(({control}) => control.id))
+  const issueOrder = (holder: Dealt) => {
+    const {level} = game!
+    const orders = holding().map(({task}) => task)
+    const busy = new Set(orders.map(({control}) => control))
     const everyone = active()
-    const load = (owner: string) =>
-      [...orders.values()].filter(order => order.owner === owner).length
+    const load = ({seat}: Dealt) => orders.filter(({owner}) => owner === seat).length
 
-    const others = everyone.filter(player => player !== holder)
+    const others = everyone.filter(dealt => dealt !== holder)
     const own = !others.length || random() < TUNING.ownPanel
     // Whoever has least to do comes first, so nobody is swamped or bored.
     const owners = own
@@ -313,42 +135,38 @@ export const createHost = (
 
     for (const allowRecent of [false, true]) {
       for (const owner of owners) {
-        const choices = panels
-          .get(owner)!
-          .controls.filter(({id}) => !busy.has(id) && (allowRecent || !recent.includes(id)))
+        const choices = owner.panel.controls
+          .filter(({id}) => !busy.has(id) && (allowRecent || !level.recent.includes(id)))
         if (!choices.length) continue
 
         const control = pick(choices, random)
         const value = ask(CONTROLS[control.kind], control, random)
-        const allowed = secondsFor(CONTROLS[control.kind], control.digits) * TUNING.pace(level)
+        const allowed = secondsFor(CONTROLS[control.kind], control.digits) * TUNING.pace(level.number)
 
-        recent = [control.id, ...recent].slice(0, Math.max(2, everyone.length))
-        orders.set(holder, {holder, control, owner, value, allowed, elapsed: 0})
-        send(holder, {t: 'order', text: CONTROLS[control.kind].order(control.name, value), ms: allowed * 1000})
+        level.recent = [control.id, ...level.recent].slice(0, Math.max(2, everyone.length))
+        holder.task = {
+          t: 'order', owner: owner.seat, control: control.id, value, nth: level.given++, ...countdown(allowed)
+        }
+        tellTask(holder)
         return
       }
     }
-    nextOrderIn.set(holder, 0.5)
-  }
-
-  const endOrder = (order: Order, outcome: 'done' | 'missed' | 'void') => {
-    orders.delete(order.holder)
-    nextOrderIn.set(order.holder, outcome === 'done' ? TUNING.niceBreather : TUNING.breather)
-    send(order.holder, {t: 'result', outcome})
+    holder.task = rest(0.5)
   }
 
   const moveGauges = (dt: number) => {
+    const {level} = game!
     let total = 0
-    for (const gauge of gauges) {
+    for (const gauge of level.gauges) {
       // It's only fair while both halves of the partnership are here.
-      if (!present.has(gauge.watcher) || !present.has(gauge.nudger)) continue
+      if (!isHere(gauge.watcher) || !isHere(gauge.nudger)) continue
       const gaussian =
         Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random())
-      gauge.speed += TUNING.gaugeWander(level) * Math.sqrt(dt) * gaussian - 0.6 * gauge.speed * dt
+      gauge.speed += TUNING.gaugeWander(level.number) * Math.sqrt(dt) * gaussian - 0.6 * gauge.speed * dt
       gauge.value += gauge.speed * dt
       let [lowest, highest] = [0, 1]
       if (GAUGES[gauge.style].stays) {
-        const {at} = panels.get(gauge.nudger)!.nudger!
+        const {at} = dealtIn(gauge.nudger).panel.nudger!
         lowest = Math.max(0, at - TUNING.throttleSlip)
         highest = Math.min(1, at + TUNING.throttleSlip)
       }
@@ -359,135 +177,98 @@ export const createHost = (
 
       const share = Math.max(TUNING.worstBoost, qualityOf(gauge, gauge.value))
       total += share
-      for (const r of [record, fullRecord]) r.gauge(gauge.watcher, gauge.nudger, share, dt)
+      note(record => record.gauge(gauge.watcher, gauge.nudger, share, dt))
     }
-    boost = gauges.length ? total / gauges.length : 0
-    progress = Math.max(0, progress + boost * TUNING.gaugeBoost(panels.size) * dt)
+    level.boost = level.gauges.length ? total / level.gauges.length : 0
+    level.progress = Math.max(0, level.progress + level.boost * TUNING.gaugeBoost(level.crew.length) * dt)
   }
 
-  const endKeys = (outcome: 'done' | 'missed' | 'void') => {
-    if (!keys) return
-    for (const player of keys.players) {
-      nextOrderIn.set(player, outcome === 'done' ? TUNING.niceBreather : TUNING.breather)
-      send(player, {t: 'result', outcome})
-    }
-    keys = null
-    keysIn = TUNING.keysEvery
+  const endKeys = (outcome: Outcome) => {
+    const {level} = game!
+    finish(level.keys!.players.map(dealtIn), outcome, TUNING.keyProgress)
+    level.keys = null
+    level.keysIn = TUNING.keysEvery
   }
 
   const desync = () => {
-    if (!keys) return
-    keys.first = null
-    for (const r of [record, fullRecord]) r.keys(keys.players, false)
-    keys.players.forEach(player => send(player, {t: 'desync'}))
+    const {players, turning} = game!.level.keys!
+    turning!.first = null
+    note(record => record.keys(players, false))
+    players.forEach(seat => tell(seat, {t: 'desync'}))
   }
-
-  const keyholders = () => active().filter(player => known(player).has('keys'))
 
   const runKeys = (dt: number) => {
-    if (keys) {
-      keys.elapsed += dt
-      if (keys.first && keys.elapsed - keys.first.at > TUNING.keyWindow) desync()
-      if (keys.elapsed > keys.allowed + TUNING.grace) {
-        hull -= TUNING.missDamage(panels.size)
-        endKeys('missed')
-      }
-    } else if (keyPair) {
+    const {level} = game!
+    const {keys} = level
+    if (!keys) {
+      const holders = active().filter(({seat}) => has(game!.seats[seat], 'keys')).map(({seat}) => seat)
+      if (holders.length < 2) return
+      level.keysIn -= dt
+      if (level.keysIn > 0) return
+      level.keys = {players: shuffle(holders, random).slice(0, 2) as [SeatId, SeatId], turning: null}
+    } else if (!keys.turning) {
+      const pair = keys.players.map(dealtIn)
       // Let both finish their current orders first.
-      if (keyPair.some(player => orders.has(player))) return
-      const allowed = TUNING.keySeconds * TUNING.pace(level)
-      keys = {players: keyPair, allowed, elapsed: 0, first: null}
-      const [a, b] = keyPair
-      send(a, {t: 'key', partner: nameOf(b), ms: allowed * 1000})
-      send(b, {t: 'key', partner: nameOf(a), ms: allowed * 1000})
-      keyPair = null
-    } else if (keyholders().length > 1) {
-      keysIn -= dt
-      if (keysIn <= 0) keyPair = shuffle(keyholders(), random).slice(0, 2) as [string, string]
+      if (pair.some(isHolding)) return
+      keys.turning = {...countdown(TUNING.keySeconds * TUNING.pace(level.number)), first: null}
+      for (const dealt of pair) {
+        dealt.task = {t: 'key'}
+        tellTask(dealt)
+      }
+    } else {
+      const {turning} = keys
+      turning.elapsed += dt
+      if (turning.first && turning.elapsed - turning.first.at > TUNING.keyWindow) desync()
+      if (expired(turning)) endKeys('missed')
     }
   }
 
-  /** Brings someone up to date, whatever they missed. */
-  const resync = (player: string) => {
-    const panel = panels.get(player)
-    if (!panel) return send(player, {t: 'busy'})
-    const learning = phase === 'drill' && !ready.has(player)
+  /** Brings someone up to date on the level, whatever they missed. Their task is another matter. */
+  const resync = (player: PlayerId) => {
+    const dealt = dealtTo(player)
+    if (!dealt) return send(player, {t: 'busy'})
+    const {level, lastReport} = game!
+    const drilling = level.phase === 'drill'
+    const learning = drilling && !dealt.ready
     send(player, {
-      t: 'level', level, panel,
-      drills: learning ? toLearn.get(player) ?? [] : [],
-      report: phase === 'drill' ? lastReport : null,
+      t: 'level', level: level.number, panel: dealt.panel,
+      drills: learning ? dealt.lessons : [],
+      report: drilling ? toReport(lastReport) : null,
       ready: !learning
     })
-    if (phase !== 'drill') {
-      send(player, {t: 'dive', introMs: phase === 'intro' ? Math.max(0, introLeft * 1000) : 0})
+    if (!drilling) {
+      send(player, {t: 'dive', introMs: level.phase === 'intro' ? Math.max(0, level.introLeft * 1000) : 0})
     }
   }
 
-  /** Everything another phone would need to carry on, as plain data. */
-  const save = () => ({
-    phase, level, introLeft, hull, hulls, progress, goal, boost, keysIn, gauges, recent, lastReport,
-    orders: [...orders.values()],
-    keys, keyPair,
-    present: [...present],
-    panels: [...panels],
-    nextOrderIn: [...nextOrderIn],
-    ready: [...ready],
-    timesDealt: [...timesDealt],
-    gaugesDealt: [...gaugesDealt],
-    learnt: [...learnt].map(([player, topics]) => [player, [...topics]] as const),
-    toLearn: [...toLearn],
-    record: record.save(),
-    fullRecord: fullRecord.save()
-  })
-
-  const load = (saved: ReturnType<typeof save>) => {
-    // A copy, as this would otherwise share objects with whoever saved it.
-    const state: typeof saved = structuredClone(saved)
-    ;({phase, level, introLeft, hull, hulls, progress, goal, boost, keysIn, gauges, recent, lastReport, keys, keyPair} = state)
-    present = new Set(state.present)
-    panels = new Map(state.panels)
-    nextOrderIn = new Map(state.nextOrderIn)
-    ready = new Set(state.ready)
-    timesDealt = new Map(state.timesDealt)
-    gaugesDealt = new Map(state.gaugesDealt)
-    learnt = new Map(state.learnt.map(([player, topics]) => [player, new Map(topics)]))
-    toLearn = new Map(state.toLearn)
-    record = createRecord(state.record)
-    fullRecord = createRecord(state.fullRecord)
-    // An order's control must be the very one on the panel, as its state changes.
-    orders = new Map(
-      state.orders.map(order => {
-        const control = panels.get(order.owner)!.controls.find(({id}) => id === order.control.id)!
-        return [order.holder, {...order, control}]
-      })
-    )
-  }
-
-  const waitingFor = () => active().filter(player => !ready.has(player))
+  /** A snapshot of everything another phone would need to carry on. Only once there's a game. */
+  const save = () => structuredClone({...game!, present: [...present]})
 
   return {
     /** Starts a new game with whoever is present, skipping ahead if asked. */
     start(first = 1) {
+      const career = newCareer()
       // Whoever skips levels is taken to have learnt what they might have on the way.
-      for (level = 1; level < first; level++) {
-        for (const {player, lessons} of plan()) learn(player, lessons)
+      for (let number = 1; number < first; number++) {
+        for (const {seat, lessons} of plan(career, present, number, random).panels) learn(seat, lessons, number)
       }
-      level = first - 1
-      startLevel()
+      startLevel(career, first)
     },
 
     save,
 
     /** Carries on a game that another phone was running. */
-    takeOver(saved: ReturnType<typeof save>, players: Iterable<string>) {
-      load(saved)
+    takeOver(saved: ReturnType<typeof save>, players: Iterable<PlayerId>) {
+      // A copy, as this would otherwise share objects with whoever saved it.
+      const {present: _, ...copy} = structuredClone(saved)
+      game = copy
       present = new Set(players)
+      const {level} = game
       // The copy may be a moment old, so call off anything in progress and send
       // everyone a fresh start on the same panels.
-      orders = new Map()
-      keys = keyPair = null
-      keysIn = Math.max(keysIn, 6)
-      nextOrderIn = new Map(dealt().map((player, i) => [player, 1.5 + i * 0.7]))
+      level.crew.forEach((dealt, i) => (dealt.task = rest(1.5 + i * 0.7)))
+      level.keys = null
+      level.keysIn = Math.max(level.keysIn, 6)
       for (const player of present) {
         resync(player)
         send(player, {t: 'host'})
@@ -495,75 +276,74 @@ export const createHost = (
     },
 
     /** Sends someone everything again, as they may have missed some of it. */
-    refresh(player: string) {
-      if (phase === 'over' || !present.has(player)) return
+    refresh(player: PlayerId) {
+      if (!game || game.level.phase === 'over' || !present.has(player)) return
       resync(player)
-      const order = orders.get(player)
-      if (order) {
-        send(player, {
-          t: 'order',
-          text: CONTROLS[order.control.kind].order(order.control.name, order.value),
-          ms: Math.max(0, order.allowed - order.elapsed) * 1000
-        })
-      }
-      const partner = keys?.players.includes(player) && keys.players.find(other => other !== player)
-      if (keys && partner) {
-        send(player, {t: 'key', partner: nameOf(partner), ms: Math.max(0, keys.allowed - keys.elapsed) * 1000})
-      }
+      const dealt = dealtTo(player)
+      if (dealt) tellTask(dealt)
     },
 
-    /** Gives someone who reloaded the page their old place back. */
-    rejoin(before: string, now: string) {
-      // Their place may have been dealt away, but what they've learnt is still theirs.
-      const remembered = panels.has(before) || learnt.has(before)
-      if (phase === 'over' || !remembered || panels.has(now) || present.has(before)) return
-      load(
-        JSON.parse(JSON.stringify(save()), (_, value) => (value === before ? now : value))
-      )
+    /** Gives someone who reloaded the page their old seat back. */
+    rejoin(before: PlayerId, now: PlayerId) {
+      // Nobody can take the place of someone present, or have two in one level.
+      if (!game || game.level.phase === 'over' || before === now || present.has(before) || dealtTo(now)) return
+      const seat = seatOf(game, before)
+      // Their part in the level may have been dealt away, but what they've learnt is still theirs.
+      if (!seat || !(dealtTo(before) || Object.keys(seat.learnt).length)) return
+      const other = seatOf(game, now)
+      if (other) {
+        other.spare = true
+        // What they've learnt in a seat taken more recently counts instead.
+        if (other.id > seat.id && Object.keys(other.learnt).length) seat.learnt = {...other.learnt}
+      }
+      seat.occupant = now
       // The next setPresent() will see them as a new arrival, and bring them up to date.
       present.delete(now)
     },
 
     /** Changes when there's something it would be a pity to lose. */
-    stage: () => `${level} ${phase}`,
+    stage: () => (game ? `${game.level.number} ${game.level.phase}` : '0 over'),
 
     /** Says who is around. Anyone new joins in from the next level. */
-    setPresent(players: Iterable<string>) {
+    setPresent(players: Iterable<PlayerId>) {
       const before = present
       present = new Set(players)
-      if (phase !== 'over') {
+      if (!game) return
+      const {level} = game
+      if (level.phase !== 'over') {
         for (const player of present) {
-          if (before.has(player)) continue
-          resync(player)
+          if (!before.has(player)) resync(player)
         }
       }
-      for (const order of [...orders.values()]) {
-        if (!present.has(order.holder)) {
-          orders.delete(order.holder)
-          nextOrderIn.set(order.holder, TUNING.breather)
-        } else if (!present.has(order.owner)) {
-          endOrder(order, 'void')
-        }
+      for (const holder of holding()) {
+        // Nobody is told of an order dropped because they've gone.
+        if (!isHere(holder.seat)) drop(holder)
+        else if (!isHere(holder.task.owner)) finish([holder], 'void')
       }
-      if (keys?.players.some(player => !present.has(player))) endKeys('void')
-      if (keyPair?.some(player => !present.has(player))) keyPair = null
+      if (level.keys?.players.some(seat => !isHere(seat))) {
+        if (level.keys.turning) endKeys('void')
+        else level.keys = null
+      }
     },
 
-    receive(player: string, message: Up) {
-      if (message.t === 'drilled' && phase === 'drill' && message.level === level) {
-        if (!panels.has(player)) return
-        learn(player, toLearn.get(player) ?? [])
-        ready.add(player)
-      } else if (message.t === 'nudge' && phase === 'play') {
-        const gauge = gauges.find(({id}) => id === message.gauge)
-        if (gauge?.nudger !== player) return
+    receive(player: PlayerId, message: Up) {
+      const dealt = dealtTo(player)
+      if (!game || !dealt) return
+      const {level} = game
+      const {seat, panel} = dealt
+      if (message.t === 'drilled' && level.phase === 'drill' && message.level === level.number) {
+        learn(game.seats[seat], dealt.lessons, level.number)
+        dealt.ready = true
+      } else if (message.t === 'nudge' && level.phase === 'play') {
+        const gauge = level.gauges.find(({id}) => id === message.gauge)
+        if (gauge?.nudger !== seat) return
         // A lever that stays put says where it is; anything else, how far it went.
         if (('to' in message) !== !!GAUGES[gauge.style].stays) return
         if (!Number.isFinite('to' in message ? message.to : message.by)) return
         let amount: number
         if ('to' in message) {
           // The gauge moves as far as the lever did.
-          const lever = panels.get(player)!.nudger!
+          const lever = panel.nudger!
           const before = lever.at
           lever.at = clamp(message.to, 0, 1)
           amount = lever.at - before
@@ -573,82 +353,72 @@ export const createHost = (
         gauge.value = clamp(gauge.value + amount, 0, 1)
         // A firm push also takes the wind out of the drift, but no more than half of it.
         gauge.speed *= 1 - 0.5 * Math.min(1, Math.abs(amount / TUNING.maxNudge))
-      } else if (message.t === 'key' && phase === 'play') {
-        if (!keys?.players.includes(player)) return
-        if (!keys.first) {
-          keys.first = {player, at: keys.elapsed}
-        } else if (keys.first.player !== player) {
+      } else if (message.t === 'key' && dealt.task.t === 'key' && level.phase === 'play') {
+        const keys = level.keys!
+        const turning = keys.turning!
+        if (!turning.first) {
+          turning.first = {seat, at: turning.elapsed}
+        } else if (turning.first.seat !== seat) {
           // A late second turn can arrive just before the tick that would catch it.
-          if (keys.elapsed - keys.first.at > TUNING.keyWindow) return desync()
-          for (const r of [record, fullRecord]) r.keys(keys.players, true)
-          progress += TUNING.keyProgress
-          hull = Math.min(100, hull + TUNING.doneRepair)
+          if (turning.elapsed - turning.first.at > TUNING.keyWindow) return desync()
+          note(record => record.keys(keys.players, true))
           endKeys('done')
         }
-      } else if (message.t === 'act' && (phase === 'play' || phase === 'intro')) {
-        const control = panels.get(player)?.controls.find(({id}) => id === message.control)
+      } else if (message.t === 'act' && (level.phase === 'play' || level.phase === 'intro')) {
+        const control = panel.controls.find(({id}) => id === message.control)
         if (!control) return
         if (CONTROLS[control.kind].stateful) {
           if (!control.options.includes(message.value)) return
           control.state = message.value
         }
-        const order = [...orders.values()].find(
-          ({control: {id}, value}) => id === control.id && value === message.value
-        )
-        if (!order) {
-          if (!CONTROLS[control.kind].gradual) {
-            for (const r of [record, fullRecord]) r.stray(player)
-          }
+        const holder = holding().find(({task}) => task.control === control.id && task.value === message.value)
+        if (!holder) {
+          if (!CONTROLS[control.kind].gradual) note(record => record.stray(seat))
           return
         }
-        for (const r of [record, fullRecord]) r.done(order)
-        progress++
-        hull = Math.min(100, hull + TUNING.doneRepair)
-        endOrder(order, 'done')
+        const job = jobOf(holder)
+        note(record => record.done(job))
+        finish([holder], 'done')
         send(player, {t: 'nice', control: control.id})
       }
     },
 
     tick(dt: number) {
-      if (phase === 'over') return
+      if (!game || game.level.phase === 'over') return
+      const {level} = game
 
       // With none of its crew here, the level stands still. If they stay away,
       // it's dealt again to whoever is waiting, without the last level's report,
       // which wasn't theirs.
       if (!active().length) {
         abandonedFor = present.size ? abandonedFor + dt : 0
-        if (abandonedFor >= TUNING.abandonedAfter) {
-          lastReport = null
-          startLevel(level)
-        }
+        if (abandonedFor >= TUNING.abandonedAfter) startLevel({...game, lastReport: null}, level.number)
         return
       }
       abandonedFor = 0
 
-      if (phase === 'drill') {
+      if (level.phase === 'drill') {
         if (!waitingFor().length) {
-          phase = 'intro'
-          introLeft = TUNING.introSeconds
-          ready = new Set()
-          broadcast({t: 'dive', introMs: introLeft * 1000})
+          level.phase = 'intro'
+          level.introLeft = TUNING.introSeconds
+          for (const {seat} of active()) tell(seat, {t: 'dive', introMs: level.introLeft * 1000})
         }
-      } else if (phase === 'intro') {
-        introLeft -= dt
-        if (introLeft <= 0) phase = 'play'
-      } else if (phase === 'play') {
-        for (const order of [...orders.values()]) {
-          order.elapsed += dt
-          if (order.elapsed > order.allowed + TUNING.grace) {
-            for (const r of [record, fullRecord]) r.missed(order)
-            hull -= TUNING.missDamage(panels.size)
-            endOrder(order, 'missed')
-          }
+      } else if (level.phase === 'intro') {
+        level.introLeft -= dt
+        if (level.introLeft <= 0) level.phase = 'play'
+      } else if (level.phase === 'play') {
+        for (const holder of holding()) {
+          holder.task.elapsed += dt
+          if (!expired(holder.task)) continue
+          const job = jobOf(holder)
+          note(record => record.missed(job))
+          finish([holder], 'missed')
         }
-        for (const player of active()) {
-          if (orders.has(player) || keyPair?.includes(player) || keys?.players.includes(player)) continue
-          const wait = (nextOrderIn.get(player) ?? 0) - dt
-          nextOrderIn.set(player, wait)
-          if (wait <= 0) issueOrder(player)
+        for (const dealt of active()) {
+          // Those picked for the keys get nothing new.
+          if (dealt.task.t !== 'rest' || level.keys?.players.includes(dealt.seat)) continue
+          dealt.task.wait -= dt
+          if (dealt.task.wait <= 0) issueOrder(dealt)
         }
         runKeys(dt)
         moveGauges(dt)
@@ -657,44 +427,48 @@ export const createHost = (
       statusIn -= dt
       if (statusIn <= 0) {
         statusIn = STATUS_INTERVAL
-        const waiting = phase === 'drill' ? waitingFor().length : 0
-        for (const player of active()) {
-          send(player, {
+        const waiting = level.phase === 'drill' ? waitingFor().length : 0
+        for (const {seat} of active()) {
+          tell(seat, {
             t: 'status',
-            hull: Math.max(0, hull),
-            progress,
-            goal,
-            gauge: gauges.find(({watcher}) => watcher === player)?.value ?? null,
-            boost,
+            hull: Math.max(0, level.hull),
+            progress: level.progress,
+            goal: level.goal,
+            gauge: level.gauges.find(({watcher}) => watcher === seat)?.value ?? null,
+            boost: level.boost,
             waiting
           })
         }
       }
 
-      if (phase === 'play') {
-        if (hull <= 0) {
-          phase = 'over'
-          const awards = giveHonours(fullRecord, nameOf, random)
+      if (level.phase === 'play') {
+        if (level.hull <= 0) {
+          level.phase = 'over'
+          const record = createRecord(game.record)
+          const awards = giveHonours(record, nameAt, random)
+          const report = toReport({level: level.number, awards})!
           for (const player of present) {
-            const award = awards.find(({ids}) => ids.includes(player))
+            const seat = seatOf(game, player)?.id
+            const award = awards.find(({ids}) => seat !== undefined && ids.includes(seat))
             send(player, {
               t: 'over',
-              report: {level, awards},
+              report,
               voyage: {
-                crew: panels.size, level, hulls, ...fullRecord.totals(player),
+                crew: level.crew.length, level: level.number, hulls: game.hulls,
+                ...(seat === undefined ? {shouted: 0, handled: 0} : record.totals(seat)),
                 award: award ? {title: award.title, why: award.why} : null
               }
             })
           }
-        } else if (progress >= goal) {
-          hulls.push(Math.round(hull))
-          lastReport = {level, awards: giveAwards(record, nameOf, random)}
-          startLevel()
+        } else if (level.progress >= level.goal) {
+          game.hulls.push(Math.round(level.hull))
+          game.lastReport = {level: level.number, awards: giveAwards(createRecord(level.record), nameAt, random)}
+          startLevel(game, level.number + 1, level.crew)
         }
       }
     },
 
-    isOver: () => phase === 'over'
+    isOver: () => !game || game.level.phase === 'over'
   }
 }
 

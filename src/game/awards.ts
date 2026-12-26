@@ -1,9 +1,12 @@
 // Between levels, anyone who stood out gets a citation, deserved or otherwise.
 // At the bitter end, as many as possible get one, for the whole voyage.
 import {pick, shuffle, type Random} from './random.ts'
-import type {Order} from './host.ts'
 
-export type Award = {title: string; who: string; why: string; ids: string[]}
+/** `ids` are of those it's for, however the giver tells people apart. */
+export type Award<Id = string> = {title: string; who: string; why: string; ids: Id[]}
+
+/** What matters about an order, in deciding who did well by it. */
+export type Job<Id = string> = {holder: Id; owner: Id; control: {name: string}; allowed: number; elapsed: number}
 
 type Tally = {done: number; missed: number; share: number; lastMissed: string; best: {name: string; seconds: number} | null}
 const newTally = (): Tally => ({done: 0, missed: 0, share: 0, lastMissed: '', best: null})
@@ -14,26 +17,25 @@ type Person = {
   pressing: Tally
   strays: number
 }
-type Pair = {players: [string, string]; time: number; total: number}
-type KeyPair = {players: [string, string]; done: number; failed: number}
-/** Plain data, to pass between phones. */
-export type SavedRecord = {people: [string, Person][]; gauges: Pair[]; keyPairs: KeyPair[]}
+type Pair<Id> = {players: [Id, Id]; time: number; total: number}
+type KeyPair<Id> = {players: [Id, Id]; done: number; failed: number}
+/** Who did what. Plain data, to pass between phones. */
+export type RecordData<Id = string> = {people: [Id, Person][]; gauges: Pair<Id>[]; keyPairs: KeyPair<Id>[]}
 
-const gaugeId = (players: string[]) => players.join('/')
-const keysId = (players: string[]) => [...players].sort().join('/')
+export const emptyRecord = <Id = string>(): RecordData<Id> => ({people: [], gauges: [], keyPairs: []})
 
-export const createRecord = (saved?: SavedRecord) => {
-  const people = new Map(saved?.people)
-  const gauges = new Map(saved?.gauges.map(pair => [gaugeId(pair.players), pair]))
-  const keys = new Map(saved?.keyPairs.map(pair => [keysId(pair.players), pair]))
+/** Reads and writes a record where it lies, without copying it. */
+export const createRecord = <Id = string>(data: RecordData<Id> = emptyRecord<Id>()) => {
+  const {people, gauges, keyPairs} = data
 
-  const person = (id: string) => {
-    let entry = people.get(id)
-    if (!entry) people.set(id, (entry = {shouting: newTally(), pressing: newTally(), strays: 0}))
+  const find = (id: Id) => people.find(([other]) => other === id)?.[1]
+  const person = (id: Id) => {
+    let entry = find(id)
+    if (!entry) people.push([id, (entry = {shouting: newTally(), pressing: newTally(), strays: 0})])
     return entry
   }
   /** The two people an order depends on; just the one if it was their own control. */
-  const tallies = ({holder, owner}: Order) =>
+  const tallies = ({holder, owner}: Job<Id>) =>
     holder === owner
       ? [person(owner).pressing]
       : [person(holder).shouting, person(owner).pressing]
@@ -41,48 +43,43 @@ export const createRecord = (saved?: SavedRecord) => {
   return {
     people,
     gauges,
-    keyPairs: keys,
+    keyPairs,
     /** How many orders someone shouted, and carried out, successfully. */
-    totals: (id: string) => ({
-      shouted: people.get(id)?.shouting.done ?? 0,
-      handled: people.get(id)?.pressing.done ?? 0
+    totals: (id: Id) => ({
+      shouted: find(id)?.shouting.done ?? 0,
+      handled: find(id)?.pressing.done ?? 0
     }),
-    save: (): SavedRecord => ({
-      people: [...people], gauges: [...gauges.values()], keyPairs: [...keys.values()]
-    }),
-    done(order: Order) {
-      for (const tally of tallies(order)) {
+    done(job: Job<Id>) {
+      for (const tally of tallies(job)) {
         tally.done++
-        tally.share += order.elapsed / order.allowed
-        if (!tally.best || order.elapsed < tally.best.seconds) {
-          tally.best = {name: order.control.name, seconds: order.elapsed}
+        tally.share += job.elapsed / job.allowed
+        if (!tally.best || job.elapsed < tally.best.seconds) {
+          tally.best = {name: job.control.name, seconds: job.elapsed}
         }
       }
     },
-    missed(order: Order) {
-      for (const tally of tallies(order)) {
+    missed(job: Job<Id>) {
+      for (const tally of tallies(job)) {
         tally.missed++
-        tally.lastMissed = order.control.name
+        tally.lastMissed = job.control.name
       }
     },
-    stray: (id: string) => void person(id).strays++,
-    gauge(watcher: string, nudger: string, quality: number, dt: number) {
-      const id = gaugeId([watcher, nudger])
-      const pair = gauges.get(id) ?? {players: [watcher, nudger], time: 0, total: 0}
+    stray: (id: Id) => void person(id).strays++,
+    gauge(watcher: Id, nudger: Id, quality: number, dt: number) {
+      let pair = gauges.find(({players}) => players[0] === watcher && players[1] === nudger)
+      if (!pair) gauges.push((pair = {players: [watcher, nudger], time: 0, total: 0}))
       pair.time += dt
       pair.total += quality * dt
-      gauges.set(id, pair)
     },
-    keys(players: [string, string], together: boolean) {
-      const id = keysId(players)
-      const pair = keys.get(id) ?? {players, done: 0, failed: 0}
+    keys(players: [Id, Id], together: boolean) {
+      let pair = keyPairs.find(pair => players.every(id => pair.players.includes(id)))
+      if (!pair) keyPairs.push((pair = {players: [...players], done: 0, failed: 0}))
       together ? pair.done++ : pair.failed++
-      keys.set(id, pair)
     }
   }
 }
 
-export type CrewRecord = ReturnType<typeof createRecord>
+export type CrewRecord<Id = string> = ReturnType<typeof createRecord<Id>>
 
 const MAX_AWARDS = 3
 /** One lucky press isn't a talent, nor one slip a scandal. */
@@ -107,12 +104,12 @@ const TITLES = {
   badKeys: ['Two Left Hands, Jointly Held', 'The Awkward Handshake']
 }
 
-export const giveAwards = (
-  {people, gauges, keyPairs}: CrewRecord,
-  nameOf: (id: string) => string,
+export const giveAwards = <Id>(
+  {people, gauges, keyPairs}: CrewRecord<Id>,
+  nameOf: (id: Id) => string,
   random: Random
-): Award[] => {
-  type Nominee = {ids: string[]; award: keyof typeof TITLES; why: string}
+): Award<Id>[] => {
+  type Nominee = {ids: Id[]; award: keyof typeof TITLES; why: string}
   const good: Nominee[] = []
   const bad: Nominee[] = []
 
@@ -143,7 +140,7 @@ export const giveAwards = (
   nominate(bad, 'stray', p => p.strays >= 6 && p.strays > p.pressing.done, p => p.strays, ({strays}) =>
     `Operated ${strays} controls that nobody had asked for.`)
 
-  for (const {players, time, total} of gauges.values()) {
+  for (const {players, time, total} of gauges) {
     if (time < 10 || players[0] === players[1]) continue
     const quality = total / time
     if (quality >= 0.55) {
@@ -152,7 +149,7 @@ export const giveAwards = (
       bad.push({ids: players, award: 'badGauge', why: 'Between them, steered the submarine upwards.'})
     }
   }
-  for (const {players, done, failed} of keyPairs.values()) {
+  for (const {players, done, failed} of keyPairs) {
     if (done && !failed) {
       good.push({ids: players, award: 'goodKeys', why: 'Turned their keys as one, first time.'})
     } else if (failed >= 2) {
@@ -166,8 +163,8 @@ export const giveAwards = (
   while (praise.length || ridicule.length) {
     queue.push(...praise.splice(0, 1), ...ridicule.splice(0, 1))
   }
-  const honoured = new Set<string>()
-  const awards: Award[] = []
+  const honoured = new Set<Id>()
+  const awards: Award<Id>[] = []
   for (const {ids, award, why} of queue) {
     if (awards.length === MAX_AWARDS || ids.some(id => honoured.has(id))) continue
     ids.forEach(id => honoured.add(id))
@@ -192,12 +189,12 @@ const HONOURS = {
 const MAX_HONOURS = 5
 
 /** Awards for the whole game. Unlike a level's, these always find somebody. */
-export const giveHonours = (
-  {people, gauges, keyPairs}: CrewRecord,
-  nameOf: (id: string) => string,
+export const giveHonours = <Id>(
+  {people, gauges, keyPairs}: CrewRecord<Id>,
+  nameOf: (id: Id) => string,
   random: Random
-): Award[] => {
-  type Honour = {award: keyof typeof HONOURS; nominees: {ids: string[]; score: number; why: string}[]}
+): Award<Id>[] => {
+  type Honour = {award: keyof typeof HONOURS; nominees: {ids: Id[]; score: number; why: string}[]}
   const plural = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`
   const each = (
     award: keyof typeof HONOURS,
@@ -210,8 +207,8 @@ export const giveHonours = (
       .filter(([, person]) => qualifies(person))
       .map(([id, person]) => ({ids: [id], score: score(person), why: why(person)}))
   })
-  const steady = [...gauges.values()].filter(({time, players}) => time >= 20 && players[0] !== players[1])
-  const quality = ({total, time}: Pair) => total / time
+  const steady = gauges.filter(({time, players}) => time >= 20 && players[0] !== players[1])
+  const quality = ({total, time}: Pair<Id>) => total / time
 
   const praise: Honour[] = [
     each('workhorse', p => p.pressing.done >= 3, p => p.pressing.done, p =>
@@ -223,7 +220,7 @@ export const giveHonours = (
     {award: 'steady', nominees: steady.filter(pair => quality(pair) > 0.4).map(pair => ({
       ids: pair.players, score: quality(pair), why: 'Whatever sank us, it wasn’t their gauge.'
     }))},
-    {award: 'inSync', nominees: [...keyPairs.values()].filter(({done, failed}) => done > failed).map(pair => ({
+    {award: 'inSync', nominees: keyPairs.filter(({done, failed}) => done > failed).map(pair => ({
       ids: pair.players, score: pair.done, why: `Turned their keys together ${plural(pair.done, 'time')}. Have they considered figure skating?`
     }))}
   ]
@@ -239,7 +236,7 @@ export const giveHonours = (
     {award: 'wobbly', nominees: steady.filter(pair => quality(pair) < 0.1).map(pair => ({
       ids: pair.players, score: -quality(pair), why: 'The needle never knew a moment’s peace.'
     }))},
-    {award: 'outOfSync', nominees: [...keyPairs.values()].filter(({done, failed}) => failed > done).map(pair => ({
+    {award: 'outOfSync', nominees: keyPairs.filter(({done, failed}) => failed > done).map(pair => ({
       ids: pair.players, score: pair.failed, why: `Failed to turn two keys at once, ${plural(pair.failed, 'time')}.`
     }))}
   ]
@@ -247,8 +244,8 @@ export const giveHonours = (
   const queue: Honour[] = []
   const [good, bad] = [shuffle(praise, random), shuffle(blame, random)]
   while (good.length || bad.length) queue.push(...bad.splice(0, 1), ...good.splice(0, 1))
-  const honoured = new Set<string>()
-  const awards: Award[] = []
+  const honoured = new Set<Id>()
+  const awards: Award<Id>[] = []
   for (const {award, nominees} of queue) {
     if (awards.length === MAX_HONOURS) break
     // It goes to whoever deserves it most, or not at all: an award for the

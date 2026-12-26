@@ -1,0 +1,131 @@
+// The whole of a game, as plain data: a copy of it is all another phone needs to
+// carry on. So nothing in it is shared, or matters for being the same object.
+import type {Award, RecordData} from './awards.ts'
+import type {GaugeInfo, Panel} from './protocol.ts'
+import {TUNING} from './tuning.ts'
+import type {GaugeStyle, Kind, Topic} from './widgets/index.ts'
+
+/** A phone, as the network knows it. Reloading the page gives it a new one. */
+export type PlayerId = string
+/** A player's place in the game, which is theirs for the whole of it. */
+export type SeatId = number
+
+export type Seat = {
+  id: SeatId
+  /** The phone now playing it, or that last did. */
+  occupant: PlayerId
+  /** What they've practised, and the level they first did. */
+  learnt: Partial<Record<Topic, number>>
+  /** Its phone has since gone back to an older seat, so this one is nobody's. */
+  spare?: true
+}
+
+/** A time limit that's running. */
+export type Countdown = {allowed: number; elapsed: number}
+
+export const countdown = (allowed: number): Countdown => ({allowed, elapsed: 0})
+/** Later than it looks on the screen, to be kind to slow networks. */
+export const expired = ({allowed, elapsed}: Countdown) => elapsed > allowed + TUNING.grace
+export const msLeft = ({allowed, elapsed}: Countdown) => Math.max(0, allowed - elapsed) * 1000
+
+/** An order to shout, for a control on `owner`'s panel. */
+export type OrderTask = Countdown & {
+  t: 'order'
+  owner: SeatId
+  /** Its ID, on that panel. */
+  control: string
+  value: string
+  /** Counts the level's orders, so that they're dealt with in the order they were given. */
+  nth: number
+}
+
+/** What a seat is doing. It can only be doing one thing at a time. */
+export type Task =
+  /** `wait` is how many seconds until their next order. */
+  | {t: 'rest'; wait: number}
+  | OrderTask
+  /** Turning their dive key: see `Level.keys`. */
+  | {t: 'key'}
+
+export const rest = (wait: number): Task => ({t: 'rest', wait})
+
+/** A seat's part in one level. */
+export type Dealt = {
+  seat: SeatId
+  panel: Panel
+  /** What to practise before the level begins. */
+  lessons: Topic[]
+  ready: boolean
+  task: Task
+}
+/** One with an order to shout. */
+export type Holding = Dealt & {task: OrderTask}
+export const isHolding = (dealt: Dealt): dealt is Holding => dealt.task.t === 'order'
+
+export type Gauge = GaugeInfo & {
+  watcher: SeatId
+  nudger: SeatId
+  value: number
+  speed: number
+}
+/** A go at the dive keys, which takes two. */
+export type Keys = {
+  players: [SeatId, SeatId]
+  /**
+   * Null while they finish what they're doing, getting nothing new. Once both
+   * are free, their task is the key and they share this.
+   */
+  turning: (Countdown & {first: {seat: SeatId; at: number} | null}) | null
+}
+
+/** The level under way. A new one is a new object, so nothing is left over from the last. */
+export type Level = {
+  number: number
+  phase: 'drill' | 'intro' | 'play' | 'over'
+  /** Those dealt in, in the order they were, whether or not they're still around. */
+  crew: Dealt[]
+  introLeft: number
+  hull: number
+  progress: number
+  goal: number
+  boost: number
+  /** How many orders have been given. */
+  given: number
+  recent: string[]
+  gauges: Gauge[]
+  keys: Keys | null
+  keysIn: number
+  record: RecordData<SeatId>
+}
+
+/** What outlasts a level. */
+export type Career = {
+  /** Never removed, so that anyone can come back. A seat's ID is its place in the list. */
+  seats: Seat[]
+  timesDealt: Partial<Record<Kind, number>>
+  gaugesDealt: Partial<Record<GaugeStyle, number>>
+  /** What was left of the hull after each level so far. */
+  hulls: number[]
+  /** On the level before this one. */
+  lastReport: {level: number; awards: Award<SeatId>[]} | null
+  /** Who did what over the whole game. This level's is with the level. */
+  record: RecordData<SeatId>
+}
+
+export type Game = Career & {level: Level}
+
+export const seatOf = ({seats}: Career, player: PlayerId) =>
+  seats.find(({occupant, spare}) => occupant === player && !spare)
+
+/** Their seat, which is a new one if they've never had one. */
+export const takeSeat = (career: Career, player: PlayerId): Seat => {
+  let seat = seatOf(career, player)
+  if (!seat) career.seats.push((seat = {id: career.seats.length, occupant: player, learnt: {}}))
+  return seat
+}
+
+export const has = ({learnt}: Seat, topic: Topic) => learnt[topic] !== undefined
+
+export const learn = ({learnt}: Seat, topics: Topic[], level: number) => {
+  for (const topic of topics) learnt[topic] ??= level
+}

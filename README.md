@@ -95,7 +95,9 @@ next level.
 To try out later mechanics, start at any level by adding `?level=5` to the
 address before making or joining a room.
 
-- **Difficulty:** `TUNING` in `src/game/host.ts`.
+- **Rules:** `src/game/host.ts`. What it knows of a game is in `state.ts`, and how
+  a level is dealt in `deal.ts`.
+- **Difficulty:** `TUNING` in `src/game/tuning.ts`.
 - **Widgets:** everything that players operate has a file in `src/game/widgets/`
   holding its rules, how it looks and responds, its drill and its
   demonstration, all to the interface in `widget.ts`. Adding one means writing a

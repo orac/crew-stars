@@ -361,7 +361,7 @@ test('a copied game keeps its panels, settings, progress and hull', () => {
   const value = fader.options.find(option => option !== fader.state)!
   first.receive('b', {t: 'act', control: fader.id, value})
   const saved = first.save()
-  assert.ok(saved.hull < 100)
+  assert.ok(saved.level.hull < 100)
 
   const second = createHost((to, message) => sent.push({to, message}), nameOf, seeded(13))
   second.takeOver(JSON.parse(JSON.stringify(saved)), ['b', 'c'])
@@ -369,7 +369,8 @@ test('a copied game keeps its panels, settings, progress and hull', () => {
   assert.equal(panel.controls.find(({id}) => id === fader.id)!.state, value)
   assert.deepEqual(panel.controls.map(({name}) => name), panels.get('b')!.controls.map(({name}) => name))
   const later = second.save()
-  assert.deepEqual([later.hull, later.progress, later.level], [saved.hull, saved.progress, 1])
+  assert.deepEqual(
+    [later.level.hull, later.level.progress, later.level.number], [saved.level.hull, saved.level.progress, 1])
   assert.ok(sent.every(({to}) => to !== 'a'))
 
   // The old host comes back, and gets its own panel.
@@ -687,8 +688,8 @@ const nudging = (wanted: (style: NudgerInfo['style']) => boolean) => {
     const state = () => {
       const saved = host.save()
       return {
-        at: saved.panels.find(([id]) => id === player)![1].nudger!.at,
-        value: saved.gauges.find(({id}) => id === nudger!.id)!.value
+        at: saved.level.crew.find(({seat}) => saved.seats[seat].occupant === player)!.panel.nudger!.at,
+        value: saved.level.gauges.find(({id}) => id === nudger!.id)!.value
       }
     }
     const send = (move: Move) => host.receive(player, {t: 'nudge', gauge: nudger!.id, ...move})
@@ -817,6 +818,16 @@ const session = (seed: number) => {
   return {sent, send, host, wait, levels, got}
 }
 
+/** What has been saved of what a phone's player has learnt, if anything. */
+const learntBy = (host: ReturnType<typeof createHost>, player: string) =>
+  host.save().seats.find(({occupant, spare}) => occupant === player && !spare)?.learnt
+
+/** The phones of those dealt into the level. */
+const dealtIn = (host: ReturnType<typeof createHost>) => {
+  const {seats, level} = host.save()
+  return level.crew.map(({seat}) => seats[seat].occupant)
+}
+
 /** `a` and `b` are playing level 4, with a hull and report behind them, and `c` is waiting. */
 const underway = (phase: 'drill' | 'intro' | 'play') => {
   const game = session(8)
@@ -861,13 +872,14 @@ for (const phase of ['drill', 'intro', 'play'] as const) {
     assert.deepEqual(levels('c').map(({level, report}) => [level, report]), [[4, null]])
     assert.ok(sent.every(({to, message}) => to === 'c' && message.t !== 'dive'))
     const saved = host.save()
-    assert.deepEqual([saved.level, saved.hulls, saved.hull, saved.progress], [4, [90, 80, 70], 100, 0])
+    const {number, hull, progress} = saved.level
+    assert.deepEqual([number, saved.hulls, hull, progress], [4, [90, 80, 70], 100, 0])
 
     // The old crew are newcomers now, but haven't forgotten anything.
     host.setPresent(['a', 'c'])
     assert.ok(got('a', 'busy'))
     assert.equal(levels('a').length, 0)
-    assert.ok(host.save().learnt.some(([player]) => player === 'a'))
+    assert.ok(Object.keys(learntBy(host, 'a')!).length)
   })
 
   test(`a crew that briefly drops out during the ${phase} keeps its level`, () => {
@@ -879,12 +891,14 @@ for (const phase of ['drill', 'intro', 'play'] as const) {
       wait(TUNING.abandonedAfter - 1)
       // Nothing moves on while they're away.
       const away = host.save()
-      assert.deepEqual([away.phase, away.hull, away.progress], [before.phase, before.hull, before.progress])
+      assert.deepEqual(
+        [away.level.phase, away.level.hull, away.level.progress],
+        [before.level.phase, before.level.hull, before.level.progress])
       assert.ok(!sent.some(({to}) => to === 'c'))
       host.setPresent(['a', 'b', 'c'])
       wait(0.1)
     }
-    assert.deepEqual(host.save().panels.map(([player]) => player), ['a', 'b'])
+    assert.deepEqual(dealtIn(host), ['a', 'b'])
     assert.ok(sent.every(({to, message}) => to !== 'c' || message.t === 'busy'))
   })
 }
@@ -905,12 +919,12 @@ test('reloading after your level was dealt away keeps what you learnt', () => {
   const {host, wait} = underway('play')
   host.setPresent(['c'])
   wait(TUNING.abandonedAfter + 1)
-  const learnt = (player: string) => host.save().learnt.find(([id]) => id === player)?.[1]
-  const before = learnt('a')!
+  const before = learntBy(host, 'a')!
+  assert.ok(Object.keys(before).length)
   host.setPresent(['c', 'again'])
   host.rejoin('a', 'again')
-  assert.deepEqual(learnt('again'), before)
-  assert.equal(learnt('a'), undefined)
+  assert.deepEqual(learntBy(host, 'again'), before)
+  assert.equal(learntBy(host, 'a'), undefined)
 })
 
 test('the count of those still drilling keeps up with who is here', () => {
@@ -932,4 +946,78 @@ test('the count of those still drilling keeps up with who is here', () => {
   assert.equal(count('a'), 1)
   host.receive('b', {t: 'drilled', level: 1})
   assert.equal(count('a'), 0)
+})
+
+/** A game with a bit of everything in it: orders, gauges and dive keys. */
+const busy = () => {
+  const game = session(3)
+  const {host, sent, wait} = game
+  const crew = ['a', 'b', 'c', 'd']
+  host.setPresent(crew)
+  host.start(9)
+  // Everyone has met the dive key before, so it comes round early.
+  const saved = host.save()
+  for (const {learnt} of saved.seats) learnt.keys = 1
+  host.takeOver(saved, crew)
+  for (const id of crew) host.receive(id, {t: 'drilled', level: 9})
+  for (let i = 0; i < 40 && !sent.some(({message}) => message.t === 'key'); i++) wait(1)
+  assert.ok(host.save().level.keys?.turning)
+  assert.ok(host.save().level.crew.some(({task}) => task.t === 'order'))
+  return game
+}
+
+test('a save is a snapshot, of plain data', () => {
+  const {host, wait} = busy()
+  const saved = host.save()
+  assert.deepEqual(saved, JSON.parse(JSON.stringify(saved)))
+  const then = structuredClone(saved)
+  wait(30)
+  assert.notDeepEqual(host.save(), then)
+  assert.deepEqual(saved, then)
+})
+
+test('a new host that loads a save has the same game to save', () => {
+  const {host, send} = busy()
+  const next = createHost(send, nameOf, seeded(4))
+  next.takeOver(JSON.parse(JSON.stringify(host.save())), ['a', 'b', 'c', 'd'])
+  const saved = next.save()
+  const third = createHost(send, nameOf, seeded(5))
+  third.takeOver(JSON.parse(JSON.stringify(saved)), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(third.save(), saved)
+})
+
+test('reloading keeps your awards tally and your gauge', () => {
+  const panels = new Map<string, Panel>()
+  let gauge: number | null = null
+  const host = createHost((to, message) => {
+    if (message.t === 'level') panels.set(to, message.panel)
+    if (message.t === 'status' && to === 'again') gauge = message.gauge
+  }, nameOf, seeded(6))
+  const wait = () => { for (let i = 0; i < 100; i++) host.tick(0.1) }
+  host.setPresent(['a', 'b'])
+  host.start(8)
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 8})
+  wait()
+  const [watcher] = [...panels].find(([, panel]) => panel.gauge)!
+  const other = watcher === 'a' ? 'b' : 'a'
+  // Something nobody asked for, to have something in the tally.
+  const {id, options} = panels.get(watcher)!.controls.find(({kind}) => kind === 'actions')!
+  for (const value of options) host.receive(watcher, {t: 'act', control: id, value})
+  const tally = () => {
+    const {seats, record} = host.save()
+    const seat = seats.find(({occupant}) => occupant === watcher || occupant === 'again')!.id
+    return {seat, person: record.people.find(([id]) => id === seat)?.[1]}
+  }
+  const before = tally()
+  assert.ok(before.person)
+
+  host.setPresent([other])
+  host.rejoin(watcher, 'again')
+  host.setPresent([other, 'again'])
+  assert.deepEqual(tally(), before)
+  assert.deepEqual(panels.get('again')!.gauge, panels.get(watcher)!.gauge)
+  wait()
+  assert.equal(typeof gauge, 'number')
+  const saved = host.save()
+  assert.equal(saved.seats[saved.level.gauges[0].watcher].occupant, 'again')
 })

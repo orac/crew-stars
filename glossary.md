@@ -19,6 +19,10 @@ differ, or where it helps to know what to search for.
   all stopped by it. Not holding isn't one, as they can see that for themselves.
 - **Depth**: how a level is presented to players, in fathoms. Level 6 is "1,000
   fathoms". See `src/game/depths.ts`.
+- **Seat**: a player's place in a voyage, with what they've learnt, kept even while
+  they're away. The **occupant** is the phone playing it, which changes if they
+  reload the page. The game deals in seats; only its edges deal in phones. (The
+  phone's own memory of who it was, in `game.ts`, is also called `seat`.)
 - **Crew**: the players in a level: those **dealt** a panel for it, whether or
   not they're still around. How many there are sets its goal and damage.
 - **Present** and **active**: present is anyone the host can hear, in the crew or
@@ -33,6 +37,10 @@ differ, or where it helps to know what to search for.
 
 ## Orders and controls
 
+- **Task**: what someone in the crew is doing: resting before the next order, holding
+  an order, or turning their dive key. Never two at once. Orders and dive keys run
+  against a **countdown**, and end `done`, `missed` or `void`, the last being
+  nobody's fault.
 - **Order**: an instruction on one player's screen, such as "Turn the Moist
   Trousers to 4". It's for them to shout, as the control is usually on someone
   else's panel.
@@ -78,7 +86,8 @@ differ, or where it helps to know what to search for.
 - **Boost**: what a gauge does to progress. It's greatest with the needle in the
   middle of the safe zone, and turns negative outside it.
 - **Dive key** (`keys`): a key that briefly takes the place of two players' orders,
-  which they must turn at the same moment. Not a key on a keyboard or keypad.
+  which they must turn at the same moment. Not a key on a keyboard or keypad. The
+  two are picked first, and get nothing new while each finishes their order.
 
 ## Learning
 
@@ -113,7 +122,8 @@ differ, or where it helps to know what to search for.
   nobody who can still hear the old host, and at least half of those it should.
   Everyone sees "Ada is the host now!"
 - **Copy**: the whole state of the game, sent by the host to every other phone about
-  once a second so that any of them could take over.
+  once a second so that any of them could take over. It's one plain object (`Game`,
+  in `src/game/state.ts`), so anything added to that is copied with it.
 - **Term**: a count of changes of host. Messages from an earlier term are ignored.
 - **Reign**: a term and the phone that hosted in it. Where two claim to be host,
   the later term wins, and in the same term whoever goes first.
@@ -132,8 +142,6 @@ differ, or where it helps to know what to search for.
 - **Pulse**: what each phone tells the others about once a second: the latest term
   it knows of, whether it's in a game, whether it can hear the host, and whom it
   was before reloading.
-- **Seat**: a player's place in a game, remembered by their phone so that they get
-  the same panel back after reloading the page.
 - **Mesh**: the layer that passes messages on through a third phone when two can't
   connect directly (`src/mesh.ts`). It knows nothing about the game.
 - **Relay**: a public Nostr server that introduces phones to each other. It carries
