@@ -51,8 +51,16 @@ test('blockers come in order of importance', () => {
 test('the hints say who’s to hold', () => {
   assert.equal(say(facts({crew: ['a']})).text, 'Hold to practise')
   assert.equal(say(facts()).text, 'All hold together')
-  assert.equal(say(facts({holding: ['b']})).text, '⏳ you and Cy')
+  assert.equal(say(facts({holding: ['b']})).text, '⏳ You and Cy')
   assert.equal(say(facts({holding: ['a']})).text, '⏳ Waiting for Bob and Cy to hold')
+})
+
+test('“you” has a capital only where it starts the line', () => {
+  assert.equal(say(facts({crew: ['a', 'b', 'c', 'd', 'e'], holding: ['b']})).text, '⏳ You, Cy and 2 others')
+  const unreached = facts({unreached: [person('b')]})
+  assert.equal(say(unreached).text, '⚠️ Can’t reach Bob')
+  const reports = new Map<string, Trouble[]>([['b', [{kind: 'unreached', people: [person('a')]}]]])
+  assert.equal(say(facts({holding: everyone, reports})).text, '⚠️ Bob can’t reach you')
 })
 
 test('someone connecting or failed is a warning, not a blocker', () => {

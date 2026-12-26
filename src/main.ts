@@ -12,9 +12,11 @@ import {
   type Connection
 } from './net'
 import {createGame, type GameStatus} from './game/game'
+import {pick} from './game/random'
 import {createHold} from './hold'
 import {isOutdated, setUpApp} from './app'
 import {announce, listNames} from './readiness'
+import {read, write} from './storage'
 
 const POLL_MS = 2000
 
@@ -42,12 +44,9 @@ const firstLevel = Math.min(
   Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get('level'))) || 1)
 )
 
-const pick = (options: string[]) =>
-  options[Math.floor(Math.random() * options.length)]
-
 const randomName = () =>
-  `${pick(['Captain', 'Ensign', 'Doctor', 'Bosun', 'Engineer', 'Admiral'])} ` +
-  pick(['Wobble', 'Sprocket', 'Barnacle', 'Biscuit', 'Halibut', 'Fader', 'Kelp'])
+  `${pick(['Captain', 'Ensign', 'Doctor', 'Bosun', 'Engineer', 'Admiral'], Math.random)} ` +
+  pick(['Wobble', 'Sprocket', 'Barnacle', 'Biscuit', 'Halibut', 'Fader', 'Kelp'], Math.random)
 
 const roomUrl = (code: string) => {
   const url = new URL(location.href)
@@ -72,6 +71,93 @@ const span = (className: string, text: string) => {
 /** Leaving alone what hasn't changed, so that screen readers don't repeat it. */
 const setText = (element: HTMLElement, text: string) => {
   if (element.textContent !== text) element.textContent = text
+}
+
+/** How often to try again when this phone loses everyone. They may just have left. */
+const RETRIES = 3
+
+/** Reconnecting: when asked to, and by itself if this phone loses everyone. */
+const createReconnector = (connection: Connection, changed: () => void) => {
+  let busy = false
+  let retriesLeft = 0
+  let lonelySince = performance.now()
+  let lastRetry = -Infinity
+
+  const retry = async () => {
+    if (busy) return
+    busy = true
+    lastRetry = performance.now()
+    changed()
+    await connection.reconnect()
+    busy = false
+    changed()
+  }
+
+  /** To be called every so often, and with `soon` when the network changes. */
+  const check = (soon = false) => {
+    const now = performance.now()
+    if (connection.mesh.peers().length) {
+      retriesLeft = RETRIES
+      lonelySince = now
+      return
+    }
+    if (!retriesLeft) return
+    if (!soon && (now - lonelySince < 5000 || now - lastRetry < 30_000)) return
+    retriesLeft--
+    void retry()
+  }
+
+  return {retry, check, busy: () => busy}
+}
+
+/** Says who is on another version of the game, and finds out whether it's this phone that's behind. */
+const createVersionCheck = (changed: () => void) => {
+  let outdated: boolean | null | undefined
+  let checkedFor = ''
+  let stopped = false
+
+  const check = (strangers: {id: string}[]) => {
+    const key = strangers.map(({id}) => id).sort().join()
+    if (key === checkedFor) return
+    checkedFor = key
+    if (!key) return void (outdated = undefined)
+    void isOutdated().then(result => {
+      if (stopped || key !== checkedFor) return
+      outdated = result
+      changed()
+    })
+  }
+
+  const show = (names: string[]) => {
+    const notice = $('versions')
+    notice.hidden = !names.length
+    if (!names.length) return
+    const who = listNames(names)
+    const has = names.length > 1 ? 'have' : 'has'
+    setText(
+      $('versions-text'),
+      outdated
+        ? 'This phone has an old version of the game.'
+        : outdated === false
+          ? `${who} ${has} an old version of the game. Ask them to reload the page.`
+          : `${who} ${has} a different version of the game. You should all reload the page.`
+    )
+    // Only ever by hand: reloading leaves the room.
+    $('reload').hidden = outdated !== true && outdated !== null
+  }
+
+  return {
+    update: (strangers: {id: string; name: string}[]) => {
+      check(strangers)
+      show(strangers.map(({name}) => name))
+    },
+    /** Whether it's this phone that's behind, if we know. */
+    outdated: () => outdated,
+    stop: () => {
+      stopped = true
+      $('versions').hidden = true
+    }
+  }
 }
 
 const startSession = (connection: Connection, code: string): Session => {
@@ -103,65 +189,24 @@ const startSession = (connection: Connection, code: string): Session => {
 
   const failedNames = () => [...mesh.mute(), ...connection.failed()]
 
+  const reconnector = createReconnector(connection, () => render())
+  const versions = createVersionCheck(() => render())
+
   const hold = createHold(mesh, startButton, firstLevel, {
     facts: () => ({
       waiting: gameStatus === 'waiting',
       // Trystero also keeps trying for better routes, which isn't worth a mention.
       connecting:
-        retrying ||
+        reconnector.busy() ||
         (mesh.peers().every(peer => mesh.via(peer) === null) &&
           !mesh.unreached().length &&
           !failedNames().length &&
           connection.isConnecting()),
-      failed: retrying ? [] : failedNames()
+      failed: reconnector.busy() ? [] : failedNames()
     }),
     change: () => render(),
     start: game.start
   })
-
-  let retrying = false
-  const retry = async () => {
-    if (retrying) return
-    retrying = true
-    lastRetry = performance.now()
-    render()
-    await connection.reconnect()
-    retrying = false
-    render()
-  }
-
-  /** Whether this phone is the one behind, if another is on a different version. */
-  let outdated: boolean | null | undefined
-  let checkedFor = ''
-  const checkVersions = (strangers: {id: string}[]) => {
-    const key = strangers.map(({id}) => id).sort().join()
-    if (key === checkedFor) return
-    checkedFor = key
-    if (!key) return void (outdated = undefined)
-    void isOutdated().then(result => {
-      if (stopped || key !== checkedFor) return
-      outdated = result
-      render()
-    })
-  }
-
-  const showVersions = (names: string[]) => {
-    const notice = $('versions')
-    notice.hidden = !names.length
-    if (!names.length) return
-    const who = listNames(names)
-    const has = names.length > 1 ? 'have' : 'has'
-    setText(
-      $('versions-text'),
-      outdated
-        ? 'This phone has an old version of the game.'
-        : outdated === false
-          ? `${who} ${has} an old version of the game. Ask them to reload the page.`
-          : `${who} ${has} a different version of the game. You should all reload the page.`
-    )
-    // Only ever by hand: reloading leaves the room.
-    $('reload').hidden = outdated !== true && outdated !== null
-  }
 
   type Row = {
     name: string
@@ -179,9 +224,9 @@ const startSession = (connection: Connection, code: string): Session => {
       }
     })
     for (const {name} of mesh.mismatched()) {
-      rows.push({name, link: outdated === false ? 'old version' : 'other version', state: 'stranger'})
+      rows.push({name, link: versions.outdated() === false ? 'old version' : 'other version', state: 'stranger'})
     }
-    if (retrying) return [...rows, {name: 'Everyone else', link: 'reconnecting…', state: 'pending'}]
+    if (reconnector.busy()) return [...rows, {name: 'Everyone else', link: 'reconnecting…', state: 'pending'}]
     for (const peer of mesh.unreached()) rows.push({name: nameOf(peer), link: '', state: 'failed'})
     for (const name of failedNames()) rows.push({name: name || 'Someone', link: '', state: 'failed'})
     if (hold.readiness().warnings.some(({kind}) => kind === 'connecting')) {
@@ -194,8 +239,7 @@ const startSession = (connection: Connection, code: string): Session => {
   const render = () => {
     const peers = mesh.peers()
     const strangers = mesh.mismatched()
-    checkVersions(strangers)
-    showVersions(strangers.map(({name}) => name))
+    versions.update(strangers)
     const rows = crewRows()
     const pending = rows.filter(({state}) => state === 'pending' || state === 'failed')
     startButton.disabled = gameStatus === 'waiting'
@@ -209,7 +253,7 @@ const startSession = (connection: Connection, code: string): Session => {
       crew: peers.length + 1,
       holding: hold.isHolding(self),
       countdown: hold.countdown(),
-      outdated
+      outdated: versions.outdated()
     })
     setText($('start-hint'), text)
     setText($('start-detail'), detail)
@@ -237,7 +281,7 @@ const startSession = (connection: Connection, code: string): Session => {
           button.type = 'button'
           button.className = 'cap amber retry'
           button.textContent = '↻ Retry'
-          button.addEventListener('click', retry)
+          button.addEventListener('click', reconnector.retry)
           row.append(button)
         }
         return row
@@ -259,24 +303,6 @@ const startSession = (connection: Connection, code: string): Session => {
     if (mesh.peers().includes(peer)) links.set(peer, link)
   }
 
-  /** How often to try again when this phone loses everyone. They may just have left. */
-  const RETRIES = 3
-  let retriesLeft = 0
-  let lonelySince = performance.now()
-  let lastRetry = -Infinity
-  const recover = (soon = false) => {
-    const now = performance.now()
-    if (mesh.peers().length) {
-      retriesLeft = RETRIES
-      lonelySince = now
-      return
-    }
-    if (!retriesLeft) return
-    if (!soon && (now - lonelySince < 5000 || now - lastRetry < 30_000)) return
-    retriesLeft--
-    void retry()
-  }
-
   const poll = async () => {
     const {open, total} = relayStatus()
     $('relays').textContent = `Matchmaking relays connected: ${open} of ${total}`
@@ -290,7 +316,7 @@ const startSession = (connection: Connection, code: string): Session => {
   let stopped = false
   let polling = false
   const timer = setInterval(async () => {
-    recover()
+    reconnector.check()
     // Pings to a phone that has gone quiet can take a long time to give up.
     if (polling) return
     polling = true
@@ -298,7 +324,7 @@ const startSession = (connection: Connection, code: string): Session => {
   }, POLL_MS)
 
   // Dropping a VPN or changing Wi-Fi kills connections without a word.
-  const networkChanged = () => recover(true)
+  const networkChanged = () => reconnector.check(true)
   const network = (navigator as {connection?: EventTarget}).connection
   addEventListener('online', networkChanged)
   network?.addEventListener('change', networkChanged)
@@ -313,7 +339,7 @@ const startSession = (connection: Connection, code: string): Session => {
   errorText.textContent = ''
   render()
 
-  $('reconnect').onclick = retry
+  $('reconnect').onclick = reconnector.retry
   $('reload').onclick = () => location.reload()
 
   return {
@@ -323,7 +349,7 @@ const startSession = (connection: Connection, code: string): Session => {
       removeEventListener('online', networkChanged)
       network?.removeEventListener('change', networkChanged)
       hold.destroy()
-      $('versions').hidden = true
+      versions.stop()
       game.destroy()
       gameView.hidden = true
       document.body.classList.remove('playing')
@@ -358,11 +384,7 @@ const enterRoom = async (code: string) => {
 
   const name = nameInput.value.trim() || randomName()
   nameInput.value = name
-  try {
-    localStorage.setItem('name', name)
-  } catch {
-    // Storage can be blocked; the name just won't be remembered.
-  }
+  write('localStorage', 'name', name)
 
   if (entering) return
   entering = true
@@ -423,10 +445,5 @@ codeInput.addEventListener('input', () => {
 $('leave').addEventListener('click', leaveRoom)
 addEventListener('hashchange', readLink)
 
-try {
-  nameInput.value = localStorage.getItem('name') ?? ''
-} catch {
-  // As above.
-}
-nameInput.value ||= randomName()
+nameInput.value = read('localStorage', 'name') || randomName()
 readLink()

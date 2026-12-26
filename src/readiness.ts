@@ -142,7 +142,10 @@ export const announce = (
       const {waiting} = blocker
       if (holding) return `⏳ Waiting for ${list(waiting)} to hold`
       if (crew === 1) return 'Hold to practise'
-      return waiting.length === crew ? 'All hold together' : `⏳ ${list(waiting)}`
+      if (waiting.length === crew) return 'All hold together'
+      // "You" wants a capital if it starts the line.
+      const names = waiting.map((peer, i) => (peer === self ? (i ? 'you' : 'You') : nameOf(peer)))
+      return `⏳ ${listNames(names)}`
     }
     const {by} = blocker
     if (blocker.kind === 'game') {

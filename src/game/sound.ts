@@ -1,6 +1,9 @@
 let context: AudioContext | null = null
 let muted = false
-/** For demonstrations, as a roomful of them would be a racket. */
+/**
+ * For demonstrations, as a roomful of them would be a racket. Sounds already
+ * playing carry on, as they're real.
+ */
 export const setMuted = (value: boolean) => void (muted = value)
 
 // Browsers only allow sound after a touch, so wake up on every one until it takes.
@@ -10,120 +13,122 @@ globalThis.addEventListener?.('pointerdown', () => {
   if (context.state !== 'running') void context.resume()
 })
 
+/** Builds a sound to start `delay` seconds from now, if there's anyone to hear it. */
+const play = (delay: number, build: (start: number) => void) => {
+  if (!muted && context?.state === 'running') build(context.currentTime + delay)
+}
+
+// What sounds are made of. Only for use inside `play`.
+
+/** Seconds after the start, the value to be at then, and how to get there: by default, in a jump. */
+type Point = [at: number, value: number, curve?: 'linear' | 'exponential']
+/** A value that holds, or an envelope through a series of points. */
+type Value = number | Point[]
+
+const RAMPS = {linear: 'linearRampToValueAtTime', exponential: 'exponentialRampToValueAtTime'} as const
+
+const set = (param: AudioParam, value: Value, start: number) => {
+  if (typeof value === 'number') param.value = value
+  else {
+    for (const [at, to, curve] of value) param[curve ? RAMPS[curve] : 'setValueAtTime'](to, start + at)
+  }
+}
+
+const amplifier = (level: Value, start: number, into: AudioNode = context!.destination) => {
+  const gain = context!.createGain()
+  set(gain.gain, level, start)
+  gain.connect(into)
+  return gain
+}
+
+const filter = (type: BiquadFilterType, frequency: Value, start: number, into: AudioNode) => {
+  const node = context!.createBiquadFilter()
+  node.type = type
+  set(node.frequency, frequency, start)
+  node.connect(into)
+  return node
+}
+
+const voice = (type: OscillatorType, frequency: Value, start: number, seconds: number, into: AudioNode) => {
+  const oscillator = context!.createOscillator()
+  oscillator.type = type
+  set(oscillator.frequency, frequency, start)
+  oscillator.connect(into)
+  oscillator.start(start)
+  oscillator.stop(start + seconds)
+}
+
+/** White noise that dies away, the faster the higher `decay`. */
+const noise = (seconds: number, decay: number, start: number, into: AudioNode) => {
+  const length = Math.floor(context!.sampleRate * seconds)
+  const buffer = context!.createBuffer(1, length, context!.sampleRate)
+  const samples = buffer.getChannelData(0)
+  for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / length) ** decay
+  const source = context!.createBufferSource()
+  source.buffer = buffer
+  source.connect(into)
+  source.start(start)
+}
+
+// The sounds themselves.
+
 export const tone = (
   frequency: number,
   seconds = 0.15,
   type: OscillatorType = 'triangle',
   delay = 0
-) => {
-  if (muted || context?.state !== 'running') return
-  const start = context.currentTime + delay
-  const oscillator = context.createOscillator()
-  const gain = context.createGain()
-  oscillator.type = type
-  oscillator.frequency.value = frequency
-  gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.exponentialRampToValueAtTime(0.2, start + 0.01)
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds)
-  oscillator.connect(gain).connect(context.destination)
-  oscillator.start(start)
-  oscillator.stop(start + seconds)
-}
+) =>
+  play(delay, start => {
+    const envelope = amplifier([[0, 0.0001], [0.01, 0.2, 'exponential'], [seconds, 0.0001, 'exponential']], start)
+    voice(type, frequency, start, seconds, envelope)
+  })
 
 export const tick = () => tone(880, 0.04, 'square')
 export const success = () => [523, 659, 784].forEach((f, i) => tone(f, 0.12, 'triangle', i * 0.07))
 export const failure = () => [220, 155].forEach((f, i) => tone(f, 0.25, 'sawtooth', i * 0.15))
 
 /** A mechanical thunk: a snap of filtered noise over a low knock. */
-export const clunk = () => {
-  if (muted || context?.state !== 'running') return
-  const start = context.currentTime
-  const length = Math.floor(context.sampleRate * 0.04)
-  const buffer = context.createBuffer(1, length, context.sampleRate)
-  const samples = buffer.getChannelData(0)
-  for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3
-  const noise = context.createBufferSource()
-  noise.buffer = buffer
-  const filter = context.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.value = 1800
-  const gain = context.createGain()
-  gain.gain.value = 0.7
-  noise.connect(filter).connect(gain).connect(context.destination)
-  noise.start(start)
-  tone(110, 0.06, 'sine')
-}
+export const clunk = () =>
+  play(0, start => {
+    noise(0.04, 3, start, filter('bandpass', 1800, start, amplifier(0.7, start)))
+    tone(110, 0.06, 'sine')
+  })
 
 /** One whoop of the klaxon. It gets higher as `urgency` goes from 0 to 1. */
-export const klaxon = (urgency: number) => {
-  if (muted || context?.state !== 'running') return
-  const start = context.currentTime
-  const oscillator = context.createOscillator()
-  const gain = context.createGain()
-  oscillator.type = 'sawtooth'
-  oscillator.frequency.setValueAtTime(330 + 160 * urgency, start)
-  oscillator.frequency.linearRampToValueAtTime(620 + 380 * urgency, start + 0.24)
-  gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.exponentialRampToValueAtTime(0.28, start + 0.02)
-  gain.gain.setValueAtTime(0.28, start + 0.2)
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28)
-  oscillator.connect(gain).connect(context.destination)
-  oscillator.start(start)
-  oscillator.stop(start + 0.28)
-}
+export const klaxon = (urgency: number) =>
+  play(0, start => {
+    const envelope = amplifier(
+      [[0, 0.0001], [0.02, 0.28, 'exponential'], [0.2, 0.28], [0.28, 0.0001, 'exponential']],
+      start
+    )
+    const whoop: Point[] = [[0, 330 + 160 * urgency], [0.24, 620 + 380 * urgency, 'linear']]
+    voice('sawtooth', whoop, start, 0.28, envelope)
+  })
 
 /** A deep underwater boom, from a small pop at 0 to the big one at 1. */
-export const explosion = (size: number, delay = 0) => {
-  if (muted || context?.state !== 'running') return
-  const start = context.currentTime + delay
-  const seconds = 0.6 + 1.6 * size
-  const length = Math.floor(context.sampleRate * seconds)
-  const buffer = context.createBuffer(1, length, context.sampleRate)
-  const samples = buffer.getChannelData(0)
-  for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2.5
-  const noise = context.createBufferSource()
-  noise.buffer = buffer
-  const filter = context.createBiquadFilter()
-  filter.type = 'lowpass'
-  filter.frequency.setValueAtTime(2600, start)
-  filter.frequency.exponentialRampToValueAtTime(90, start + seconds)
-  const gain = context.createGain()
-  gain.gain.value = 0.45 + 0.4 * size
-  noise.connect(filter).connect(gain).connect(context.destination)
-  noise.start(start)
-  // The thump you feel: a sine that drops like a kick drum's.
-  const thump = context.createOscillator()
-  const weight = context.createGain()
-  thump.frequency.setValueAtTime(150, start)
-  thump.frequency.exponentialRampToValueAtTime(32, start + 0.35)
-  weight.gain.setValueAtTime(0.6, start)
-  weight.gain.exponentialRampToValueAtTime(0.0001, start + 0.3 + 0.5 * size)
-  thump.connect(weight).connect(context.destination)
-  thump.start(start)
-  thump.stop(start + 0.3 + 0.5 * size)
-}
+export const explosion = (size: number, delay = 0) =>
+  play(delay, start => {
+    const seconds = 0.6 + 1.6 * size
+    const muffled = filter(
+      'lowpass',
+      [[0, 2600], [seconds, 90, 'exponential']],
+      start,
+      amplifier(0.45 + 0.4 * size, start)
+    )
+    noise(seconds, 2.5, start, muffled)
+    // The thump you feel: a sine that drops like a kick drum's.
+    const length = 0.3 + 0.5 * size
+    const weight = amplifier([[0, 0.6], [length, 0.0001, 'exponential']], start)
+    voice('sine', [[0, 150], [0.35, 32, 'exponential']], start, length, weight)
+  })
 
 /** Tortured metal: two detuned saws sliding down through a resonance. */
-export const groan = (delay = 0) => {
-  if (muted || context?.state !== 'running') return
-  const start = context.currentTime + delay
-  const filter = context.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.Q.value = 7
-  filter.frequency.setValueAtTime(700, start)
-  filter.frequency.linearRampToValueAtTime(260, start + 1.6)
-  const gain = context.createGain()
-  gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.exponentialRampToValueAtTime(0.5, start + 0.3)
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.6)
-  filter.connect(gain).connect(context.destination)
-  for (const frequency of [96, 101]) {
-    const oscillator = context.createOscillator()
-    oscillator.type = 'sawtooth'
-    oscillator.frequency.setValueAtTime(frequency, start)
-    oscillator.frequency.linearRampToValueAtTime(frequency * 0.55, start + 1.6)
-    oscillator.connect(filter)
-    oscillator.start(start)
-    oscillator.stop(start + 1.6)
-  }
-}
+export const groan = (delay = 0) =>
+  play(delay, start => {
+    const envelope = amplifier([[0, 0.0001], [0.3, 0.5, 'exponential'], [1.6, 0.0001, 'exponential']], start)
+    const resonance = filter('bandpass', [[0, 700], [1.6, 260, 'linear']], start, envelope)
+    resonance.Q.value = 7
+    for (const frequency of [96, 101]) {
+      voice('sawtooth', [[0, frequency], [1.6, frequency * 0.55, 'linear']], start, 1.6, resonance)
+    }
+  })

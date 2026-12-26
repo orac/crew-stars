@@ -2,6 +2,7 @@
 // and it sends back what they should see. It also sends everyone a copy of the
 // game, so that if it goes quiet another phone can carry on.
 import type {Mesh} from '../mesh.ts'
+import {read, write} from '../storage.ts'
 import {createHost, type Host} from './host.ts'
 import type {Down, Pulse, Up} from './protocol.ts'
 import {createSuccession, type Copy} from './succession.ts'
@@ -20,21 +21,17 @@ const seat = {
     // Prefer this tab's own memory, as other tabs may be other players.
     for (const storage of ['sessionStorage', 'localStorage'] as const) {
       try {
-        const saved = JSON.parse(window[storage].getItem(seat.key) ?? 'null')
+        const saved = JSON.parse(read(storage, seat.key) ?? 'null')
         if (saved?.code === code && typeof saved.id === 'string') return saved.id
       } catch {
-        // Storage can be blocked; then a reload just means joining afresh.
+        // Not something we wrote.
       }
     }
     return null
   },
   save(code: string, id: string) {
     for (const storage of ['sessionStorage', 'localStorage'] as const) {
-      try {
-        window[storage].setItem(seat.key, JSON.stringify({code, id}))
-      } catch {
-        // As above.
-      }
+      write(storage, seat.key, JSON.stringify({code, id}))
     }
   }
 }
