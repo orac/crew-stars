@@ -4,30 +4,35 @@
     <linearGradient id="hull" x2="0" y2="1"><stop stop-color="#ffd879"/><stop offset=".5" stop-color="#ffb53a"/><stop offset="1" stop-color="#a96a12"/></linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#sea)"/>
-  <g transform="translate(0 24)">
+  <g transform="translate(0 48)">
     <!-- Two of the crew, shouting at each other. -->
-    <g stroke="#10130f" stroke-width="10" stroke-linejoin="round">
+    <g transform="translate(196 154) scale(0.85 .85) translate(-174 -222)" stroke="#10130f" stroke-width="11" stroke-linejoin="round">
       <path d="M130 222C130 178 148 162 174 162S218 178 218 222Z" fill="#2fa58e"/>
-      <path d="M174 96C198 96 208 110 208 122L222 134L208 140C207 156 192 168 174 168C152 168 138 152 138 132S152 96 174 96Z" fill="#f2b98f"/>
-      <path d="M137 120C137 76 209 76 209 112L172 112Z" fill="#fff6d8"/>
-      <ellipse cx="197" cy="149" rx="8" ry="10" fill="#10130f" stroke="none"/>
-      <circle cx="191" cy="122" r="5.5" fill="#10130f" stroke="none"/>
+      <g transform="rotate(26 174 140)">
+        <path d="M174 96C198 96 208 110 208 122L222 134L208 140C207 156 192 168 174 168C152 168 138 152 138 132S152 96 174 96Z" fill="#f2b98f"/>
+        <path d="M137 120C137 76 209 76 209 112L172 112Z" fill="#fff6d8"/>
+        <ellipse cx="197" cy="149" rx="8" ry="10" fill="#10130f" stroke="none"/>
+        <circle cx="191" cy="122" r="5.5" fill="#10130f" stroke="none"/>
+      </g>
     </g>
-    <g transform="matrix(-1 0 0 1 512 0)" stroke="#10130f" stroke-width="10" stroke-linejoin="round">
+    <g stroke="#10130f" stroke-width="12" stroke-linejoin="round">
+      <path d="M138 214L152 150H244L258 214Z" fill="#c8321f"/>
+    </g>
+    <g transform="translate(356 216) scale(-0.85 .85) translate(-174 -222)" stroke="#10130f" stroke-width="11" stroke-linejoin="round">
       <path d="M130 222C130 178 148 162 174 162S218 178 218 222Z" fill="#e0567a"/>
-      <path d="M174 96C198 96 208 110 208 122L222 134L208 140C207 156 192 168 174 168C152 168 138 152 138 132S152 96 174 96Z" fill="#a86b47"/>
-      <path d="M137 120C137 76 209 76 209 112L172 112Z" fill="#fff6d8"/>
-      <ellipse cx="197" cy="149" rx="8" ry="10" fill="#10130f" stroke="none"/>
-      <circle cx="191" cy="122" r="5.5" fill="#10130f" stroke="none"/>
+      <g transform="rotate(-26 174 140)">
+        <path d="M174 96C198 96 208 110 208 122L222 134L208 140C207 156 192 168 174 168C152 168 138 152 138 132S152 96 174 96Z" fill="#a86b47"/>
+        <path d="M137 120C137 76 209 76 209 112L172 112Z" fill="#fff6d8"/>
+        <ellipse cx="197" cy="149" rx="8" ry="10" fill="#10130f" stroke="none"/>
+        <circle cx="191" cy="122" r="5.5" fill="#10130f" stroke="none"/>
+      </g>
     </g>
-    <path d="M222 132L242 118M224 150H246M222 168L242 182M290 132L270 118M288 150H266M290 168L270 182" fill="none" stroke="#fff6d8" stroke-width="9" stroke-linecap="round"/>
+    <path d="M229 94L251 88M229 107L250 114M221 116L234 134M316 150L295 156M316 138L296 130M324 128L311 110" fill="none" stroke="#fff6d8" stroke-width="9" stroke-linecap="round"/>
     <g stroke="#10130f" stroke-width="12" stroke-linejoin="round">
       <path d="M118 262L76 220V354L118 312Z" fill="#c8321f"/>
       <rect x="104" y="204" width="332" height="166" rx="83" fill="url(#hull)"/>
     </g>
-    <circle cx="256" cy="287" r="62" fill="#0d3550" stroke="#10130f" stroke-width="10"/>
-    <path d="M218 276A40 40 0 0 1 246 249" fill="none" stroke="#bfe9f5" stroke-width="10" stroke-linecap="round" opacity=".8"/>
     <g fill="#0d3550" stroke="#10130f" stroke-width="8"><circle cx="364" cy="287" r="22"/><circle cx="158" cy="287" r="22"/></g>
-    <g fill="none" stroke="#bfe9f5" stroke-width="7" opacity=".8"><circle cx="100" cy="182" r="15"/><circle cx="82" cy="140" r="10"/><circle cx="104" cy="108" r="7"/></g>
+    <g fill="none" stroke="#bfe9f5" stroke-width="7" opacity=".8"><circle cx="100" cy="160" r="15"/><circle cx="82" cy="118" r="10"/><circle cx="104" cy="86" r="7"/></g>
   </g>
 </svg>
