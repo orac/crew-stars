@@ -134,8 +134,8 @@ export const createGame = (
       view ??= createView(root, code, toHost, close, on.quit)
       on.status('playing')
     }
-    if (message.t === 'helm') {
-      return view?.notify(from === self ? 'You have the helm!' : `${nameOf(from)} has the helm!`)
+    if (message.t === 'host') {
+      return view?.notify(from === self ? 'You’re the host now!' : `${nameOf(from)} is the host now!`)
     }
     view?.show(message)
     if (message.t === 'over') {

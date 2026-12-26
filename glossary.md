@@ -84,10 +84,8 @@ differ, or where it helps to know what to search for.
 ## Keeping phones together
 
 - **Host**: the player's phone that runs the rules for everyone. There's no server.
-- **The helm**: in a message such as "Ada has the helm!", being the host. Nothing to do
-  with the `helm` gauge style.
 - **Taking over**, or **migration** in the tests: another phone becoming the host,
-  because the last one left or went quiet.
+  because the last one left or went quiet. Everyone sees "Ada is the host now!"
 - **Copy**: the whole state of the game, sent by the host to every other phone about
   once a second so that any of them could take over.
 - **Term**: a count of changes of host. Messages from an earlier term are ignored.

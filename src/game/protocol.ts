@@ -47,7 +47,7 @@ export type Down =
   /** A game is on; you'll join at the next level. */
   | {t: 'busy'}
   /** This phone has taken over running the game. */
-  | {t: 'helm'}
+  | {t: 'host'}
   /** The game has ended, for anyone who didn't get the final report. */
   | {t: 'idle'}
   /**

@@ -499,7 +499,7 @@ export const createHost = (
       nextOrderIn = new Map([...panels.keys()].map((player, i) => [player, 1.5 + i * 0.7]))
       for (const player of present) {
         resync(player)
-        send(player, {t: 'helm'})
+        send(player, {t: 'host'})
       }
     },
 
