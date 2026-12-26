@@ -120,7 +120,8 @@ differ, or where it helps to know what to search for.
 - **Taking over**, or **migration** in the tests: another phone becoming the host,
   because the last one left or went quiet. It needs a current copy, and to hear
   nobody who can still hear the old host, and at least half of those it should.
-  Everyone sees "Ada is the host now!"
+  Everyone sees "Ada is the host now!" A phone that has heard there's a new host,
+  but not yet from it, waits a few seconds for it even if the old one leaves.
 - **Copy**: the whole state of the game, sent by the host to every other phone about
   once a second so that any of them could take over. It's one plain object (`Game`,
   in `src/game/state.ts`), so anything added to that is copied with it.

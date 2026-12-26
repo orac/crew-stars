@@ -160,7 +160,8 @@ export const createSuccession = (self: string, now: () => number) => {
 
     /**
      * Time to look around, as often as twice a second. Null if there's no host
-     * to watch; otherwise whether we've lost touch, and whether to take over.
+     * to watch; otherwise whether we've lost touch, whether to give the game up,
+     * and whether to take over.
      */
     look(peers: string[]) {
       // If we're the one who has been asleep, give the others a chance to be heard.
@@ -172,17 +173,23 @@ export const createSuccession = (self: string, now: () => number) => {
       }
       if (!inGame() || hosting) return null
       const silence = fromHost.quietFor('host')
-      return {lost: silence > SILENCE_MS, takeOver: takeOver(peers, silence)}
+      // The host left, and the one we heard had replaced it has had long enough
+      // to get in touch. (A replaced host follows itself, and hasn't left.)
+      const gone = latest > term && host !== self && !peers.includes(host!) && silence >= TAKEOVER_MS
+      return {lost: silence > SILENCE_MS, gone, takeOver: takeOver(peers, silence)}
     },
 
     /**
      * Someone left the room. 'lost' means they were the host and we can't carry
      * on without them; 'soon' that someone should take over without waiting.
+     * Null if it makes no difference yet.
      */
     left(peer: string): 'lost' | 'soon' | null {
       introductions.forget(peer)
       hearsHost.delete(peer)
       if (peer !== host || !inGame()) return null
+      // Another has taken over already: wait for it to get in touch (see `look`).
+      if (latest > term) return null
       if (!usableCopy()) return 'lost'
       fromHost.hear('host', TAKEOVER_MS)
       return 'soon'

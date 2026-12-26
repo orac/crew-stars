@@ -166,6 +166,10 @@ export const createGame = (
   const watch = () => {
     const seen = succession.look(mesh.peers())
     if (!seen) return
+    if (seen.gone) {
+      close()
+      return on.hostLeft()
+    }
     view?.setLost(seen.lost)
     if (!seen.takeOver) return
     const {game, players} = seen.takeOver

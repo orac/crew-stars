@@ -59,16 +59,29 @@ const createRoom = (ids: string[]) => {
       runs,
       /** “The host left.” */
       lost: 0,
+      lostAt: 0,
+      /** Times it has gone back to the room, for whatever reason. */
+      closes: 0,
+      /** Whether the screen would say we've lost touch. */
+      outOfTouch: false,
       hostingNow: () => hostingSince !== null
     }
     const stopHosting = () => (hostingSince = null)
     const close = () => {
+      phone.closes++
+      phone.outOfTouch = false
       succession.close()
       stopHosting()
+    }
+    const hostLeft = () => {
+      close()
+      phone.lost++
+      phone.lostAt = time
     }
     const receive = (from: string, {term, message}: Down) => {
       succession.said(from)
       if (!succession.accept(from, term)) return
+      phone.outOfTouch = false
       if (from !== self) stopHosting()
       if (message === 'idle') {
         succession.finish()
@@ -109,10 +122,7 @@ const createRoom = (ids: string[]) => {
     mesh.onJoin(sendPulse)
     mesh.onLeave(peer => {
       const outcome = succession.left(peer)
-      if (outcome === 'lost') {
-        close()
-        phone.lost++
-      }
+      if (outcome === 'lost') hostLeft()
       if (outcome === 'soon') sendPulse()
     })
 
@@ -131,7 +141,9 @@ const createRoom = (ids: string[]) => {
         if (time % 500 === 0) mesh.tick()
         if (time % 500 === 0) {
           const seen = succession.look(mesh.peers())
-          if (seen?.takeOver) {
+          if (seen) phone.outOfTouch = seen.lost
+          if (seen?.gone) hostLeft()
+          else if (seen?.takeOver) {
             run((seen.takeOver.game as unknown as {by: string}).by, seen.takeOver.players)
             sendPulse()
           }
@@ -440,4 +452,117 @@ test('a new game can follow a finished one', () => {
   room.leave('c')
   room.run(3000)
   room.agreed('a', ['a', 'b', 'd'])
+})
+
+/**
+ * `a` goes quiet and `b` takes over, but all that reaches `d` from `b` at first
+ * is its pulse.
+ */
+const successorUnheard = (ids: string[], late: number) => {
+  const room = playing(ids)
+  const game = (channel: string) => channel === 'down' || channel === 'copy'
+  room.lose(from => from === 'a')
+  room.delay((from, to, channel) => (from === 'b' && to === 'd' && game(channel) ? late : 0))
+  return room
+}
+
+test('the old host leaving doesn’t end the game once another has been announced', () => {
+  const room = successorUnheard(['a', 'b', 'c', 'd'], 3000)
+  room.run(6000)
+  const d = room.phone('d')
+  assert.equal(room.phone('b').runs.length, 1)
+  assert.equal(d.succession.hostId(), 'a', 'b is yet to be in touch')
+  room.leave('a')
+  room.run(100)
+  assert.equal(d.closes, 0)
+  room.run(8000)
+  room.agreed('b', ['b', 'c', 'd'])
+  assert.deepEqual([d.closes, d.lost], [0, 0])
+})
+
+test('whenever the old host leaves around a takeover, nobody is turned out', () => {
+  // How far behind its pulse the new host’s first word to `d` is.
+  for (const late of [0, 300, 1000, 3000, 4500]) {
+    for (let drop = 0; drop <= 11_000; drop += 100) {
+      const room = successorUnheard(['a', 'b', 'c', 'd'], late)
+      room.run(drop)
+      room.leave('a')
+      room.run(12_000)
+      room.agreed('b', ['b', 'c', 'd'])
+      for (const id of ['b', 'c', 'd']) {
+        assert.deepEqual([late, drop, id, room.phone(id).closes], [late, drop, id, 0])
+      }
+    }
+  }
+})
+
+test('if the new host never gets in touch, the game ends after a wait', () => {
+  const room = successorUnheard(['a', 'b', 'c', 'd'], Infinity)
+  const d = room.phone('d')
+  const quiet = room.now()
+  // b takes over five seconds or so in.
+  room.run(6000)
+  room.leave('a')
+  room.run(3000)
+  assert.equal(d.lost, 0)
+  assert.ok(!d.outOfTouch, 'too soon to say')
+  room.run(500)
+  assert.ok(d.outOfTouch)
+  room.run(30_000)
+  assert.deepEqual([d.closes, d.lost], [1, 1])
+  const waited = d.lostAt - quiet
+  assert.ok(waited >= 9700 && waited <= 11_000, `${waited}`)
+  room.nobodyPlaying(['d'])
+  room.agreed('b', ['b', 'c'])
+})
+
+test('a new host that leaves before ever being in touch isn’t waited for for ever', () => {
+  const room = successorUnheard(['a', 'b', 'd'], Infinity)
+  const d = room.phone('d')
+  room.run(6000)
+  room.leave('a')
+  room.run(500)
+  room.leave('b')
+  assert.equal(d.lost, 0)
+  room.run(30_000)
+  assert.deepEqual([d.closes, d.lost], [1, 1])
+  room.nobodyPlaying(['d'])
+})
+
+test('one that leaves before being in touch can still be followed by another', () => {
+  const room = successorUnheard(['a', 'b', 'c', 'd'], Infinity)
+  room.run(6000)
+  room.leave('a')
+  room.run(1500)
+  room.leave('b')
+  room.run(10_000)
+  room.agreed('c', ['c', 'd'])
+  assert.equal(room.phone('d').closes, 0)
+})
+
+test('having napped, it waits afresh for the new host', () => {
+  const room = successorUnheard(['a', 'b', 'c', 'd'], Infinity)
+  const d = room.phone('d')
+  room.run(6000)
+  room.leave('a')
+  room.run(500)
+  room.sleep('d')
+  room.run(20_000)
+  const woke = room.now()
+  room.wake('d')
+  room.run(4500)
+  assert.equal(d.lost, 0)
+  room.run(3000)
+  assert.equal(d.lost, 1)
+  assert.ok(d.lostAt - woke >= 4900, `${d.lostAt - woke}`)
+})
+
+test('a host that leaves with no copy and no successor ends the game at once', () => {
+  const room = createRoom(['a', 'b'])
+  room.lose((_, __, channel) => channel === 'copy')
+  room.run(2000)
+  room.phone('a').start()
+  room.run(4000)
+  room.leave('a')
+  assert.deepEqual([room.phone('b').closes, room.phone('b').lost], [1, 1])
 })
