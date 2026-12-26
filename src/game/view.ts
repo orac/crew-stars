@@ -3,7 +3,7 @@ import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
 import {blueskyLink, summarise} from './share.ts'
 import {depthOf} from './depths.ts'
-import type {Down, Report, Up, Voyage} from './protocol.ts'
+import type {Control, Down, Report, Up, Voyage} from './protocol.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
 import {createGauge, createNudger} from './widgets/gauge.ts'
 import {CONTROLS, GAUGES, TOPICS} from './widgets/index.ts'
@@ -38,6 +38,7 @@ export const createView = (
   order.setAttribute('aria-live', 'assertive')
   const instruments = el('div', 'instruments')
   const panel = el('div', 'panel')
+  const deck = el('div', 'deck', panel)
   const lost = el('p', 'lost', '📡 Lost contact…')
   lost.hidden = true
   const away = el('p', 'lost away')
@@ -54,7 +55,7 @@ export const createView = (
       el('div', 'bar progress', el('span', '', 'Dive'), el('div', 'track', progressBar)),
       quit
     ),
-    order, instruments, panel, lost, away, notice, beacon, overlay
+    order, instruments, deck, lost, away, notice, beacon, overlay
   )
 
   let cells = new Map<string, HTMLElement>()
@@ -113,11 +114,20 @@ export const createView = (
     cells = new Map()
     // With only two rows, a tall control gets a bit more. The grid is dense,
     // so a wide one is in the first row only if it comes first.
-    const big = layout.rows === 2 ? layout.controls.findIndex(({kind}) => CONTROLS[kind].size === 'block') : -1
+    const inside = layout.controls.filter(({kind}) => CONTROLS[kind].size !== 'sides')
+    const beside = layout.controls.filter(({kind}) => CONTROLS[kind].size === 'sides')
+    const big = layout.rows === 2 ? inside.findIndex(({kind}) => CONTROLS[kind].size === 'block') : -1
     panel.style.gridTemplateRows = Array.from({length: layout.rows}, (_, row) =>
       `minmax(0, ${big >= 0 && row === Math.min(1, big) ? 1.25 : 1}fr)`).join(' ')
+    const mount = (control: Control, body: HTMLElement) =>
+      CONTROLS[control.kind].mount(
+        body,
+        control,
+        value => send({t: 'act', control: control.id, value}),
+        signal
+      )
     panel.replaceChildren(
-      ...layout.controls.map(control => {
+      ...inside.map(control => {
         const {size} = CONTROLS[control.kind]
         const body = el('div', 'body')
         const cell = el(
@@ -126,16 +136,19 @@ export const createView = (
           el('h3', '', control.name),
           body
         )
-        CONTROLS[control.kind].mount(
-          body,
-          control,
-          value => send({t: 'act', control: control.id, value}),
-          signal
-        )
+        mount(control, body)
         cells.set(control.id, cell)
         return cell
       })
     )
+    // These lie over the panel, which has to make room at the edges.
+    deck.classList.toggle('flanked', beside.length > 0)
+    deck.replaceChildren(panel, ...beside.map(control => {
+      const body = el('div', 'sides')
+      mount(control, body)
+      cells.set(control.id, body)
+      return body
+    }))
 
     instruments.replaceChildren()
     beacon.classList.remove('on')
@@ -303,7 +316,7 @@ export const createView = (
     flood.animate([{transform: 'translateY(100%)'}, {transform: 'translateY(0)'}], {
       duration: COLLAPSE_MS - 900, delay: 900, fill: 'both', easing: 'ease-in'
     })
-    const wreckage = [...panel.children, ...instruments.children, order] as HTMLElement[]
+    const wreckage = [...panel.children, ...deck.querySelectorAll('.sides'), ...instruments.children, order] as HTMLElement[]
     const animations: Animation[] = []
     signal.addEventListener('abort', () => {
       flood.remove()

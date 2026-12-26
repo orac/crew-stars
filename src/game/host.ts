@@ -388,9 +388,12 @@ export const createHost = (
       } else if (message.t === 'act' && (level.phase === 'play' || level.phase === 'intro')) {
         const control = panel.controls.find(({id}) => id === message.control)
         if (!control) return
-        if (CONTROLS[control.kind].stateful) {
+        const {stateful, change} = CONTROLS[control.kind]
+        if (stateful || change) {
           if (!control.options.includes(message.value)) return
-          control.state = message.value
+          const state = change ? change(control.state, message.value) : message.value
+          if (state === null) return
+          control.state = state
         }
         const holder = holding().find(({task}) => task.control === control.id && task.value === message.value)
         if (!holder) {

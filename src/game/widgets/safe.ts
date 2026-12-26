@@ -16,7 +16,7 @@ export const safe = control({
   secondsPerDigit: 5,
   // It starts at 0 and each number is a turn from the last, so it can't ask for
   // a 0 first or for the same number twice running.
-  target: (random, digits) => {
+  target: (random, {digits}) => {
     let code = '0'
     while (code.length <= digits) {
       const next = `${Math.floor(random() * SAFE_NUMBERS)}`

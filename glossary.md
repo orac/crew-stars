@@ -60,12 +60,19 @@ differ, or where it helps to know what to search for.
 - **Actions**: the kind with buttons labelled with verbs, as in "DEFROST the
   Mainframe". Everyone always has one.
 - **Stateful**: said of a kind that stays where it's put, so an order for it must
-  ask for a change.
+  ask for a change. A patch bay remembers more than that, every cable in it, so it
+  has its own rule for what an order would `change`.
 - **Gradual**: said of a kind that reports steps along the way, so doing something
   that wasn't asked for doesn't count as a stray.
 - **Size**: how much of a panel a kind takes: `half` a row, a whole `row`, or a
-  `block`, which is two rows if there are three, else one. A kind can also have
-  `minRows`, to be dealt only to a panel that big.
+  `block`, which is two rows if there are three, else one. `sides` takes up none of
+  it, going down both edges of the screen as well as whatever fills the panel. A
+  kind can also have `minRows`, to be dealt only to a panel that big.
+- **Patch bay** (`patch`): the kind with **sockets** down both sides, joined by
+  **cables** which hang over the panel but let touches through. Its orders give
+  only two icons, so nobody can tell from one whose patch bay it's for.
+- **Icon**: a picture that labels something without words, from `src/game/icons.ts`.
+  Like names, none is used twice in a level.
 - **Deal**: what a control is given besides its name: the values it offers, its
   number of digits if it takes a code, and where it starts.
 - **Stray**: operating a control in a way that no current order asks for. It does no

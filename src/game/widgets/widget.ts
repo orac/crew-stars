@@ -3,6 +3,7 @@
 // runs in Node in the tests, so those files must load without a DOM: touch
 // `document` and `window` only inside functions.
 import type {Point} from '../geometry.ts'
+import {createIcons, type TakeIcons} from '../icons.ts'
 import {pick, type Random} from '../random.ts'
 import type {Kind} from './index.ts'
 
@@ -39,8 +40,11 @@ export type Lesson = {
 
 // ---- Controls, which are dealt to panels and given orders. ----
 
-/** How much of a panel it takes: half a row, a whole row, or two rows where there are three. */
-export type Size = 'half' | 'row' | 'block'
+/**
+ * How much of a panel it takes: half a row, a whole row, or two rows where there
+ * are three. Or none of it, as it goes down both sides instead.
+ */
+export type Size = 'half' | 'row' | 'block' | 'sides'
 
 /** What one control was dealt, apart from its name. */
 export type Deal = {
@@ -56,6 +60,8 @@ export type Deal = {
 export type Rules = {
   /** What the one in its drill is called. */
   label: string
+  /** What they're all called, if orders don't use a name. Otherwise each gets a silly one. */
+  name?: string
   /** The earliest level at which anyone can be given it. Each player then meets one new thing a level. */
   level: number
   /** One that each player should have met first. */
@@ -73,12 +79,17 @@ export type Rules = {
   secondsPerDigit?: number
   /** Stays where it's put, so an order must ask for a change. */
   stateful?: boolean
+  /**
+   * For one that remembers more than the last thing done to it: what doing
+   * `value` makes its state, or null if it can't be done. It starts out empty.
+   */
+  change?: (state: string, value: string) => string | null
   /** Reports steps along the way (1 pump, 2 pumps…), so extras aren't mistakes. */
   gradual?: boolean
   /** Draws up a control's options: see `Deal`. */
-  options: (random: Random, practice: number) => string[]
+  options: (random: Random, practice: number, takeIcons: TakeIcons) => string[]
   /** Picks a value to ask for; defaults to any option. */
-  target?: (random: Random, digits: number) => string
+  target?: (random: Random, deal: Deal) => string
   order: (name: string, value: string) => string
 }
 
@@ -106,16 +117,17 @@ export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidg
 /** For a control that always offers the same options. */
 export const fixed = (...options: string[]) => () => options
 
-export const deal = (rules: Rules, practice: number, random: Random): Deal => {
-  const options = rules.options(random, practice)
+/** `takeIcons` is shared by everything in a level, so that no two are labelled alike. */
+export const deal = (rules: Rules, practice: number, random: Random, takeIcons = createIcons(random)): Deal => {
+  const options = rules.options(random, practice, takeIcons)
   return {options, digits: rules.digits?.(practice) ?? 0, state: rules.stateful ? pick(options, random) : ''}
 }
 
 /** A value to ask a control for: never the one it's already at. */
-export const ask = ({stateful, target}: Rules, {options, digits, state}: Deal, random: Random) =>
+export const ask = ({stateful, target}: Rules, dealt: Deal, random: Random) =>
   target
-    ? target(random, digits)
-    : pick(options.filter(option => !stateful || option !== state), random)
+    ? target(random, dealt)
+    : pick(dealt.options.filter(option => !stateful || option !== dealt.state), random)
 
 /** How long everyone's codes are to begin with. */
 export const FEWEST_DIGITS = 3
@@ -128,4 +140,4 @@ export const fits = ({minRows = 0}: Rules, rows: number) => rows >= minRows
 
 /** How many of a panel's half-row cells it takes. */
 export const cellsFor = ({size}: Rules, rows: number) =>
-  size === 'half' ? 1 : size === 'block' && rows > 2 ? 4 : 2
+  size === 'sides' ? 0 : size === 'half' ? 1 : size === 'block' && rows > 2 ? 4 : 2

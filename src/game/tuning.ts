@@ -17,6 +17,8 @@ export const TUNING = {
   rows: (level: number) => (level < 3 ? 2 : 3),
   /** Chance of a panel with no big controls, given enough small ones. */
   allSmall: 0.35,
+  /** Chance of also having something down the sides, such as a patch bay, for someone who's learnt it. */
+  beside: 0.6,
   /** Chance of an order being for a control on your own panel. */
   ownPanel: 0.12,
   missDamage: (crew: number) => 100 / (3 + 1.2 * crew),

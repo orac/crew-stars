@@ -887,6 +887,18 @@ body.playing main {
   line-height: 0.8;
 }
 
+.deck {
+  --rail: 2.7rem;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.deck.flanked .panel {
+  margin: 0 calc(var(--rail) + 0.35rem);
+}
+
 .panel {
   display: grid;
   flex: 1;
@@ -970,6 +982,26 @@ body.playing main {
   font-size: 1.25rem;
 }
 
+/* Between the rails of a patch bay it's a squeeze, so long verbs have to be smaller. */
+.flanked .actions-cell {
+  container-type: inline-size;
+  padding: 0.4rem 0.25rem 0.2rem;
+}
+
+.flanked .actions {
+  gap: 0.45rem 0.25rem;
+  margin: 0.25rem 0 0.3rem;
+  padding: 0.3rem 0.2rem 0.5rem;
+}
+
+#game .flanked .actions .cap {
+  font-size: min(0.95rem, calc((50cqw - 0.45rem) / var(--longest) * 2.05));
+}
+
+#game .flanked .actions.pair .cap {
+  font-size: min(1.25rem, calc((100cqw - 0.7rem) / var(--longest) * 2.05));
+}
+
 .cell .pump {
   container-type: size;
   align-items: center;
@@ -1027,6 +1059,55 @@ body.playing main {
 .scrub .clean {
   opacity: 0;
   transition: opacity 0.3s;
+}
+
+/*
+ * A patch bay: a rail of sockets down each side, and cables between them which
+ * lie over everything but let touches through.
+ */
+.sides {
+  position: absolute;
+  inset: 0;
+}
+
+.patch,
+.patch svg {
+  pointer-events: none;
+}
+
+.patch .rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--rail, 3rem);
+  border-radius: 5px;
+  background: var(--grain), linear-gradient(90deg, rgb(255 255 255 / 0.16), transparent 35%, rgb(0 0 0 / 0.25)), #7c8076;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 -2px 2px rgb(0 0 0 / 0.35), 0 2px 5px rgb(0 0 0 / 0.7);
+}
+
+.patch .rail + .rail {
+  right: 0;
+  left: auto;
+}
+
+.patch svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* Loose cables fall right off the screen. */
+.sides svg {
+  overflow: visible;
+}
+
+.patch .slot {
+  fill: transparent;
+  pointer-events: auto;
+  touch-action: none;
 }
 
 /* Digits shrink to fit as codes get longer. */
@@ -1221,9 +1302,9 @@ svg .lit .bulb { fill: #ffd873; }
 svg .lit .glow { opacity: 0.55; }
 svg .arrow { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 svg .key-arrow { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-svg .cable { fill: none; stroke: #c8321f; stroke-width: 7; stroke-linecap: round; }
+svg .cable { fill: none; stroke-width: 7; stroke-linecap: round; }
 svg .cable.shade { stroke: #000; opacity: 0.35; }
-svg .cable.shine { stroke: #ff9d8a; stroke-width: 1.8; opacity: 0.8; }
+svg .cable.shine { stroke: #fff; stroke-width: 1.8; opacity: 0.5; }
 svg .copper { fill: none; stroke: #c98f3b; stroke-width: 1.6; }
 svg .spokes { stroke: #7c1208; stroke-width: 7; }
 svg .rim { fill: none; stroke: #c5301f; stroke-width: 8; }
@@ -1321,7 +1402,8 @@ svg .bug { font-size: 27px; }
 
 .doomed .panel,
 .doomed .instruments,
-.doomed .order {
+.doomed .order,
+.doomed .slot {
   pointer-events: none;
 }
 
@@ -1873,6 +1955,12 @@ a.cap {
   border: 2.5px solid #d3200f;
   border-radius: 48% 52% 55% 45% / 55% 47% 53% 45%;
   rotate: -8deg;
+}
+
+/* As tall as it can be, as it would be in the game. */
+.drill .patch-cell {
+  min-height: min(17rem, 50svh);
+  max-height: 24rem;
 }
 
 .drill .calendar-cell {

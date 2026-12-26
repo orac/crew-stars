@@ -22,6 +22,7 @@ export const actions = control({
   mount(root, {options}, emit) {
     root.classList.add('actions')
     root.classList.toggle('pair', options.length === 2)
+    root.style.setProperty('--longest', `${Math.max(...options.map(({length}) => length))}`)
     options.forEach((verb, i) =>
       cap(root, verb, ['bone', 'amber', 'red', 'bone'][i % 4], () => {
         clunk()

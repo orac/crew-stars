@@ -6,8 +6,10 @@ import {POINTS} from '../src/game/widgets/compass.ts'
 import {CONTROLS, GAUGES} from '../src/game/widgets/index.ts'
 import {DATES} from '../src/game/widgets/calendar.ts'
 import {SHAPES} from '../src/game/widgets/trace.ts'
-import {cellsFor} from '../src/game/widgets/widget.ts'
-import type {Down, Move, NudgerInfo, Panel} from '../src/game/protocol.ts'
+import {ask, cellsFor, deal} from '../src/game/widgets/widget.ts'
+import type {Control, Down, Move, NudgerInfo, Panel} from '../src/game/protocol.ts'
+import {createIcons, ICONS} from '../src/game/icons.ts'
+import {createRope} from '../src/game/rope.ts'
 import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
 import {blueskyLink, summarise} from '../src/game/share.ts'
 import {depthOf} from '../src/game/depths.ts'
@@ -24,6 +26,16 @@ const nameOf = (id: string) => `Name of ${id}`
 
 /** What a nudger sends to move its gauge `by` this much: one that stays put says where it gets to. */
 const moveBy = ({style, at}: NudgerInfo, by: number): Move => (GAUGES[style].stays ? {to: at + by} : {by})
+
+/** What to do to this control to carry out an order, or undefined if it's for another. */
+const valueFor = ({kind, name, options}: Control, text: string) => {
+  const {digits, order} = CONTROLS[kind]
+  const value =
+    digits ? /\d(?:-\d)+/.exec(text)?.[0].replaceAll('-', '')
+    : kind === 'notes' ? /[A-G]–[A-G]–[A-G]/.exec(text)?.[0].replaceAll('–', '')
+    : options.find(option => order(name, option) === text)
+  return value !== undefined && order(name, value) === text ? value : undefined
+}
 
 type Level = Extract<Down, {t: 'level'}>
 type Bots = {
@@ -61,14 +73,8 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
       if (wait === null) return
       for (const [player, {controls}] of panels) {
         for (const control of controls) {
-          if (!message.text.includes(control.name)) continue
-          const info = CONTROLS[control.kind]
-          const digits = /\d(?:-\d)+/.exec(message.text)?.[0].replaceAll('-', '')
-          const notes = /[A-G]–[A-G]–[A-G]/.exec(message.text)?.[0].replaceAll('–', '')
-          const value =
-            CONTROLS[control.kind].digits ? digits!
-            : control.kind === 'notes' ? notes!
-            : control.options.find(option => info.order(control.name, option) === message.text)!
+          const value = valueFor(control, message.text)
+          if (value === undefined) continue
           pending.push({at: now + wait, run: () => host.receive(player, {t: 'act', control: control.id, value})})
         }
       }
@@ -314,18 +320,20 @@ test('someone who joins late is drilled on their own panel', () => {
   const levels: {to: string; message: Level}[] = []
   const host = createHost((to, message) => {
     if (message.t === 'level') levels.push({to, message})
-    if (message.t === 'order') codes.push(message.text.replace(/\D/g, ''))
+    if (message.t === 'order') orders.push(message.text)
   }, nameOf, seeded(5))
-  const codes: string[] = []
+  const orders: string[] = []
   host.setPresent(['a', 'b'])
   host.start(6)
   for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 6})
   host.setPresent(['a', 'b', 'c'])
-  // Force the level to end by working every control in every way.
+  // Get to the end of the level by doing whatever anyone's asked.
   for (let i = 0; i < 4000 && levels.length < 5; i++) {
     host.tick(0.1)
-    for (const {to, message} of levels) for (const {id, kind, options} of message.panel.controls)
-      for (const value of CONTROLS[kind].digits ? codes.slice(-2) : options) host.receive(to, {t: 'act', control: id, value})
+    for (const text of orders.splice(0)) for (const {to, message} of levels.slice()) for (const control of message.panel.controls) {
+      const value = valueFor(control, text)
+      if (value !== undefined) host.receive(to, {t: 'act', control: control.id, value})
+    }
   }
   const late = levels.find(({to}) => to === 'c')!
   assert.ok(late)
@@ -447,18 +455,23 @@ test('two people are never told to use the same control at once', () => {
     const crew = Array.from({length: size}, (_, i) => `p${i}`)
     for (let seed = 0; seed < 5; seed++) {
       const {log} = play(crew, seed, {react: () => 9, nudge: true}, 9)
-      const names = new Set<string>()
+      const controls = new Map<string, Control>()
       const live = new Map<string, string>()
       let checked = 0
+      let level = 0
       for (const {to, message} of log) {
         if (message.t === 'level') {
+          if (message.level !== level) controls.clear()
+          level = message.level
           live.clear()
-          message.panel.controls.forEach(({name}) => names.add(name))
+          message.panel.controls.forEach(control => controls.set(control.id, control))
         } else if (message.t === 'result') live.delete(to)
         else if (message.t === 'order') {
-          const name = [...names].filter(n => message.text.includes(n)).sort((a, b) => b.length - a.length)[0]
-          assert.ok(![...live.values()].includes(name), `${name} twice`)
-          live.set(to, name)
+          const those = [...controls.values()].filter(control => valueFor(control, message.text) !== undefined)
+          assert.equal(those.length, 1, message.text)
+          const [{id, name}] = those
+          assert.ok(![...live.values()].includes(id), `${name} twice`)
+          live.set(to, id)
           checked++
         }
       }
@@ -478,7 +491,7 @@ test('codes start at three digits and grow one at a time', () => {
     assert.ok(digits!(first + 4) === 5)
     const random = seeded(4)
     for (let i = 0; i < 200; i++) {
-      const code = target!(random, 5)
+      const code = target!(random, {options: [], digits: 5, state: ''})
       assert.match(code, /^\d{5}$/)
       if (kind === 'safe') {
         assert.ok(!/^0|(\d)\1/.test(code), code)
@@ -526,6 +539,119 @@ test('control names are unique, even for a huge crew', () => {
   assert.equal(new Set(objectNames(70, seeded(3))).size, 70)
 })
 
+test('icons are single pictures, and not repeated within a level', () => {
+  assert.equal(new Set(ICONS).size, ICONS.length)
+  for (const icon of ICONS) assert.match(icon, /^\p{Emoji_Presentation}$/u)
+  const take = createIcons(seeded(3))
+  const taken = Array.from({length: ICONS.length / 10 | 0}, () => take(10)).flat()
+  assert.equal(new Set(taken).size, taken.length)
+  // Even when they run out, those taken together are different.
+  for (let i = 0; i < 50; i++) assert.equal(new Set(take(10)).size, 10)
+})
+
+/** The icons on each side of a patch bay. */
+const sidesOf = ({options}: {options: string[]}) =>
+  [1, 2].map(side => [...new Set(options.map(option => option.split(' ')[side]))])
+
+test('patch bays turn up from level 4, beside a full panel, with icons nobody else has', () => {
+  let bays = 0
+  for (let seed = 0; seed < 6; seed++) {
+    const {log} = play(['a', 'b', 'c', 'd', 'e'], seed, {react: () => 2, nudge: true}, 12)
+    const seen = new Map<number, string[]>()
+    for (const {message} of log) {
+      if (message.t !== 'level') continue
+      const those = message.panel.controls.filter(({kind}) => kind === 'patch')
+      assert.ok(those.length <= 1)
+      for (const bay of those) {
+        bays++
+        assert.ok(message.level >= 4)
+        const sides = sidesOf(bay)
+        for (const side of sides) assert.ok(side.length >= 3 && side.length <= 5)
+        seen.set(message.level, [...(seen.get(message.level) ?? []), ...sides.flat()])
+      }
+    }
+    for (const icons of seen.values()) assert.equal(new Set(icons).size, icons.length)
+  }
+  assert.ok(bays > 20)
+})
+
+test('patch bays are asked only for what can be done, whichever side is named first', () => {
+  const {patch} = CONTROLS
+  const verbs = {Patch: 0, Unplug: 0}
+  const leftFirst = new Set<boolean>()
+  for (let seed = 0; seed < 20; seed++) {
+    const random = seeded(seed)
+    const bay = deal(patch, 0, random)
+    const [left, right] = sidesOf(bay)
+    assert.equal(bay.state, '')
+    let cables: string[] = []
+    for (let i = 0; i < 40; i++) {
+      const value = ask(patch, bay, random)
+      const text = patch.order('', value)
+      const [, verb, one, other] = /^(Patch|Unplug) (\S+) (?:into|from) (\S+)$/.exec(text)!
+      verbs[verb as keyof typeof verbs]++
+      leftFirst.add(left.includes(one))
+      assert.ok(left.includes(one) ? right.includes(other) : left.includes(other) && right.includes(one))
+      const cable = [one, other].sort().join()
+      if (verb === 'Unplug') {
+        assert.ok(cables.includes(cable))
+        cables = cables.filter(item => item !== cable)
+      } else {
+        assert.ok(!cables.some(item => item.includes(one) || item.includes(other)))
+        cables.push(cable)
+      }
+      bay.state = patch.change!(bay.state, value)!
+      // It can't be done twice.
+      assert.equal(patch.change!(bay.state, value), null)
+    }
+  }
+  assert.ok(verbs.Patch > 100 && verbs.Unplug > 100)
+  assert.equal(leftFirst.size, 2)
+})
+
+test('the host remembers every cable, and ignores impossible ones', () => {
+  for (let seed = 0; ; seed++) {
+    const panels = new Map<string, Panel>()
+    const host = createHost((to, message) => {
+      if (message.t === 'level') panels.set(to, structuredClone(message.panel))
+    }, nameOf, seeded(seed))
+    host.setPresent(['a', 'b'])
+    host.start(8)
+    const found = [...panels].find(([, {controls}]) => controls.some(({kind}) => kind === 'patch'))
+    if (!found) continue
+    const [player, {controls}] = found
+    const bay = controls.find(({kind}) => kind === 'patch')!
+    const [[a, b], [x, y]] = sidesOf(bay)
+    for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 8})
+    host.tick(0.1)
+    const act = (value: string) => {
+      host.receive(player, {t: 'act', control: bay.id, value})
+      host.refresh(player)
+      return panels.get(player)!.controls.find(({id}) => id === bay.id)!.state
+    }
+    assert.equal(act(`PATCH ${a} ${x}`), `${a} ${x}`)
+    assert.equal(act(`PATCH ${a} ${y}`), `${a} ${x}`)
+    assert.equal(act(`PATCH ${a} ${b}`), `${a} ${x}`)
+    assert.equal(act(`UNPLUG ${b} ${y}`), `${a} ${x}`)
+    assert.equal(act(`PATCH ${b} ${y}`), `${a} ${x},${b} ${y}`)
+    assert.equal(act(`UNPLUG ${a} ${x}`), `${b} ${y}`)
+    return
+  }
+})
+
+test('a loose cable dangles from its socket, then falls', () => {
+  const start = Array.from({length: 17}, (_, i) => ({x: 15 * i, y: 100}))
+  const rope = createRope(start)
+  for (let i = 0; i < 300; i++) rope.advance(1 / 60)
+  assert.deepEqual(rope.points[0], start[0])
+  const end = rope.points.at(-1)!
+  assert.ok(Math.abs(end.x) < 60, `${end.x}`)
+  assert.ok(end.y > 300 && end.y < 100 + 240 * 1.1, `${end.y}`)
+  rope.drop()
+  for (let i = 0; i < 60; i++) rope.advance(1 / 60)
+  assert.ok(rope.points.every(({y}) => y > 900))
+})
+
 test('a phone that dozes through the end of a level still gets the report', () => {
   const sent: {to: string; message: Down}[] = []
   const panels = new Map<string, Panel>()
@@ -543,11 +669,8 @@ test('a phone that dozes through the end of a level still gets the report', () =
     host.tick(0.1)
     const order = sent.findLast(({message}) => message.t === 'order')?.message
     for (const [player, control] of ['a', 'b'].flatMap(id => panels.get(id)!.controls.map(c => [id, c] as const))) {
-      if (order?.t !== 'order' || !order.text.includes(control.name)) continue
-      const digits = order.text.match(/\d(?:-\d)+/)?.[0].replaceAll('-', '')
-      const notes = order.text.match(/[A-G]–[A-G]–[A-G]/)?.[0].replaceAll('–', '')
-      const value = digits ?? notes ?? control.options.find(
-        option => CONTROLS[control.kind].order(control.name, option) === order.text)!
+      const value = order?.t === 'order' ? valueFor(control, order.text) : undefined
+      if (value === undefined) continue
       host.receive(player, {t: 'act', control: control.id, value})
     }
   }
@@ -726,7 +849,8 @@ test('each nudger is only moved in its own way, and only by numbers', () => {
 })
 
 test('compasses have four points at first, then eight', () => {
-  const {options} = CONTROLS.compass
+  const {options: optionsFor} = CONTROLS.compass
+  const options = (random: () => number, practice: number) => optionsFor(random, practice, createIcons(random))
   assert.deepEqual(options(seeded(1), 0), ['NORTH', 'EAST', 'SOUTH', 'WEST'])
   assert.deepEqual(options(seeded(1), 9), [...POINTS])
 })
@@ -1128,13 +1252,19 @@ test('keys and orders for your own panel are called off with nobody at fault', (
   assert.ok(keys.got('a', 'key'))
 
   // An order for a control on the holder's own panel, which doesn't need anyone else.
-  const {host, sent, wait} = couple(5, 'play')
-  const own = () => {
-    const {seats, level} = host.save()
-    return level.crew.find(({seat, task}) => task.t === 'order' && task.owner === seat && seats[seat].occupant === 'a')
+  // They're rare, so look for a game that has one.
+  const findOwn = () => {
+    for (let seed = 0; seed < 100; seed++) {
+      const game = couple(seed, 'play')
+      for (let i = 0; i < 400; i++) {
+        const {seats, level} = game.host.save()
+        if (level.crew.some(({seat, task}) => task.t === 'order' && task.owner === seat && seats[seat].occupant === 'a')) return game
+        game.wait(0.1)
+      }
+    }
+    throw new Error('Nobody was given an order for their own panel')
   }
-  for (let i = 0; i < 400 && !own(); i++) wait(0.1)
-  assert.ok(own())
+  const {host, sent} = findOwn()
   sent.length = 0
   host.setPresent(['a'])
   assert.deepEqual(sent.map(({to, message}) => [to, message]), [['a', {t: 'result', outcome: 'void'}]])

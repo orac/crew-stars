@@ -1,6 +1,7 @@
 // Deals a level: who does what, what's on each panel, and what's new to them.
 // It changes nothing but the career's seats and its tallies of what's been dealt.
 import {emptyRecord} from './awards.ts'
+import {createIcons} from './icons.ts'
 import {shuffle, type Random} from './random.ts'
 import {has, takeSeat, rest, type Career, type Gauge, type Level, type PlayerId, type Seat} from './state.ts'
 import {TUNING} from './tuning.ts'
@@ -11,9 +12,11 @@ import {placeZone} from './zone.ts'
 
 const knownKinds = (seat: Seat) => KIND_LIST.filter(kind => has(seat, kind))
 const isSmall = (kind: Kind) => CONTROLS[kind].size === 'half'
+/** Goes down both sides of a panel, and takes none of it up. */
+const isBeside = (kind: Kind) => CONTROLS[kind].size === 'sides'
 const cells = (kind: Kind, rows: number) => cellsFor(CONTROLS[kind], rows)
 /** Knows enough to fill a panel, so there's room to learn about something other than controls. */
-const isSeasoned = (seat: Seat) => knownKinds(seat).some(kind => !isSmall(kind))
+const isSeasoned = (seat: Seat) => knownKinds(seat).some(kind => !isSmall(kind) && !isBeside(kind))
 
 /** Least dealt first, so that everything rotates. */
 const byRarity = ({timesDealt}: Career, kinds: Kind[], random: Random) =>
@@ -39,7 +42,7 @@ const chooseNewKind = (
 /** A panel of what they know, with `fresh` if there is one. Null if that would take repeats. */
 const fillPanel = (career: Career, seat: Seat, rows: number, random: Random, fresh?: Kind): Kind[] | null => {
   const others = byRarity(
-    career, knownKinds(seat).filter(kind => kind !== 'actions' && fits(CONTROLS[kind], rows)), random)
+    career, knownKinds(seat).filter(kind => kind !== 'actions' && !isBeside(kind) && fits(CONTROLS[kind], rows)), random)
   const small = others.filter(isSmall)
   // Everyone gets action buttons: they're quick, and the verbs keep them varied.
   const kinds: Kind[] = fresh ? ['actions', fresh] : ['actions']
@@ -61,6 +64,12 @@ const fillPanel = (career: Career, seat: Seat, rows: number, random: Random, fre
 const dealPanel = (
   career: Career, seat: Seat, most: number, random: Random, fresh?: Kind
 ): {rows: number; kinds: Kind[]} => {
+  // Whatever goes beside the panel is as well as what fills it, not instead.
+  let beside: Kind | undefined
+  if (fresh && isBeside(fresh)) [beside, fresh] = [fresh, undefined]
+  else if (knownKinds(seat).some(isBeside) && random() < TUNING.beside) {
+    [beside] = byRarity(career, knownKinds(seat).filter(isBeside), random)
+  }
   let rows = most
   let kinds = fillPanel(career, seat, rows, random, fresh)
   if (!kinds && rows > 2) kinds = fillPanel(career, seat, (rows = 2), random, fresh)
@@ -69,8 +78,10 @@ const dealPanel = (
     const pair: Kind[] = ['actions', fresh ?? knownKinds(seat).find(kind => isSmall(kind) && kind !== 'actions') ?? 'actions']
     kinds = [...pair, ...pair]
   }
+  kinds = shuffle(kinds, random)
+  if (beside) kinds.push(beside)
   for (const kind of new Set(kinds)) career.timesDealt[kind] = (career.timesDealt[kind] ?? 0) + 1
-  return {rows, kinds: shuffle(kinds, random)}
+  return {rows, kinds}
 }
 
 /** Decides who does what on a level, with no more than one new thing each after their first. */
@@ -132,6 +143,7 @@ export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: n
   const names = controlNames(panels.reduce((sum, {kinds}) => sum + kinds.length, 0), random)
   const boards = panels.flatMap(({kinds}) => kinds).filter(kind => kind === 'actions')
   const objects = objectNames(boards.length, random)
+  const takeIcons = createIcons(random)
   let nextId = 0
 
   const crew = panels.map(({seat, lessons, gauge, nudger, rows, kinds}, i) => ({
@@ -140,8 +152,8 @@ export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: n
       rows,
       controls: kinds.map(kind => {
         const practice = number - (seat.learnt[kind] ?? number)
-        const name = (kind === 'actions' ? objects : names).pop()!
-        return {id: `c${nextId++}`, kind, name, ...deal(CONTROLS[kind], practice, random)}
+        const name = CONTROLS[kind].name ?? (kind === 'actions' ? objects : names).pop()!
+        return {id: `c${nextId++}`, kind, name, ...deal(CONTROLS[kind], practice, random, takeIcons)}
       }),
       gauge: gauge ? {id: gauge.id, name: gauge.name, style: gauge.style, low: gauge.low, high: gauge.high} : null,
       nudger: nudger ? {id: nudger.id, name: nudger.name, style: nudger.style, at: nudger.value} : null

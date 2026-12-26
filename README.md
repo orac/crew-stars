@@ -116,6 +116,8 @@ address before making or joining a room.
 - **Depths:** `src/game/depths.ts`.
 - **Silly names:** `src/game/words.ts` (gauges' own are with their styles), and
   citations in `src/game/awards.ts`.
+- **Icons:** `src/game/icons.ts`, for anything labelled without words. A widget's
+  `options` can take some, and none repeats within a level.
 - **Materials** (chrome, brass, bakelite…): gradients in `index.html`.
 
 ## Deployment

@@ -2,13 +2,13 @@
 // shows how much of one has gone in.
 import type {Random} from '../random.ts'
 import {button} from './parts.ts'
-import {FEWEST_DIGITS} from './widget.ts'
+import {FEWEST_DIGITS, type Deal} from './widget.ts'
 
 /** One more digit every other level of practice, up to `most`. */
 export const codeLength = (most: number) => (practice: number) =>
   Math.min(most, FEWEST_DIGITS + Math.floor(practice / 2))
 
-export const anyDigits = (random: Random, digits: number) =>
+export const anyDigits = (random: Random, {digits}: Pick<Deal, 'digits'>) =>
   Array.from({length: digits}, () => Math.floor(random() * 10)).join('')
 
 /** The safe's and telephone's display, which starts again when pressed. Returns what fills it. */

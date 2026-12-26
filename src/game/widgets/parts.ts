@@ -58,7 +58,7 @@ export const cap = (root: HTMLElement, text: string, colour: string, onPress: ()
 /** Follows one finger at a time, in the SVG's own coordinates. */
 export const drag = (
   svg: SVGSVGElement,
-  on: {down?: (at: Point) => void; move?: (at: Point) => void; up?: () => void}
+  on: {down?: (at: Point) => void; move?: (at: Point) => void; up?: (cancelled: boolean) => void}
 ) => {
   let finger: number | null = null
   const locate = ({clientX, clientY}: PointerEvent): Point =>
@@ -66,7 +66,7 @@ export const drag = (
   const release = (event: PointerEvent) => {
     if (event.pointerId !== finger) return
     finger = null
-    on.up?.()
+    on.up?.(event.type === 'pointercancel')
   }
   svg.addEventListener('pointerdown', event => {
     if (finger !== null) return
