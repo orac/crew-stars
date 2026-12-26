@@ -1,5 +1,5 @@
 // The bits that widgets are built from. Nothing here touches the DOM until called.
-import {bearingOf, turnBetween, type Point} from '../geometry.ts'
+import {bearingOf, clearance, turnBetween, type Point} from '../geometry.ts'
 import type {Stroke} from './widget.ts'
 
 export const el = <K extends keyof HTMLElementTagNameMap>(
@@ -85,8 +85,15 @@ export const drag = (
 }
 
 /**
+ * How near the middle of a thing that turns is too near. The slightest movement
+ * there swings the bearing right round, and crossing it could be a turn either way.
+ */
+const HUB = 8
+
+/**
  * `drag` for things that turn. `down` is told the finger's bearing from `centre`,
- * and `move` how many degrees it has gone round since it was last heard from.
+ * and `move` how many degrees it has gone round since it was last heard from. Crossing the
+ * middle turns nothing.
  */
 export const dragRound = (
   svg: SVGSVGElement,
@@ -97,17 +104,18 @@ export const dragRound = (
     up?: (cancelled: boolean) => void
   }
 ) => {
-  let last = 0
+  let last = centre
   drag(svg, {
     down: at => {
-      last = bearingOf(at, centre)
-      on.down?.(last, at)
+      last = at
+      on.down?.(bearingOf(at, centre), at)
     },
     move: at => {
+      const from = last
+      last = at
+      if (clearance(centre, from, at) < HUB) return
       const bearing = bearingOf(at, centre)
-      const turn = turnBetween(last, bearing)
-      last = bearing
-      on.move?.(turn, bearing)
+      on.move?.(turnBetween(bearingOf(from, centre), bearing), bearing)
     },
     up: on.up
   })

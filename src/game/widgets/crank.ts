@@ -1,6 +1,6 @@
-import {arc, bearingOf, turnBetween} from '../geometry.ts'
+import {arc} from '../geometry.ts'
 import {tone} from '../sound.ts'
-import {canvas, drag, draw} from './parts.ts'
+import {canvas, dragRound, draw} from './parts.ts'
 import {control, fixed} from './widget.ts'
 
 export const crank = control({
@@ -22,20 +22,15 @@ export const crank = control({
     draw(svg, 'circle', {cx: CENTRE.x, cy: CENTRE.y, r: 16, fill: 'url(#chrome)', class: 'edge'})
     draw(svg, 'circle', {cx: CENTRE.x, cy: CENTRE.y, r: 6, fill: 'url(#steel)', class: 'edge'})
 
-    let last = 0
     let turned = 0
     let turns = 0
-    drag(svg, {
-      down: at => {
-        last = bearingOf(at, CENTRE)
+    dragRound(svg, CENTRE, {
+      down: () => {
         turned = turns = 0
       },
-      move: at => {
-        const now = bearingOf(at, CENTRE)
-        // The short way round, so that crossing the top doesn't undo a turn.
-        turned += turnBetween(last, now)
-        last = now
-        arm.setAttribute('transform', `rotate(${now} ${CENTRE.x} ${CENTRE.y})`)
+      move: (turn, bearing) => {
+        turned += turn
+        arm.setAttribute('transform', `rotate(${bearing} ${CENTRE.x} ${CENTRE.y})`)
         const complete = Math.floor(Math.abs(turned) / 360)
         if (complete > turns) {
           turns = complete

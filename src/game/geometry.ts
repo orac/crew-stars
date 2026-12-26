@@ -17,6 +17,13 @@ export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export const between = (from: Point, to: Point, share: number): Point =>
   ({x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share})
 
+/** How near the straight line from one point to another comes to `point`. */
+export const clearance = (point: Point, from: Point, to: Point) => {
+  const [dx, dy] = [to.x - from.x, to.y - from.y]
+  const share = ((point.x - from.x) * dx + (point.y - from.y) * dy) / (dx * dx + dy * dy || 1)
+  return distance(point, between(from, to, clamp(share, 0, 1)))
+}
+
 /** Cuts the way from `from` to `to` into equal steps, giving the end of each. */
 export const divide = (from: Point, to: Point, steps: number): Point[] =>
   Array.from({length: steps}, (_, i) => ({

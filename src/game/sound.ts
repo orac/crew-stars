@@ -1,5 +1,13 @@
 let context: AudioContext | null = null
 let muted = false
+const createContext = () => {
+  // iPhones treat a page's sounds as background noise, and drop them when the phone's
+  // set to silent, unless they're said to matter. Only Safari has this.
+  const {audioSession} = navigator as {audioSession?: {type: string}}
+  if (audioSession) audioSession.type = 'playback'
+  return new AudioContext()
+}
+
 /**
  * For demonstrations, as a roomful of them would be a racket. Sounds already
  * playing carry on, as they're real.
@@ -7,13 +15,14 @@ let muted = false
 export const setMuted = (value: boolean) => void (muted = value)
 
 // Browsers only allow sound after a touch, so wake up on every one until it takes.
-// Some count only the end of it. Capturing comes first, so that a sound which the
+// Safari on phones counts only the end of it, and not always as a pointer event, so
+// listen for everything that any of them might mean. Capturing comes first, so that a sound which the
 // touch itself sets off has a context to be made in.
 // Widgets import this, and the tests load them in Node, where there's nothing to touch.
-for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+for (const type of ['pointerdown', 'mousedown', 'pointerup', 'touchend', 'click', 'keydown']) {
   globalThis.addEventListener?.(type, () => {
-    context ??= new AudioContext()
-    if (context.state !== 'running') void context.resume()
+    context ??= createContext()
+    if (context.state !== 'running') context.resume().catch(() => {})
   }, {capture: true})
 }
 
@@ -87,19 +96,25 @@ export const tone = (
     voice(type, frequency, start, seconds, envelope)
   })
 
-/** A note that goes on until it's stopped. */
+/** Rises quickly and then ever more slowly, from 0 to 1, as a logarithm does. */
+const ATTACK = Float32Array.from({length: 128}, (_, i) => Math.log10(1 + (9 * i) / 127))
+const ATTACK_SECONDS = 0.7
+
+/** A note that swells and goes on until it's stopped. */
 export const drone = (frequency: number) => {
   // Even if it has yet to wake up, in which case this is heard once it does.
   if (!context) return null
   const {currentTime: start} = context
-  const level = amplifier(0, start)
-  level.gain.setTargetAtTime(0.16, start, 0.03)
+  // The swell and the fade have an amplifier each, as nothing can cut a curve short.
+  const level = amplifier(0.16, start)
+  const swell = amplifier(0, start, level)
+  swell.gain.setValueCurveAtTime(ATTACK, start, ATTACK_SECONDS)
   // An octave above as well, as phones' speakers make little of low notes.
   const oscillators = [1, 2].map(multiple => {
     const oscillator = context!.createOscillator()
     oscillator.type = multiple === 1 ? 'triangle' : 'sine'
     oscillator.frequency.value = frequency * multiple
-    oscillator.connect(multiple === 1 ? level : amplifier(0.3, start, level))
+    oscillator.connect(multiple === 1 ? swell : amplifier(0.3, start, swell))
     oscillator.start()
     return {oscillator, multiple}
   })

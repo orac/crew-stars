@@ -1,4 +1,5 @@
-import {arc, clamp, turnBetween, wrap} from '../geometry.ts'
+import {createCombination} from '../combination.ts'
+import {arc, wrap} from '../geometry.ts'
 import {clunk, tick, tone} from '../sound.ts'
 import {turnArrow} from './arrow.ts'
 import {codeDisplay, codeLength} from './code.ts'
@@ -31,8 +32,6 @@ export const safe = control({
     const STEP = 360 / SAFE_NUMBERS
     const [CX, CY] = [70, 66]
     const CENTRE = {x: CX, y: CY}
-    /** How far back it has to turn, in degrees, to be more than a wobble. */
-    const TURNED_BACK = 22
     root.classList.add('safe')
     const showCode = codeDisplay(root, digits, 'Reset', () => reset())
     const svg = canvas(root, 140, 116)
@@ -64,99 +63,62 @@ export const safe = control({
     })
     draw(svg, 'path', {d: `M${CX - 7} ${CY - 57}h14l-7 13z`, fill: '#d42d1b', class: 'edge'})
 
-    let code = ''
-    /** Where the dial is, and where it was when the last number went in. */
-    let angle = 0
-    let base = 0
-    let direction: 1 | -1 = 1
-    let done = false
+    const dial = createCombination(SAFE_NUMBERS, digits)
     let notch = 0
-    /** The furthest it has gone since the last number went in. */
-    let furthest = 0
-
-    const travel = () => (angle - base) * direction
-    const number = () => wrap(Math.round(angle / STEP), SAFE_NUMBERS)
     /** Which way the drill says to turn: back again once it's on the right number. */
     const wayToGo = () => {
-      if (!preview || done || !preview.startsWith(code)) return null
-      const there = travel() > STEP / 2 && `${number()}` === preview[code.length]
-      if (!there) return direction
-      return code.length === digits - 1 ? null : -direction
+      const code = dial.code()
+      if (!preview || dial.isDone() || !preview.startsWith(code)) return null
+      if (dial.next() !== preview[code.length]) return dial.way()
+      return code.length === digits - 1 ? null : -dial.way()
     }
     const show = () => {
-      plate.style.transform = `rotate(${angle}deg)`
-      const another = !done && Math.round(travel() / STEP) > 0
-      showCode(code + (another ? number() : ''))
+      plate.style.transform = `rotate(${dial.angle()}deg)`
+      showCode(dial.code() + dial.next())
       const wanted = wayToGo()
       for (const way of [1, -1] as const) arrows[way].classList.toggle('now', way === wanted)
     }
     const reset = () => {
       abandon.stop()
-      code = ''
-      // Rolls home the short way.
-      angle = turnBetween(0, angle)
       plate.style.transition = 'none'
-      plate.style.transform = `rotate(${angle}deg)`
+      plate.style.transform = `rotate(${dial.reset()}deg)`
       void plate.getBoundingClientRect()
       plate.style.transition = 'transform 0.4s'
-      angle = base = notch = furthest = 0
-      direction = 1
-      done = false
+      notch = 0
       show()
     }
-    /** Whether it has got as far as another number. */
-    const moved = () => !done && Math.round(furthest / STEP) > 0
-    /**
-     * Puts in the number that it got to, after which it has to turn the other way.
-     * Turning back does this, or for the last number, letting go. There's never any waiting.
-     */
+    const abandon = idler(8000, signal, reset)
+    /** For when a number has gone in. */
     const enter = () => {
-      base += Math.round(furthest / STEP) * STEP * direction
-      code += wrap(Math.round(base / STEP), SAFE_NUMBERS)
-      direction = direction === 1 ? -1 : 1
-      furthest = 0
       clunk()
       tone(700, 0.08, 'square')
-      if (code.length < digits) return
-      done = true
-      angle = base
-      emit(code)
+      if (!dial.isDone()) return
+      emit(dial.code())
       // Leave it up for a moment, then relock.
       abandon.restart(1100)
     }
-    const abandon = idler(8000, signal, reset)
 
     show()
     dragRound(svg, CENTRE, {
       down: () => {
-        if (done) reset()
+        if (dial.isDone()) reset()
         plate.style.transition = 'none'
         abandon.stop()
       },
       move: turned => {
-        if (done || !turned) return
-        // It can be nudged back after going too far, but not turned the wrong way.
-        const wanted = travel() + turned * direction
-        if (wanted < -10) arrows[direction].animate(
-          [{opacity: 1}, {opacity: 0.2}, {opacity: 1}], {duration: 350}
-        )
-        angle = base + clamp(wanted, -10, STEP * (SAFE_NUMBERS - 1) + 10) * direction
-        furthest = Math.max(furthest, travel())
-        if (moved() && furthest - travel() > TURNED_BACK) enter()
-        if (Math.round(angle / STEP) !== notch) {
-          notch = Math.round(angle / STEP)
+        if (dial.isDone() || !turned) return
+        if (dial.turn(turned)) enter()
+        if (Math.round(dial.angle() / STEP) !== notch) {
+          notch = Math.round(dial.angle() / STEP)
           tick()
         }
         show()
       },
       up: cancelled => {
-        if (done) return
+        if (dial.isDone()) return
         plate.style.transition = 'transform 0.1s'
-        angle = Math.round(angle / STEP) * STEP
-        // It counts as having got to wherever it settles, even if it went too far first.
-        furthest = travel()
         abandon.restart()
-        if (!cancelled && moved() && code.length === digits - 1) enter()
+        if (dial.release(cancelled)) enter()
         show()
       }
     })
@@ -164,7 +126,7 @@ export const safe = control({
       *demo(goal) {
         /** How far from the middle the finger takes hold. */
         const GRIP = 30
-        let [at, from, way] = [angle, number(), direction]
+        let [at, from, way] = [0, 0, 1]
         const path: {x: number; y: number; hold?: number}[] = arc(CENTRE, GRIP, 0, 1)
         for (const digit of goal) {
           const next = at + STEP * wrap((Number(digit) - from) * way, SAFE_NUMBERS) * way
