@@ -107,6 +107,9 @@ export const assess = (facts: Facts): Readiness => {
   return {blockers, warnings}
 }
 
+/** Whether anything's wrong, rather than just that some have yet to hold the button. */
+export const isStuck = ({blockers}: Readiness) => blockers.some(({kind}) => kind !== 'holding')
+
 /** Longer lists of names than this won't fit by the button. */
 const MAX_LIST = 36
 
@@ -180,8 +183,7 @@ export const announce = (
   const [first, ...rest] = blockers.filter(({kind}, i) => !i || kind !== 'alone')
   if (!first) return {text: 'Hold on…', detail: caveat}
   if (first.kind === 'alone') return {text: describe(first), detail: caveat || 'Share the code to find a crew'}
+  // Nor does it matter who's holding while something's wrong.
   const next = rest.find(({kind}) => kind !== 'holding')
-  // With something else in the way, still say who's to hold if we're holding.
-  const also = next ?? (caveat || !holding ? undefined : rest[0])
-  return {text: describe(first), detail: also ? describe(also) : caveat}
+  return {text: describe(first), detail: next ? describe(next) : caveat}
 }

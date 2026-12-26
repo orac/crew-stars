@@ -15,7 +15,7 @@ import {createGame, type GameStatus} from './game/game'
 import {pick} from './game/random'
 import {createHold} from './hold'
 import {isOutdated, setUpApp} from './app'
-import {announce, listNames} from './readiness'
+import {announce, isStuck, listNames} from './readiness'
 import {read, write} from './storage'
 
 const POLL_MS = 2000
@@ -244,7 +244,8 @@ const startSession = (connection: Connection, code: string): Session => {
     const pending = rows.filter(({state}) => state === 'pending' || state === 'failed')
     startButton.disabled = gameStatus === 'waiting'
     setText($('start-label'), gameStatus === 'waiting' ? 'Wait' : 'Dive')
-    const {text, detail} = announce(hold.readiness(), {
+    const readiness = hold.readiness()
+    const {text, detail} = announce(readiness, {
       self,
       nameOf,
       crew: peers.length + 1,
@@ -254,7 +255,8 @@ const startSession = (connection: Connection, code: string): Session => {
     })
     setText($('start-hint'), text)
     setText($('start-detail'), detail)
-    $('start-message').classList.toggle('held', hold.isHolding(self))
+    // Only trouble is worth covering the crew list for, or they couldn't see who's holding.
+    $('start-message').classList.toggle('raised', hold.isHolding(self) && isStuck(readiness))
 
     $('count').textContent = `(${peers.length + 1}${pending.length ? ` + ${pending.length}?` : ''})`
     const failed = pending.some(({state}) => state === 'failed')

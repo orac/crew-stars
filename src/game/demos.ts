@@ -1,5 +1,5 @@
-// Shows how to work a widget: a ghostly finger works a copy of it, laid over
-// the real one, until the player joins in. Better than a paragraph of hints.
+// Shows how to work a widget, to anyone who hasn't touched it for a while: a
+// ghostly finger works a copy of it, laid over the real one, until they join in. Better than a paragraph of hints.
 // What it does is up to the widget.
 import {distance, type Point} from './geometry.ts'
 import {setMuted} from './sound.ts'
@@ -11,6 +11,8 @@ const SPEED = 0.26
 /** Except that nobody wants to watch a winch for long. */
 const LONGEST_MS = 4000
 const POINTER = 4242
+/** How long someone gets to work it out for themselves, at first and whenever they let go. */
+const PATIENCE_MS = 10_000
 
 /**
  * Plays the demonstration over `real` whenever the player isn't touching it.
@@ -139,10 +141,10 @@ export const demonstrate = (
   const letGo = () => {
     if (!touching) return
     touching = false
-    resume = window.setTimeout(play, 5000)
+    resume = window.setTimeout(play, PATIENCE_MS)
   }
   addEventListener('pointerup', letGo, {signal})
   addEventListener('pointercancel', letGo, {signal})
   signal.addEventListener('abort', stop)
-  resume = window.setTimeout(play, 350)
+  resume = window.setTimeout(play, PATIENCE_MS)
 }

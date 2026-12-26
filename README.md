@@ -71,8 +71,8 @@ messages on (`src/mesh.ts`), so everyone sees the same crew. Anyone who can't be
 reached at all is listed with a retry button, which reconnects without leaving
 the room. The dive can't start until everybody can reach everybody.
 
-What's stopping it is shown beside the dive button, and large above it while
-it's held (`src/readiness.ts`). Each phone tells the others what's in its way,
+What's stopping it is shown beside the dive button, and large above it if it's
+held while something's wrong (`src/readiness.ts`). Each phone tells the others what's in its way,
 so they all know and none of them starts without the rest. Someone who's still
 connecting, or couldn't, doesn't stop the dive; they're warned that that player
 will miss it. Nor can anyone dive alone.

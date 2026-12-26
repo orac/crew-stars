@@ -105,9 +105,10 @@ differ, or where it helps to know what to search for.
   code, `hint` is only the line of text that a few drills have under them.
 - **Lesson**: all that the drill screen needs for one drill: what it's called,
   the order, and how to mount it and tell when it's done.
-- **Demo**: the ghostly hand that shows how to work a widget in a drill, until the
-  player joins in. A mounted widget says which **strokes** to make (press that, or
-  follow this path), and `src/game/demos.ts` makes them.
+- **Demo**: the ghostly hand that shows how to work a widget in a drill, to a
+  player who hasn't touched it for ten seconds. A mounted widget says which
+  **strokes** to make (press that, or follow this path), and `src/game/demos.ts`
+  makes them.
 - **Topic**: anything that has a drill: a kind, a gauge style, or `keys`, for dive
   keys.
 - **Learnt** and **practice**: which topics a player has done the drill for, and how

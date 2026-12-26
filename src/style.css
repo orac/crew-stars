@@ -376,7 +376,10 @@ input.code {
   height: 100%;
   border-radius: 50%;
   background: radial-gradient(circle at 38% 28%, #ff9a85, #d42d1b 40%, #7f0f06);
+  /* It stands a little proud, so that it and its side are in the middle of the ring together. */
+  transform: translateY(-4px);
   box-shadow: inset 0 -5px 10px rgb(0 0 0 / 0.4), 0 7px 0 #4d0803, 0 10px 8px rgb(0 0 0 / 0.6);
+  transition: transform 0.06s, box-shadow 0.06s;
   color: #fff;
   font: 700 1.55rem var(--label);
   letter-spacing: 0.06em;
@@ -385,9 +388,10 @@ input.code {
 }
 
 #start.held span {
-  transform: translateY(5px);
-  background: radial-gradient(circle at 38% 28%, #ffd0c0, #ff4a30 45%, #a81a0c);
-  box-shadow: inset 0 0 14px rgb(255 220 180 / 0.7), 0 2px 0 #4d0803;
+  /* Pushed straight in: flush, in the middle, and shaded by the rim. */
+  transform: none;
+  background: radial-gradient(circle at 45% 40%, #f2452c, #c92512 50%, #7f0f06);
+  box-shadow: inset 0 6px 12px rgb(0 0 0 / 0.55), inset 0 0 5px rgb(0 0 0 / 0.5);
 }
 
 #start:disabled {
@@ -430,10 +434,10 @@ input.code {
 }
 
 /*
- * While our finger's down, it pops up over the crew list, clear of the thumb.
+ * If we're holding on in vain, it pops up over the crew list, clear of the thumb.
  * The offsets take in the hazard stripes around the plate.
  */
-#start-message.held {
+#start-message.raised {
   position: absolute;
   right: -9px;
   bottom: calc(100% + 15px);
@@ -452,12 +456,12 @@ input.code {
   pointer-events: none;
 }
 
-.held #start-hint {
+.raised #start-hint {
   font-size: 2rem;
   font-weight: 700;
 }
 
-.held #start-detail {
+.raised #start-detail {
   font-size: 1.4rem;
 }
 
@@ -1110,20 +1114,36 @@ body.playing main {
   touch-action: none;
 }
 
-/* Digits shrink to fit as codes get longer. */
-.safe .display {
+/* Leaves the dial as big as possible. */
+.counter {
+  display: flex;
   flex: none;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 27%;
+  padding-bottom: 0.3rem;
+}
+
+/* Digits shrink to fit as codes get longer. */
+.counter .display {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
   overflow: hidden;
+  font-size: min(2.4rem, calc(48vw / var(--digits) * 0.68), calc(15.5rem / var(--digits) * 0.68));
   letter-spacing: 0;
   color: #ff5a3c;
   background: radial-gradient(ellipse at 50% 30%, #2e0803, #120302);
   text-shadow: 0 0 8px rgb(255 60 30 / 0.8);
+  touch-action: none;
 }
 
-/* Leaves the dial as big as possible. */
-.safe .display {
-  width: 27%;
-  font-size: min(2.4rem, calc(48vw / var(--digits) * 0.68), calc(15.5rem / var(--digits) * 0.68));
+.counter .cap {
+  flex: none;
+  min-height: 2.5rem;
+  font-size: 1rem;
+  line-height: 0.95;
 }
 
 .cell .body.keypad {
@@ -1664,20 +1684,6 @@ svg .bug { font-size: 27px; }
 .drill .waiting {
   font-size: 2.2rem;
   animation: pending 0.9s infinite alternate;
-}
-
-/* Tap to start again. */
-.safe .display {
-  position: relative;
-}
-
-.safe .display::after {
-  content: '↺';
-  position: absolute;
-  right: 0.3rem;
-  bottom: 0.1rem;
-  font: 700 1.1rem var(--label);
-  opacity: 0.6;
 }
 
 .drill .hint {

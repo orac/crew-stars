@@ -10,10 +10,10 @@ const SAFE_NUMBERS = 6
 
 export const safe = control({
   label: 'Safe', level: 4, after: 'phone',
-  size: 'block', seconds: 24,
+  size: 'block', seconds: 32,
   options: fixed(),
   digits: codeLength(6),
-  secondsPerDigit: 5,
+  secondsPerDigit: 7,
   // It starts at 0 and each number is a turn from the last, so it can't ask for
   // a 0 first or for the same number twice running.
   target: (random, {digits}) => {
@@ -33,7 +33,7 @@ export const safe = control({
     /** How long the dial must rest on a number to enter it. */
     const DWELL = 650
     root.classList.add('safe')
-    const showCode = codeDisplay(root, digits, () => reset())
+    const showCode = codeDisplay(root, digits, 'Reset', () => reset())
     const svg = canvas(root, 140, 116)
 
     // Only the one that says which way to turn now is shown, and only in the drill.

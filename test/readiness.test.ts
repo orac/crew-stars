@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {announce, assess, listNames, ownTroubles, readTroubles, type Facts, type Trouble} from '../src/readiness.ts'
+import {announce, assess, isStuck, listNames, ownTroubles, readTroubles, type Facts, type Trouble} from '../src/readiness.ts'
 
 const NAMES: Record<string, string> = {a: 'Ada', b: 'Bob', c: 'Cy', d: 'Dee'}
 const person = (id: string) => ({id, name: NAMES[id]})
@@ -46,6 +46,19 @@ test('blockers come in order of importance', () => {
   assert.deepEqual(kinds(given), ['unreached', 'version', 'game', 'holding'])
   assert.equal(say(given).text, '⚠️ Can’t reach Dee')
   assert.equal(say(facts({waiting: true})).text, '⏳ You’re in at the next depth')
+})
+
+test('we’re only stuck if something’s wrong, not while waiting for people to hold', () => {
+  for (const holding of [[], ['a'], everyone]) {
+    assert.ok(!isStuck(assess(facts({holding}))))
+    assert.ok(!isStuck(assess(facts({holding, connecting: true, failed: ['Dee']}))))
+    const reports = new Map<string, Trouble[]>([['b', [{kind: 'unreached', people: [person('d')]}]]])
+    for (const wrong of [{crew: ['a']}, {unreached: [person('d')]}, {mismatched: [person('d')]}, {waiting: true}, {reports}]) {
+      assert.ok(isStuck(assess(facts({holding, ...wrong}))))
+      // And then nobody's told to wait for the rest to hold.
+      assert.doesNotMatch(Object.values(say(facts({holding, ...wrong}))).join(), /to hold|Diving/)
+    }
+  }
 })
 
 test('one person can’t start a dive, holding or not', () => {

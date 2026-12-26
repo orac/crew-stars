@@ -6,7 +6,7 @@ import {POINTS} from '../src/game/widgets/compass.ts'
 import {CONTROLS, GAUGES} from '../src/game/widgets/index.ts'
 import {DATES} from '../src/game/widgets/calendar.ts'
 import {SHAPES} from '../src/game/widgets/trace.ts'
-import {ask, cellsFor, deal} from '../src/game/widgets/widget.ts'
+import {ask, cellsFor, deal, secondsFor} from '../src/game/widgets/widget.ts'
 import type {Control, Down, Move, NudgerInfo, Panel} from '../src/game/protocol.ts'
 import {createIcons, ICONS} from '../src/game/icons.ts'
 import {createRope} from '../src/game/rope.ts'
@@ -498,6 +498,14 @@ test('codes start at three digits and grow one at a time', () => {
         assert.match(code, /^[0-5]+$/)
       }
     }
+  }
+})
+
+test('codes that are dialled get longer than those that are typed', () => {
+  const {keypad, phone, safe} = CONTROLS
+  assert.equal(phone.order('Moist Bagpipe', '123'), 'Dial 1-2-3 on the Moist Bagpipe')
+  for (let digits = 3; digits <= 6; digits++) {
+    for (const slow of [phone, safe]) assert.ok(secondsFor(slow, digits) >= secondsFor(keypad, digits) * 1.5)
   }
 })
 

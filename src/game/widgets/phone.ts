@@ -6,12 +6,12 @@ import {canvas, dragRound, draw, idler} from './parts.ts'
 import {control, fixed} from './widget.ts'
 
 export const phone = control({
-  label: 'Telephone', level: 2, size: 'block', seconds: 23,
+  label: 'Telephone', level: 2, size: 'block', seconds: 30,
   options: fixed(),
   digits: codeLength(6),
-  secondsPerDigit: 4.5,
+  secondsPerDigit: 6.5,
   target: anyDigits,
-  order: (name, value) => `Phone ${[...value].join('-')} on the ${name}`,
+  order: (name, value) => `Dial ${[...value].join('-')} on the ${name}`,
 
   mount(root, {digits, preview}, emit, signal) {
     /** Where the finger stop is, clockwise from the top, and the gap between holes. */
@@ -21,7 +21,7 @@ export const phone = control({
     /** How far out the holes are, and how far the first is from the stop. */
     const [HOLES_AT, FIRST] = [41, 60]
     root.classList.add('safe')
-    const show = codeDisplay(root, digits, () => entry.clear())
+    const show = codeDisplay(root, digits, 'Hang up', () => entry.clear())
     const entry = codeEntry(digits, show, emit)
 
     const svg = canvas(root, 146, 130)
