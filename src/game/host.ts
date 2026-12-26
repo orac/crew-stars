@@ -191,7 +191,9 @@ export const createHost = (
       }
 
       const share = Math.max(TUNING.worstBoost, qualityOf(gauge, gauge.value))
-      total += share
+      gauge.outFor = share < 0 ? gauge.outFor + dt : 0
+      // For a moment, being outside does no good but no harm either.
+      total += gauge.outFor > TUNING.gaugeGrace ? share : Math.max(0, share)
       note(record => record.gauge(gauge.watcher, gauge.nudger, share, dt))
     }
     level.boost = level.gauges.length ? total / level.gauges.length : 0

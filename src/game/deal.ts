@@ -95,7 +95,14 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
     .sort((a, b) => (gaugesDealt[a] ?? 0) - (gaugesDealt[b] ?? 0))
   // Learning about one on this very level doesn't count, or trying it again would bring more.
   const isFirst = !crew.some(({learnt}) => GAUGE_STYLES.some(style => (learnt[style] ?? number) < number))
-  const chosen = chooseGauges(TUNING.gauges(number, seasoned.length, isFirst), styles, random)
+  const count = TUNING.gauges(number, seasoned.length, isFirst)
+  // A small crew would all be busy learning about gauges when it's time for the dive
+  // keys, which take two, so give them a gauge that they know instead.
+  const knowing = (topic: Topic) => seasoned.filter(seat => has(seat, topic)).length
+  if (number >= TUNING.keysFrom && knowing('keys') < 2 && seasoned.length - 2 * count < 2) {
+    styles.sort((a, b) => knowing(b) - knowing(a))
+  }
+  const chosen = chooseGauges(count, styles, random)
   const gauges: Gauge[] = chosen.map(({name, style}, i) => {
     gaugesDealt[style] = (gaugesDealt[style] ?? 0) + 1
     const {zone, middle} = placeZone(TUNING.gaugeWidth(number), random)
@@ -107,7 +114,8 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
       watcher: seasoned[2 * i].id,
       nudger: seasoned[2 * i + 1].id,
       value: middle,
-      speed: 0
+      speed: 0,
+      outFor: 0
     }
   })
 

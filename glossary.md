@@ -96,7 +96,8 @@ differ, or where it helps to know what to search for.
   gauges' names and its earliest level. The first level with any has only one gauge,
   however big the crew.
 - **Boost**: what a gauge does to progress. It's greatest with the needle in the
-  middle of the safe zone, and turns negative outside it.
+  middle of the safe zone, and nothing outside it. After a couple of seconds outside
+  (`gaugeGrace`), it turns negative.
 - **Dive key** (`keys`): a key that briefly takes the place of two players' orders,
   which they must turn at the same moment. Not a key on a keyboard or keypad. The
   two are picked first, and get nothing new while each finishes their order.

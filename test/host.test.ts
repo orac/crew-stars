@@ -197,7 +197,7 @@ test('losing a player voids orders for their controls, and play goes on', () => 
   assert.ok(sent.some(({message}) => message.t === 'order'))
 })
 
-const gaugeRun = (offset: number) => {
+const gaugeRun = (offset: number, then = offset) => {
   // Level 5 with nobody pressing anything, and the needle held in one place.
   let info: Panel['gauge'] = null
   let nudger = ''
@@ -215,9 +215,9 @@ const gaugeRun = (offset: number) => {
   host.start(5)
   for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 5})
   const {low, high} = info!
-  const goal = (low + high) / 2 + offset * (high - low) / 2
   const history: number[] = []
   for (let i = 0; i < TUNING.introSeconds * 10 + 100; i++) {
+    const goal = (low + high) / 2 + (i < TUNING.introSeconds * 10 + 40 ? offset : then) * (high - low) / 2
     host.tick(0.1)
     host.receive(nudger, {t: 'nudge', gauge: info!.id, by: goal - gauge})
     history.push(progress)
@@ -234,6 +234,38 @@ test('a centred gauge speeds the dive up, more than one near the edge', () => {
 
 test('a gauge out of the zone undoes progress, but never below nothing', () => {
   assert.equal(gaugeRun(1.8).at(-1), 0)
+})
+
+test('a needle has a moment outside before it undoes progress', () => {
+  const history = gaugeRun(0, 1.8)
+  const best = Math.max(...history)
+  // When it stopped adding anything, and when it began to take it away.
+  const [left, falling] = [history.indexOf(best), history.lastIndexOf(best)]
+  assert.ok(Math.abs((falling - left) / 10 - TUNING.gaugeGrace) < 0.35, `${(falling - left) / 10} s`)
+  assert.ok(history.at(-1)! < best)
+  // However short of time an order is, it still has longer than that.
+  const quickest = Math.min(...Object.values(CONTROLS).map(({seconds}) => seconds)) * TUNING.pace(99)
+  assert.ok(TUNING.gaugeGrace < quickest / 2)
+})
+
+test('gauges and dive keys come in when they should', () => {
+  for (const crew of [2, 3, 4, 6, 8]) {
+    const counts = Array.from({length: 17}, (_, level) => TUNING.gauges(level, crew, false))
+    assert.ok(counts.slice(0, 5).every(count => count === 0))
+    assert.ok(counts.slice(5, 10).every(count => count === 1))
+    assert.ok(counts.slice(10, 13).every(count => count === Math.min(2, Math.floor(crew / 2))))
+    assert.equal(TUNING.gauges(10, crew, true), 1)
+  }
+  // Even with so few that they could all be busy learning about gauges.
+  for (const crew of [['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c', 'd', 'e']]) {
+    for (let seed = 0; seed < 5; seed++) {
+      const {log} = play(crew, seed, {react: () => 1, nudge: true, keyGap: 0.3}, 7)
+      const taught = log.flatMap(({to, message}) =>
+        message.t === 'level' && message.level === 7 && message.drills.includes('keys') ? [to] : [])
+      assert.ok(new Set(taught).size >= 2, `${crew.length} players: ${taught}`)
+      assert.ok(!log.some(({message}) => message.t === 'level' && message.level < 7 && message.drills.includes('keys')))
+    }
+  }
 })
 
 test('dive keys work together, and only together', () => {
@@ -333,7 +365,8 @@ test('different players learn different things', () => {
   const {log} = play(['a', 'b', 'c', 'd'], 2, {react: () => 3, nudge: true}, 6)
   const met = new Map<number, Set<string>>()
   for (const {message} of log) {
-    if (message.t !== 'level') continue
+    // Dive keys are for learning about together.
+    if (message.t !== 'level' || message.level >= TUNING.keysFrom) continue
     met.set(message.level, new Set([...(met.get(message.level) ?? []), ...message.drills]))
   }
   for (const [level, topics] of met) assert.ok(topics.size >= 3, `level ${level}: ${[...topics]}`)
@@ -487,7 +520,7 @@ test('a crew meets gauges one pair at a time, however big it is', () => {
   for (const size of [2, 5, 8]) {
     const crew = Array.from({length: size}, (_, i) => `p${i}`)
     for (let seed = 0; seed < 5; seed++) {
-      const {log} = play(crew, seed, {react: () => 1, nudge: true}, 8)
+      const {log} = play(crew, seed, {react: () => 1, nudge: true}, 11)
       const counts = new Map<number, Set<string>>()
       for (const {message} of log) {
         if (message.t !== 'level' || !message.panel.gauge) continue
@@ -503,14 +536,14 @@ test('a crew meets gauges one pair at a time, however big it is', () => {
 test('trying the first level with a gauge again brings no more of them', () => {
   const seats = Array.from({length: 6}, (_, id) => ({
     id, occupant: `p${id}`,
-    learnt: Object.fromEntries([...Object.keys(CONTROLS).map(kind => [kind, 1]), ...(id < 2 ? [['wheel', 5]] : [])])
+    learnt: Object.fromEntries([...Object.keys(CONTROLS).map(kind => [kind, 1]), ...(id < 2 ? [['wheel', 10]] : [])])
   }))
   const gaugesAt = (level: number) => plan(
     {seats: structuredClone(seats), timesDealt: {}, gaugesDealt: {wheel: 1}} as unknown as Career,
     seats.map(({occupant}) => occupant), level, seeded(1)
   ).gauges.length
-  assert.equal(gaugesAt(5), 1)
-  assert.equal(gaugesAt(6), 2)
+  assert.equal(gaugesAt(10), 1)
+  assert.equal(gaugesAt(11), 2)
 })
 
 test('nobody ever has two gauges to deal with', () => {

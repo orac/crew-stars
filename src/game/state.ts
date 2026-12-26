@@ -67,6 +67,8 @@ export type Gauge = GaugeInfo & {
   nudger: SeatId
   value: number
   speed: number
+  /** Seconds since the needle left the safe zone, or 0 if it's inside. */
+  outFor: number
 }
 /** A go at the dive keys, which takes two. */
 export type Keys = {

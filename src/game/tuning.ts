@@ -23,12 +23,16 @@ export const TUNING = {
   ownPanel: 0.12,
   missDamage: (crew: number) => 100 / (3 + 1.2 * crew),
   doneRepair: 3,
+  /** The first level with a gauge, and with two. After that there's another every three levels. */
   gaugesFrom: 5,
+  twoGaugesFrom: 10,
   // Each takes two people, as nobody should have both halves of the job, and two
   // instruments don't fit on a small screen. They're a big step up, so there's only
   // one until somebody's had one on an earlier level.
   gauges: (level: number, crew: number, first: boolean) =>
-    level < TUNING.gaugesFrom ? 0 : Math.min(first ? 1 : Infinity, Math.floor(crew / 2), 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
+    level < TUNING.gaugesFrom ? 0
+      : first || level < TUNING.twoGaugesFrom ? Math.min(1, Math.floor(crew / 2))
+      : Math.min(Math.floor(crew / 2), 2 + Math.floor((level - TUNING.twoGaugesFrom) / 3)),
   /** How far a gauge can drift from where its throttle is set. Any more could be out of reach. */
   throttleSlip: 0.28,
   gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
@@ -41,10 +45,12 @@ export const TUNING = {
    * falls to zero at the edge of the safe zone and carries on down outside.
    */
   gaugeBoost: (crew: number) => 0.035 * crew,
+  /** Seconds that a needle can be outside before it undoes anything. Far less than for any order. */
+  gaugeGrace: 2,
   /** The worst a gauge can do, as a multiple of the best. */
   worstBoost: -1.5,
   /** Dive keys: first level, and seconds between goes. */
-  keysFrom: 9,
+  keysFrom: 7,
   keysEvery: 18,
   keySeconds: 22,
   /** How far apart, in seconds, two turns can be and still count as together. */
