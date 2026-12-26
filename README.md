@@ -85,8 +85,7 @@ address before making or joining a room.
   holding its rules, how it looks and responds, its drill and its
   demonstration, all to the interface in `widget.ts`. Adding one means writing a
   file and listing it in `index.ts`. Its `level` is the earliest that anyone can
-  be given it. Some kinds of control are still together in `legacy.ts`, waiting
-  for files of their own.
+  be given it.
 - **Gauges:** each style (`wheel.ts`, `helm.ts`…) says what it's called, what to
   shout, how its gauge looks and what moves it. The safe zone's arithmetic is in
   `src/game/zone.ts`.
