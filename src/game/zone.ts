@@ -14,7 +14,7 @@ export const middleOf = ({low, high}: Zone) => (low + high) / 2
 export const qualityOf = (zone: Zone, value: number) =>
   1 - Math.abs(value - middleOf(zone)) / ((zone.high - zone.low) / 2)
 
-/** The third in the middle, which counts as full boost. */
+/** The third in the middle, which is where drills want the needle. */
 export const bestOf = ({low, high}: Zone): Zone => {
   const third = (high - low) / 3
   return {low: low + third, high: high - third}

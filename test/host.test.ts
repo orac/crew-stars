@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createMatcher, OUTLINES} from '../src/game/shapes.ts'
+import {plan} from '../src/game/deal.ts'
+import type {Career} from '../src/game/state.ts'
 import {createHost, TUNING} from '../src/game/host.ts'
 import {POINTS} from '../src/game/widgets/compass.ts'
 import {CONTROLS, GAUGES} from '../src/game/widgets/index.ts'
@@ -479,6 +481,36 @@ test('awards go to those who stand out, and to nobody for a fluke', () => {
   const awards = giveAwards(record, nameOf, seeded(1))
   assert.equal(new Set(awards.map(({who}) => who)).size, 2)
   assert.ok(awards.some(({why}) => why.includes('Moist Bagpipe') || why.includes('4 orders')))
+})
+
+test('a crew meets gauges one pair at a time, however big it is', () => {
+  for (const size of [2, 5, 8]) {
+    const crew = Array.from({length: size}, (_, i) => `p${i}`)
+    for (let seed = 0; seed < 5; seed++) {
+      const {log} = play(crew, seed, {react: () => 1, nudge: true}, 8)
+      const counts = new Map<number, Set<string>>()
+      for (const {message} of log) {
+        if (message.t !== 'level' || !message.panel.gauge) continue
+        counts.set(message.level, (counts.get(message.level) ?? new Set()).add(message.panel.gauge.id))
+      }
+      const [first, ...later] = [...counts.values()].map(({size}) => size)
+      assert.equal(first, 1)
+      assert.equal(Math.max(...later) > 1, size > 2)
+    }
+  }
+})
+
+test('trying the first level with a gauge again brings no more of them', () => {
+  const seats = Array.from({length: 6}, (_, id) => ({
+    id, occupant: `p${id}`,
+    learnt: Object.fromEntries([...Object.keys(CONTROLS).map(kind => [kind, 1]), ...(id < 2 ? [['wheel', 5]] : [])])
+  }))
+  const gaugesAt = (level: number) => plan(
+    {seats: structuredClone(seats), timesDealt: {}, gaugesDealt: {wheel: 1}} as unknown as Career,
+    seats.map(({occupant}) => occupant), level, seeded(1)
+  ).gauges.length
+  assert.equal(gaugesAt(5), 1)
+  assert.equal(gaugesAt(6), 2)
 })
 
 test('nobody ever has two gauges to deal with', () => {

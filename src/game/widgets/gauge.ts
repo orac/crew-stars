@@ -19,8 +19,6 @@ export interface GaugeWidget extends Widget<NudgerSetup, Move, void> {
   level: number
   /** For its gauges to choose from. */
   names: string[]
-  /** What to shout when the needle is too low, and too high. */
-  advice: [low: string, high: string]
   /** Stays where it's put, so the host has to remember where that is. */
   stays?: boolean
   /** Draws its gauge's safe zone and needle. Returns what moves the needle. */
@@ -42,12 +40,11 @@ const scale: GaugeWidget['face'] = (gauge, {low, high}) => {
 /** A gauge, and functions that move its needle. */
 export const createGauge = (
   style: string,
-  {advice: [under, over], face}: Pick<GaugeWidget, 'advice' | 'face'>,
+  {face}: Pick<GaugeWidget, 'face'>,
   {name, low, high}: Zone & {name: string}
 ) => {
   const zone = {low, high}
-  const advice = el('span')
-  const element = el('section', `gauge ${style}`, el('h3', '', name, advice))
+  const element = el('section', `gauge ${style}`, el('h3', '', name))
   const move = face(element, zone)
   return {
     element,
@@ -57,15 +54,12 @@ export const createGauge = (
       const danger = tooLow || value > high
       const centred = isBest(zone, value)
       element.classList.toggle('danger', danger)
-      advice.textContent = danger ? (tooLow ? under : over) : centred ? 'Full boost' : 'Boost'
       // The further out it goes, the more urgent it gets.
       const urgency = Math.min(1, (tooLow ? low - value : value - high) * 3)
       return {danger, centred, urgency}
     },
-    standBy() {
-      move(middleOf(zone))
-      advice.textContent = 'Stand by'
-    }
+    /** For until the dive begins. */
+    standBy: () => move(middleOf(zone))
   }
 }
 

@@ -11,7 +11,6 @@ export const wheel = gaugeStyle({
     'Reactor Mood', 'Core Sass', 'Soup Temperature', 'Squid Proximity', 'Bass Level',
     'Existential Dread', 'Oxygen Sparkle'
   ],
-  advice: ['Too low! Shout UP!', 'Too high! Shout DOWN!'],
   drill: {label: 'Gauge', name: 'Squid Proximity', mover: 'wheel'},
 
   mount(root, {name}, emit) {

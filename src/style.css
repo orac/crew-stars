@@ -730,8 +730,6 @@ body.playing main {
 }
 
 .gauge h3 {
-  display: flex;
-  justify-content: space-between;
   margin-bottom: 0.35rem !important;
   text-shadow: none;
 }
@@ -756,7 +754,7 @@ body.playing main {
   box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.5);
 }
 
-/* Deepest green in the middle, where the boost is best. */
+/* Deepest green in the middle, where it does the most good. */
 .scale i {
   position: absolute;
   bottom: 0;
@@ -780,10 +778,6 @@ body.playing main {
   color: #fff;
 }
 
-.gauge.danger h3 span {
-  font-size: 1.15rem;
-}
-
 /* A direction indicator beside its name, rather than a scale beneath. */
 .gauge.helm {
   display: flex;
@@ -793,15 +787,8 @@ body.playing main {
 }
 
 .gauge.helm h3 {
-  display: grid;
   flex: 1;
-  gap: 0.3rem;
   margin: 0 !important;
-  font-size: 1.15rem;
-}
-
-.gauge.helm h3 span,
-.gauge.helm.danger h3 span {
   font-size: 1.5rem;
 }
 

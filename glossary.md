@@ -86,14 +86,15 @@ differ, or where it helps to know what to search for.
   One player, the **watcher**, can see it, and must shout to the one who can move it.
 - **Safe zone**: the stretch of a gauge where its needle belongs, from `low` to
   `high` (a `Zone`, in `src/game/zone.ts`). Its **quality** is 1 in the middle, 0 at
-  the edges and negative outside, and the middle third is **full boost**.
+  the edges and negative outside. Drills ask for the middle third.
 - **Nudger**: what moves a gauge, on another player's screen. That player is also
   called the nudger. Most say how far to move (`by`); one that **stays** where
   it's put, the throttle, says where it now is (`to`).
 - **Gauge style**: what a gauge measures, and so what its nudger looks like: a thumb
   wheel (`wheel`), a yoke for a heading (`helm`), a lever for a velocity
   (`throttle`) or a handwheel for a pressure (`valve`). Its file also has its
-  gauges' names, what to shout, and its earliest level.
+  gauges' names and its earliest level. The first level with any has only one gauge,
+  however big the crew.
 - **Boost**: what a gauge does to progress. It's greatest with the needle in the
   middle of the safe zone, and turns negative outside it.
 - **Dive key** (`keys`): a key that briefly takes the place of two players' orders,

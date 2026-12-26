@@ -8,7 +8,6 @@ export const throttle = gaugeStyle({
   style: 'throttle',
   level: 6,
   names: ['Forward Velocity', 'Propeller Velocity', 'Terminal Velocity'],
-  advice: ['Shout FASTER!', 'Shout SLOWER!'],
   stays: true,
   drill: {label: 'Throttle', name: 'Forward Velocity', mover: 'throttle'},
 

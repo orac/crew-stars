@@ -25,9 +25,10 @@ export const TUNING = {
   doneRepair: 3,
   gaugesFrom: 5,
   // Each takes two people, as nobody should have both halves of the job, and two
-  // instruments don't fit on a small screen.
-  gauges: (level: number, crew: number) =>
-    level < TUNING.gaugesFrom ? 0 : Math.min(Math.floor(crew / 2), 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
+  // instruments don't fit on a small screen. They're a big step up, so there's only
+  // one until somebody's had one on an earlier level.
+  gauges: (level: number, crew: number, first: boolean) =>
+    level < TUNING.gaugesFrom ? 0 : Math.min(first ? 1 : Infinity, Math.floor(crew / 2), 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
   /** How far a gauge can drift from where its throttle is set. Any more could be out of reach. */
   throttleSlip: 0.28,
   gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
