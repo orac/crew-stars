@@ -47,14 +47,14 @@ export const wheel = gaugeStyle({
         if (!notches) return
         moved -= notches * NOTCH
         tick()
-        emit({by: notches * 0.02})
+        emit({by: notches * 0.01})
       }
     })
     root.append(el('h3', '', name), sign('−'), holder, sign('+'))
     return {
       *demo() {
-        // Two swipes upwards.
-        for (let i = 0; i < 2; i++) yield {on: svg, path: [{x: 50, y: HEIGHT / 2}, {x: 145, y: HEIGHT / 2}]}
+        // A few swipes upwards.
+        for (let i = 0; i < 4; i++) yield {on: svg, path: [{x: 50, y: HEIGHT / 2}, {x: 145, y: HEIGHT / 2}]}
       }
     }
   }

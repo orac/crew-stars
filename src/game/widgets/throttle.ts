@@ -13,7 +13,9 @@ export const throttle = gaugeStyle({
   drill: {label: 'Throttle', name: 'Forward Velocity', mover: 'throttle'},
 
   mount(root, {name, at: start}, emit) {
-    const [TOP, TRAVEL, STEP] = [17, 64, 0.02]
+    const [TOP, TRAVEL, STEP] = [17, 64, 0.01]
+    /** How far the lever goes for each bit that the finger does: it's stiff, so that it can be set finely. */
+    const GEARING = 0.5
     /** The middle of the lever's handle, side to side. */
     const MIDDLE = 44
     const holder = el('div', 'wheel')
@@ -37,14 +39,15 @@ export const throttle = gaugeStyle({
     /** Where the host was last told it is. */
     let told = start
     const tell = () => emit({to: (told = at)})
-    let grip = 0
+    /** Where the finger took hold, and where the lever was then. */
+    let grip = {y: 0, at}
     const yOf = () => TOP + TRAVEL * (1 - at)
     const show = () => set(lever, {transform: `translate(0 ${yOf()})`})
     show()
     drag(svg, {
-      down: point => (grip = point.y - yOf()),
+      down: point => (grip = {y: point.y, at}),
       move: point => {
-        at = clamp(1 - (point.y - grip - TOP) / TRAVEL, 0, 1)
+        at = clamp(grip.at + ((grip.y - point.y) * GEARING) / TRAVEL, 0, 1)
         show()
         // Not every pixel is worth a message.
         if (Math.abs(at - told) < STEP) return
@@ -60,9 +63,11 @@ export const throttle = gaugeStyle({
     root.append(holder, el('h3', '', name))
     return {
       *demo() {
-        // Pushes it up some way.
-        const y = yOf()
-        yield {on: svg, path: [{x: MIDDLE, y}, {x: MIDDLE, y: y - 30}]}
+        // Pushes it up some way, taking hold of it again halfway.
+        for (let i = 0; i < 2; i++) {
+          const y = yOf()
+          yield {on: svg, path: [{x: MIDDLE, y}, {x: MIDDLE, y: y - 30}]}
+        }
       }
     }
   }
