@@ -13,7 +13,13 @@ differ, or where it helps to know what to search for.
   (`src/hold.ts`). With nobody else there, it says Practise.
 - **Depth**: how a level is presented to players, in fathoms. Level 6 is "1,000
   fathoms". See `src/game/depths.ts`.
-- **Crew**: everyone in the room, or everyone in the current level.
+- **Crew**: the players in a level: those **dealt** a panel for it, whether or
+  not they're still around. How many there are sets its goal and damage.
+- **Present** and **active**: present is anyone the host can hear, in the crew or
+  not. Active is dealt and present: those actually playing. Someone present but
+  not dealt waits for the next level.
+- **Abandoned**: said of a level with no active players. It stands still for a few
+  seconds, then the same level is dealt afresh to whoever is present.
 - **Hull**: the crew's shared health. Missed orders damage it, successes repair it
   a little, and each level starts with it whole. At nothing, the voyage is over.
 - **Progress** (shown as "Dive"): how close the crew is to clearing the level.

@@ -11,6 +11,8 @@ export const TUNING = {
   introSeconds: 5,
   /** Pause between an order ending and the next one arriving. */
   breather: 1.2,
+  /** How long a level waits for any of its crew to come back before it's dealt afresh. */
+  abandonedAfter: 5,
   /** The same, when it was done in time and deserves a quick “Nice!” */
   niceBreather: 0.95,
   /** Extra time after the visible countdown ends, to be kind to slow networks. */
@@ -91,8 +93,9 @@ export const createHost = (
 
   let phase: 'drill' | 'intro' | 'play' | 'over' = 'over'
   let level = 0
+  /** Everyone who's around, whether or not they're in this level. */
   let present = new Set<string>()
-  /** Those dealt a panel this level, whether or not they're still around. */
+  /** By player, for those dealt one this level, whether or not they're still around. */
   let panels = new Map<string, Panel>()
   let orders = new Map<string, Order>()
   let nextOrderIn = new Map<string, number>()
@@ -101,6 +104,8 @@ export const createHost = (
   let ready = new Set<string>()
   let introLeft = 0
   let statusIn = 0
+  /** Seconds with nobody active. Not saved, so a new host starts the wait again. */
+  let abandonedFor = 0
   let hull = 100
   /** What was left of it after each level so far. */
   let hulls: number[] = []
@@ -114,7 +119,9 @@ export const createHost = (
   /** On the level before this one. */
   let lastReport: Report | null = null
 
-  const active = () => [...panels.keys()].filter(player => present.has(player))
+  const dealt = () => [...panels.keys()]
+  /** Dealt and present: those actually playing this level. */
+  const active = () => dealt().filter(player => present.has(player))
   const broadcast = (message: Down) => active().forEach(player => send(player, message))
 
   const known = (player: string) => learnt.get(player) ?? new Map<Topic, number>()
@@ -239,9 +246,10 @@ export const createHost = (
     })
   }
 
-  const startLevel = () => {
-    level++
-    const veterans = new Set(panels.keys())
+  /** Deals the next level, or the same one again. */
+  const startLevel = (next = level + 1) => {
+    level = next
+    const veterans = new Set(dealt())
     const plans = plan()
     const crew = plans.map(({player}) => player)
     const names = controlNames(plans.reduce((sum, {kinds}) => sum + kinds.length, 0), random)
@@ -283,6 +291,7 @@ export const createHost = (
     boost = 0
     keys = keyPair = null
     keysIn = 6
+    abandonedFor = 0
     record = createRecord()
     goal = TUNING.goal(level, crew.length)
     phase = 'drill'
@@ -496,7 +505,7 @@ export const createHost = (
       orders = new Map()
       keys = keyPair = null
       keysIn = Math.max(keysIn, 6)
-      nextOrderIn = new Map([...panels.keys()].map((player, i) => [player, 1.5 + i * 0.7]))
+      nextOrderIn = new Map(dealt().map((player, i) => [player, 1.5 + i * 0.7]))
       for (const player of present) {
         resync(player)
         send(player, {t: 'host'})
@@ -523,7 +532,9 @@ export const createHost = (
 
     /** Gives someone who reloaded the page their old place back. */
     rejoin(before: string, now: string) {
-      if (phase === 'over' || !panels.has(before) || panels.has(now) || present.has(before)) return
+      // Their place may have been dealt away, but what they've learnt is still theirs.
+      const remembered = panels.has(before) || learnt.has(before)
+      if (phase === 'over' || !remembered || panels.has(now) || present.has(before)) return
       load(
         JSON.parse(JSON.stringify(save()), (_, value) => (value === before ? now : value))
       )
@@ -561,7 +572,6 @@ export const createHost = (
         if (!panels.has(player)) return
         learn(player, toLearn.get(player) ?? [])
         ready.add(player)
-        broadcast({t: 'waiting', count: waitingFor().length})
       } else if (message.t === 'nudge' && phase === 'play') {
         const gauge = gauges.find(({id}) => id === message.gauge)
         if (gauge?.nudger !== player) return
@@ -616,8 +626,21 @@ export const createHost = (
     tick(dt: number) {
       if (phase === 'over') return
 
+      // With none of its crew here, the level stands still. If they stay away,
+      // it's dealt again to whoever is waiting, without the last level's report,
+      // which wasn't theirs.
+      if (!active().length) {
+        abandonedFor = present.size ? abandonedFor + dt : 0
+        if (abandonedFor >= TUNING.abandonedAfter) {
+          lastReport = null
+          startLevel(level)
+        }
+        return
+      }
+      abandonedFor = 0
+
       if (phase === 'drill') {
-        if (!waitingFor().length && present.size) {
+        if (!waitingFor().length) {
           phase = 'intro'
           introLeft = TUNING.introSeconds
           ready = new Set()
@@ -648,6 +671,7 @@ export const createHost = (
       statusIn -= dt
       if (statusIn <= 0) {
         statusIn = STATUS_INTERVAL
+        const waiting = phase === 'drill' ? waitingFor().length : 0
         for (const player of active()) {
           send(player, {
             t: 'status',
@@ -655,7 +679,8 @@ export const createHost = (
             progress,
             goal,
             gauge: gauges.find(({watcher}) => watcher === player)?.value ?? null,
-            boost
+            boost,
+            waiting
           })
         }
       }

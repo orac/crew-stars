@@ -64,10 +64,10 @@ export type Down =
   | {t: 'desync'}
   | {t: 'result'; outcome: 'done' | 'missed' | 'void'}
   | {t: 'nice'; control: string}
-  | {t: 'status'; hull: number; progress: number; goal: number; gauge: number | null; boost: number}
+  /** `waiting` counts those still at their drills, and is 0 once the level starts. */
+  | {t: 'status'; hull: number; progress: number; goal: number; gauge: number | null; boost: number; waiting: number}
   /** The submarine is lost, and the game with it. */
   | {t: 'over'; report: Report; voyage: Voyage}
-  | {t: 'waiting'; count: number}
 
 /**
  * Everyone → everyone, about once a second. `term` counts changes of host; the

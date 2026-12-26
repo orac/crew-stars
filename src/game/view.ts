@@ -561,10 +561,12 @@ export const createView = (
         progressBar.style.width = percent(message.progress / message.goal)
         progressBar.classList.toggle('low', message.boost < 0)
         if (message.gauge !== null) showGauge?.(message.gauge)
+        if (waiting) {
+          const text = message.waiting ? `⏳ ${'👤'.repeat(message.waiting)}` : '⏳'
+          // This comes several times a second, so leave the page alone if nothing's new.
+          if (waiting.textContent !== text) waiting.textContent = text
+        }
       } else if (message.t === 'over') showOver(message.report, message.voyage)
-      else if (message.t === 'waiting' && waiting && message.count) {
-        waiting.textContent = `⏳ ${'👤'.repeat(message.count)}`
-      }
     },
     setLost(isLost: boolean) {
       lost.hidden = !isLost

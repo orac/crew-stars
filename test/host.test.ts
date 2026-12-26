@@ -731,3 +731,134 @@ test('a summary fits in a post, and gives nobody away', () => {
     }
   }
 })
+
+/** A host, what it's sent, and ways to move it along. */
+const session = (seed: number) => {
+  const sent: {to: string; message: Down}[] = []
+  const send = (to: string, message: Down) => sent.push({to, message})
+  const host = createHost(send, nameOf, seeded(seed))
+  const wait = (seconds: number, hosting = host) => {
+    for (let i = 0; i < seconds * 10; i++) hosting.tick(0.1)
+  }
+  const levels = (player: string) =>
+    sent.flatMap(({to, message}) => (to === player && message.t === 'level' ? [message] : []))
+  const got = (player: string, t: Down['t']) => sent.some(({to, message}) => to === player && message.t === t)
+  return {sent, send, host, wait, levels, got}
+}
+
+/** `a` and `b` are playing level 4, with a hull and report behind them, and `c` is waiting. */
+const underway = (phase: 'drill' | 'intro' | 'play') => {
+  const game = session(8)
+  const {host, sent, wait} = game
+  host.setPresent(['a', 'b'])
+  host.start(4)
+  host.takeOver({...host.save(), hulls: [90, 80, 70], lastReport: {level: 3, awards: []}}, ['a', 'b'])
+  if (phase !== 'drill') {
+    for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 4})
+    wait(phase === 'intro' ? 1 : TUNING.introSeconds + 5)
+  }
+  host.setPresent(['a', 'b', 'c'])
+  sent.length = 0
+  return game
+}
+
+test('a newcomer who takes over an abandoned level is dealt into it', () => {
+  const {host, send, sent, wait, levels, got} = session(2)
+  host.setPresent(['a'])
+  host.start()
+  host.receive('a', {t: 'drilled', level: 1})
+  wait(TUNING.introSeconds + 5)
+  host.setPresent(['a', 'b'])
+  const next = createHost(send, nameOf, seeded(3))
+  next.takeOver(JSON.parse(JSON.stringify(host.save())), ['b'])
+  sent.length = 0
+
+  wait(TUNING.abandonedAfter - 1, next)
+  assert.deepEqual(sent, [])
+  wait(2, next)
+  assert.deepEqual(levels('b').map(({level, report}) => [level, report]), [[1, null]])
+  next.receive('b', {t: 'drilled', level: 1})
+  wait(TUNING.introSeconds + 5, next)
+  assert.ok(got('b', 'order'))
+})
+
+for (const phase of ['drill', 'intro', 'play'] as const) {
+  test(`a level whose crew all leave during the ${phase} is dealt afresh to whoever waited`, () => {
+    const {host, sent, wait, levels, got} = underway(phase)
+    host.setPresent(['c'])
+    wait(TUNING.abandonedAfter + 1)
+    assert.deepEqual(levels('c').map(({level, report}) => [level, report]), [[4, null]])
+    assert.ok(sent.every(({to, message}) => to === 'c' && message.t !== 'dive'))
+    const saved = host.save()
+    assert.deepEqual([saved.level, saved.hulls, saved.hull, saved.progress], [4, [90, 80, 70], 100, 0])
+
+    // The old crew are newcomers now, but haven't forgotten anything.
+    host.setPresent(['a', 'c'])
+    assert.ok(got('a', 'busy'))
+    assert.equal(levels('a').length, 0)
+    assert.ok(host.save().learnt.some(([player]) => player === 'a'))
+  })
+
+  test(`a crew that briefly drops out during the ${phase} keeps its level`, () => {
+    const {host, sent, wait} = underway(phase)
+    const before = host.save()
+    // Twice over, so the second isn't added to the first.
+    for (let i = 0; i < 2; i++) {
+      host.setPresent(['c'])
+      wait(TUNING.abandonedAfter - 1)
+      // Nothing moves on while they're away.
+      const away = host.save()
+      assert.deepEqual([away.phase, away.hull, away.progress], [before.phase, before.hull, before.progress])
+      assert.ok(!sent.some(({to}) => to === 'c'))
+      host.setPresent(['a', 'b', 'c'])
+      wait(0.1)
+    }
+    assert.deepEqual(host.save().panels.map(([player]) => player), ['a', 'b'])
+    assert.ok(sent.every(({to, message}) => to !== 'c' || message.t === 'busy'))
+  })
+}
+
+test('a new host waits afresh for an abandoned level’s crew', () => {
+  const {host, send, wait, levels} = underway('play')
+  host.setPresent(['c'])
+  wait(TUNING.abandonedAfter - 1)
+  const next = createHost(send, nameOf, seeded(3))
+  next.takeOver(JSON.parse(JSON.stringify(host.save())), ['c'])
+  wait(TUNING.abandonedAfter - 1, next)
+  assert.equal(levels('c').length, 0)
+  wait(2, next)
+  assert.equal(levels('c').length, 1)
+})
+
+test('reloading after your level was dealt away keeps what you learnt', () => {
+  const {host, wait} = underway('play')
+  host.setPresent(['c'])
+  wait(TUNING.abandonedAfter + 1)
+  const learnt = (player: string) => host.save().learnt.find(([id]) => id === player)?.[1]
+  const before = learnt('a')!
+  host.setPresent(['c', 'again'])
+  host.rejoin('a', 'again')
+  assert.deepEqual(learnt('again'), before)
+  assert.equal(learnt('a'), undefined)
+})
+
+test('the count of those still drilling keeps up with who is here', () => {
+  const {host, sent, wait} = session(3)
+  const count = (player: string) => {
+    wait(0.5)
+    const message = sent.findLast(entry => entry.to === player && entry.message.t === 'status')?.message
+    return message?.t === 'status' ? message.waiting : null
+  }
+  host.setPresent(['a', 'b', 'c'])
+  host.start()
+  host.receive('a', {t: 'drilled', level: 1})
+  assert.equal(count('a'), 2)
+  host.setPresent(['a', 'b'])
+  assert.equal(count('a'), 1)
+  // Someone already ready who is sent everything again hears it too.
+  sent.length = 0
+  host.refresh('a')
+  assert.equal(count('a'), 1)
+  host.receive('b', {t: 'drilled', level: 1})
+  assert.equal(count('a'), 0)
+})
