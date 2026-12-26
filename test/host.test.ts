@@ -1021,3 +1021,31 @@ test('reloading keeps your awards tally and your gauge', () => {
   const saved = host.save()
   assert.equal(saved.seats[saved.level.gauges[0].watcher].occupant, 'again')
 })
+
+test('reloading with two seats to your name leaves nothing to learn again', () => {
+  const {host, wait, levels} = session(2)
+  const dealtAfresh = (...crew: string[]) => {
+    host.setPresent(crew)
+    wait(TUNING.abandonedAfter + 1)
+  }
+  const drill = (player: string) => {
+    host.receive(player, {t: 'drilled', level: 1})
+    return levels(player).at(-1)!.drills
+  }
+  host.setPresent(['a'])
+  host.start()
+  const first = drill('a')
+  // Back under a new ID, dealt in as a newcomer before anyone knows who they are.
+  dealtAfresh('again')
+  const second = drill('again')
+  assert.ok(first.some(topic => !second.includes(topic)) && second.some(topic => !first.includes(topic)))
+
+  dealtAfresh('b')
+  host.setPresent(['b', 'again'])
+  host.rejoin('a', 'again')
+  const lessons = [...new Set([...first, ...second])].sort()
+  assert.deepEqual(Object.keys(learntBy(host, 'again')!).sort(), lessons)
+  dealtAfresh('again')
+  const third = levels('again').at(-1)!.drills
+  assert.deepEqual(third.filter(topic => lessons.includes(topic)), [])
+})

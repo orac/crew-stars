@@ -293,8 +293,8 @@ export const createHost = (
       const other = seatOf(game, now)
       if (other) {
         other.spare = true
-        // What they've learnt in a seat taken more recently counts instead.
-        if (other.id > seat.id && Object.keys(other.learnt).length) seat.learnt = {...other.learnt}
+        // It was the same person in both, so they've done the lessons of each.
+        seat.learnt = {...other.learnt, ...seat.learnt}
       }
       seat.occupant = now
       // The next setPresent() will see them as a new arrival, and bring them up to date.
