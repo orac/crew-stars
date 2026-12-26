@@ -31,8 +31,9 @@ const serviceWorker = (): Plugin => ({
  */
 const version = () => {
   const hash = createHash('sha256')
-  const files = readdirSync('src', {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.ts'))
-  for (const name of files.sort()) hash.update(name).update(readFileSync(`src/${name}`))
+  const src = `${import.meta.dirname}/src`
+  const files = readdirSync(src, {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.ts'))
+  for (const name of files.sort()) hash.update(name).update(readFileSync(`${src}/${name}`))
   return hash.digest('hex').slice(0, 12)
 }
 
