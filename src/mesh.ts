@@ -5,9 +5,13 @@ import {createHeard, createNapCheck} from './liveness.ts'
 
 export type Packet =
   | {
+      // `k`, `id`, `name` and `version` must keep their meaning for good: they're
+      // how different versions recognise each other. All else may change.
       k: 'hello'
       id: string
       name: string
+      /** Which build this is. Those from before there was one send nothing. */
+      version: string
       /** Addresses the sender has had. It gets a new one each time it reconnects. */
       addresses: string[]
       /** Those the sender hears directly, and those of them who hear it too. */
@@ -32,8 +36,10 @@ export type Transport = {
 const HELLO_MS = 1000
 /** Not hearing from someone for this long means the connection isn't working. */
 const FRESH_MS = 3500
-/** Connected for this long without a word: probably an old version of the game. */
+/** Connected for this long without a word: something's wrong. */
 const MUTE_MS = 7000
+/** How long someone on another version is listed after their last word. */
+const STRANGER_MS = 5000
 
 export type Join = {
   peer: string
@@ -47,6 +53,8 @@ type Line = {since: number; hello: Hello | null}
 export const createMesh = (
   {self, addresses, peers: connected, send: transmit}: Transport,
   myName: string,
+  /** Only phones with the same one can play together. */
+  version: string,
   now: () => number = () => performance.now()
 ) => {
   /** What we know about each connection, by address. */
@@ -54,6 +62,8 @@ export const createMesh = (
   /** When each was last heard from. */
   const heard = createHeard<string>(now)
   const names = new Map([[self, myName]])
+  /** Those on another version, by address. They're no part of the crew. */
+  const strangers = new Map<string, {id: string; name: string; heard: number}>()
   /** Whose each address is or was. */
   const owners = new Map<string, string>()
   /** How to reach each person: null directly, or through whom. */
@@ -106,6 +116,7 @@ export const createMesh = (
         k: 'hello',
         id: self,
         name: myName,
+        version,
         addresses: addresses(),
         hears: [...audible().keys()],
         links: [...direct().keys()],
@@ -128,6 +139,7 @@ export const createMesh = (
       lines.delete(address)
       heard.forget(address)
     }
+    for (const address of strangers.keys()) if (!present.includes(address)) strangers.delete(address)
 
     const near = direct()
     const next = new Map<string, string | null>([...near.keys()].map(peer => [peer, null]))
@@ -198,9 +210,19 @@ export const createMesh = (
       connected().flatMap(address => {
         const line = lines.get(address)
         const id = line?.hello?.id
-        if (!line || (id && routes.has(id)) || now() - line.since < MUTE_MS) return []
+        if (!line || strangers.has(address) || (id && routes.has(id)) || now() - line.since < MUTE_MS) return []
         return names.get(id ?? '') ?? ''
       }),
+
+    /** Those connected but on another version of the game. */
+    mismatched: () => {
+      const result = new Map<string, string>()
+      for (const address of connected()) {
+        const stranger = strangers.get(address)
+        if (stranger && now() - stranger.heard < STRANGER_MS) result.set(stranger.id, stranger.name)
+      }
+      return [...result].map(([id, name]) => ({id, name}))
+    },
 
     channel: <T>(name: string) => ({
       send: (body: T, target?: string) => send(name, body, target),
@@ -220,6 +242,14 @@ export const createMesh = (
       lines.set(address, line)
       heard.hear(address)
       if (packet.k === 'hello') {
+        if (packet.version !== version) {
+          // With no hello on the line, their data is ignored too.
+          line.hello = null
+          const name = String(packet.name ?? '').slice(0, 20) || 'Someone'
+          strangers.set(address, {id: String(packet.id), name, heard: now()})
+          return update()
+        }
+        strangers.delete(address)
         line.hello = packet
         for (const [id, {name, addresses}] of Object.entries(packet.known)) meet(id, name, addresses)
         meet(packet.id, packet.name, [address, ...packet.addresses])

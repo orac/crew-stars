@@ -102,7 +102,8 @@ export const connect = (code: string, name: string) => {
         if (targets.length) post?.(packet, targets)
       }
     },
-    name
+    name,
+    __VERSION__
   )
   enter()
   const timer = setInterval(mesh.tick, 500)

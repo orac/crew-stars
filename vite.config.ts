@@ -25,6 +25,21 @@ const serviceWorker = (): Plugin => ({
   }
 })
 
+/**
+ * A hash of the code, as only phones running the same can play together. Not of
+ * the styles, so that a change of looks locks nobody out.
+ */
+const version = () => {
+  const hash = createHash('sha256')
+  const files = readdirSync('src', {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.ts'))
+  for (const name of files.sort()) hash.update(name).update(readFileSync(`src/${name}`))
+  return hash.digest('hex').slice(0, 12)
+}
+
 // Relative asset paths, so the build works from any static host or subfolder
 // (e.g. GitHub Pages project sites).
-export default defineConfig({base: './', plugins: [serviceWorker()]})
+export default defineConfig({
+  base: './',
+  define: {__VERSION__: JSON.stringify(version())},
+  plugins: [serviceWorker()]
+})

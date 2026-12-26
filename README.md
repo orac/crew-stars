@@ -52,6 +52,12 @@ practising offline. It still fetches the latest page whenever it can, and an ope
 app reloads when it's not in a room and there's a newer version, because phones with
 different versions can't play together.
 
+A version is a hash of the TypeScript in `src/`, filled in by `vite.config.ts`, so
+nobody has to remember to change it. (`npm run dev` works it out once, when it
+starts.) Phones on another version are listed in the room but aren't part of the
+crew, everyone is told who needs to reload, and nobody can dive until they have
+reloaded or left.
+
 ## How phones connect
 
 [Trystero](https://github.com/dmotz/trystero) introduces phones to each other
@@ -63,6 +69,12 @@ If only some pairs of phones can reach each other, the ones in between pass
 messages on (`src/mesh.ts`), so everyone sees the same crew. Anyone who can't be
 reached at all is listed with a retry button, which reconnects without leaving
 the room. The dive can't start until everybody can reach everybody.
+
+What's stopping it is shown beside the dive button, and large above it while
+it's held (`src/readiness.ts`). Each phone tells the others what's in its way,
+so they all know and none of them starts without the rest. Someone who's still
+connecting, or couldn't, doesn't stop the dive; they're warned that that player
+will miss it.
 
 To use other relays, set `VITE_RELAY_URLS` (comma-separated) when running or
 building.

@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {announce, assess, listNames, ownTroubles, readTroubles, type Facts, type Trouble} from '../src/readiness.ts'
+
+const NAMES: Record<string, string> = {a: 'Ada', b: 'Bob', c: 'Cy', d: 'Dee'}
+const person = (id: string) => ({id, name: NAMES[id]})
+
+/** Ada's view of a crew. */
+const facts = (changes: Partial<Facts> & {holding?: string[]} = {}): Facts => {
+  const {holding = [], ...rest} = changes
+  return {
+    self: 'a',
+    crew: ['a', 'b', 'c'],
+    isHolding: peer => holding.includes(peer),
+    unreached: [],
+    mismatched: [],
+    waiting: false,
+    connecting: false,
+    failed: [],
+    reports: new Map(),
+    ...rest
+  }
+}
+
+const say = (given: Facts, countdown: number | null = null, outdated?: boolean | null) =>
+  announce(assess(given), {
+    self: given.self,
+    nameOf: peer => NAMES[peer] ?? 'Someone',
+    crew: given.crew.length,
+    holding: given.isHolding(given.self),
+    countdown,
+    outdated
+  })
+
+const everyone = ['a', 'b', 'c']
+const kinds = (given: Facts) => assess(given).blockers.map(({kind}) => kind)
+
+test('nothing stops a crew that’s all holding', () => {
+  assert.deepEqual(assess(facts({holding: everyone})), {blockers: [], warnings: []})
+  assert.equal(say(facts({holding: everyone}), 3).text, 'Diving in 3…')
+  assert.equal(say(facts({holding: everyone}), 0).text, 'Diving…')
+})
+
+test('blockers come in order of importance', () => {
+  const given = facts({unreached: [person('d')], mismatched: [person('d')], waiting: true})
+  assert.deepEqual(kinds(given), ['unreached', 'version', 'game', 'holding'])
+  assert.equal(say(given).text, '⚠️ Can’t reach Dee')
+  assert.equal(say(facts({waiting: true})).text, '⏳ You’re in at the next depth')
+})
+
+test('the hints say who’s to hold', () => {
+  assert.equal(say(facts({crew: ['a']})).text, 'Hold to practise')
+  assert.equal(say(facts()).text, 'All hold together')
+  assert.equal(say(facts({holding: ['b']})).text, '⏳ you and Cy')
+  assert.equal(say(facts({holding: ['a']})).text, '⏳ Waiting for Bob and Cy to hold')
+})
+
+test('someone connecting or failed is a warning, not a blocker', () => {
+  const connecting = facts({holding: everyone, connecting: true})
+  assert.deepEqual(kinds(connecting), [])
+  assert.equal(say(connecting, 2).detail, 'Someone’s still connecting. They’ll miss this dive.')
+  const failed = facts({holding: everyone, failed: ['Dee', '', '']})
+  assert.deepEqual(kinds(failed), [])
+  assert.equal(say(failed, 2).detail, 'Dee and Someone couldn’t connect. They’ll miss this dive.')
+})
+
+test('another phone’s troubles stop us too', () => {
+  const reports = new Map<string, Trouble[]>([['b', [{kind: 'unreached', people: [person('d')]}]]])
+  const given = facts({holding: everyone, reports})
+  assert.deepEqual(kinds(given), ['unreached'])
+  assert.equal(say(given).text, '⚠️ Bob can’t reach Dee')
+  // Nor is it said again from the other end.
+  const both = new Map<string, Trouble[]>([...reports, ['d', [{kind: 'unreached', people: [person('b')]}]]])
+  assert.deepEqual(kinds(facts({holding: [...everyone, 'd'], crew: [...everyone, 'd'], reports: both})), ['unreached'])
+  // But not those of people who've gone.
+  assert.deepEqual(kinds(facts({holding: everyone, crew: ['a', 'c'], reports})), [])
+})
+
+test('what we can see for ourselves isn’t said twice', () => {
+  const given = facts({
+    crew: ['a', 'b'],
+    holding: ['a', 'b'],
+    mismatched: [person('d')],
+    reports: new Map<string, Trouble[]>([['b', [{kind: 'version', people: [person('d')]}]]])
+  })
+  assert.deepEqual(kinds(given), ['version'])
+  assert.equal(say(given).text, '⚠️ Dee has a different version')
+  assert.equal(say(given, null, false).text, '⚠️ Dee has an old version')
+  assert.equal(say(given, null, true).text, '⚠️ This phone has an old version')
+})
+
+test('own troubles are what others need to hear', () => {
+  assert.deepEqual(ownTroubles(facts()), [])
+  assert.deepEqual(ownTroubles(facts({unreached: [person('d')], waiting: true})), [
+    {kind: 'unreached', people: [person('d')]},
+    {kind: 'game'}
+  ])
+})
+
+test('whatever another phone sends is cut down to size', () => {
+  for (const junk of [undefined, null, 7, 'x', {}, [null, 3, {kind: 'nonsense'}, {kind: 'version'}]]) {
+    assert.deepEqual(readTroubles(junk), [])
+  }
+  const [trouble] = readTroubles([{
+    kind: 'unreached',
+    people: [null, {id: 1, name: 'x'}, ...Array(100).fill({id: 'i'.repeat(100), name: 'n'.repeat(100), extra: true})]
+  }])
+  assert.ok(trouble.kind === 'unreached')
+  assert.equal(trouble.people.length, 10)
+  assert.deepEqual(trouble.people[0], {id: 'i'.repeat(32), name: 'n'.repeat(20)})
+})
+
+test('long lists of names are shortened', () => {
+  assert.equal(listNames(['Ada']), 'Ada')
+  assert.equal(listNames(['Ada', 'Bob', 'Cy']), 'Ada, Bob and Cy')
+  assert.equal(listNames(['Ada', 'Bob', 'Cy', 'Dee', 'Eve', 'Fay']), 'Ada, Bob and 4 others')
+  const long = ['Captain Wobble', 'Ensign Sprocket', 'Doctor Barnacle', 'Bosun Halibut']
+  assert.equal(listNames(long), 'Captain Wobble and 3 others')
+})

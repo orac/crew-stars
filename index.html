@@ -116,6 +116,11 @@
       </section>
 
       <section id="room" hidden>
+        <div id="versions" role="alert" hidden>
+          <p id="versions-text"></p>
+          <button id="reload" type="button" class="cap amber" hidden>↻ Reload</button>
+        </div>
+
         <div class="plate teal">
           <h2>Room code</h2>
           <div class="code-row">
@@ -133,7 +138,11 @@
         <div class="plate hazard">
           <div class="plate grey launch">
             <button id="start" type="button"><span id="start-label"></span></button>
-            <p id="start-hint" aria-live="polite"></p>
+            <!-- Beside the button, but above the plate while it's held. -->
+            <div id="start-message" role="status">
+              <p id="start-hint"></p>
+              <p id="start-detail"></p>
+            </div>
           </div>
         </div>
 

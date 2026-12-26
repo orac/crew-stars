@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {createMesh, type Join, type Mesh, type Packet} from '../src/mesh.ts'
 
 /** Phones joined by links that can be made, silently broken, or properly closed. */
-const createNetwork = (ids: string[]) => {
+const createNetwork = (ids: string[], versions: Record<string, string | null> = {}) => {
   let time = 0
   const links = new Map<string, 'up' | 'dead'>()
   const id = (a: string, b: string) => [a, b].sort().join()
@@ -23,10 +23,12 @@ const createNetwork = (ids: string[]) => {
           const target = address[0]
           if (links.get(id(self, target)) !== 'up') continue
           const copy = structuredClone(packet)
+          // Builds from before there was a version say nothing about it.
+          if (versions[self] === null && copy.k === 'hello') delete (copy as {version?: string}).version
           ;(sleeping.includes(target) ? missed : queue).push(() => phones.get(target)!.receive(copy, `${self}1`))
         }
       }
-    }, `Name ${self}`, () => time))
+    }, `Name ${self}`, versions[self] ?? '1', () => time))
   }
   for (const [self, phone] of phones) {
     phone.onJoin(({peer, again}: Join) => events.push(`${self}${again ? '~' : '+'}${peer}`))
@@ -147,7 +149,7 @@ test('someone nobody can hear knows about it', () => {
       const copy = structuredClone(packet)
       queue.push(() => phones[1 - i].receive(copy, `${i}`))
     }
-  }, self, () => time))
+  }, self, '1', () => time))
   const queue: (() => void)[] = []
   const run = (until: number) => {
     for (; time < until; time += 500) {
@@ -160,4 +162,49 @@ test('someone nobody can hear knows about it', () => {
   run(9500)
   assert.deepEqual(phones.map(phone => phone.peers()), [[], []])
   assert.deepEqual(phones.map(phone => phone.mute()), [['b'], ['a']])
+})
+
+for (const [what, other] of [['another version', '2'], ['no version', null]] as const) {
+  test(`someone with ${what} is listed, but isn’t part of the crew`, () => {
+    // b is the odd one out. a and c can only get at each other through b.
+    const net = createNetwork(['a', 'b', 'c', 'd'], {b: other})
+    const [a, c] = [net.phone('a'), net.phone('c')]
+    net.set('a', 'b', 'up')
+    net.set('b', 'c', 'up')
+    net.set('a', 'd', 'up')
+    net.run(10_000)
+    assert.deepEqual(a.peers(), ['d'], 'the same version is as reachable as ever')
+    assert.deepEqual(a.unreached(), [])
+    assert.deepEqual(c.peers(), [])
+    assert.deepEqual(a.mismatched(), [{id: 'b', name: 'Name b'}])
+    assert.deepEqual(c.mismatched(), [{id: 'b', name: 'Name b'}])
+    assert.deepEqual(a.mute(), [])
+    assert.ok(!net.events.some(event => event.startsWith('a+b') || event.startsWith('a+c')))
+
+    const got: unknown[] = []
+    a.channel('x').listen(body => got.push(body))
+    net.phone('d').channel('x').listen(body => got.push(body))
+    a.receive({k: 'data', channel: 'x', body: 'from a stranger'}, 'b1')
+    a.receive({k: 'data', channel: 'x', body: 'to be passed on', to: 'd'}, 'b1')
+    a.channel('x').send('not for them', 'b')
+    net.settle()
+    assert.deepEqual(got, [])
+
+    // They reload, and come back with a new ID and the right version.
+    net.set('a', 'b', 'closed')
+    net.set('b', 'c', 'closed')
+    assert.deepEqual(a.mismatched(), [])
+    assert.deepEqual(c.mismatched(), [])
+  })
+}
+
+test('someone on another version who vanishes without a word is soon forgotten', () => {
+  const net = createNetwork(['a', 'b'], {b: '2'})
+  net.set('a', 'b', 'up')
+  net.run(2000)
+  assert.equal(net.phone('a').mismatched().length, 1)
+  net.set('a', 'b', 'dead')
+  net.run(6000)
+  assert.deepEqual(net.phone('a').mismatched(), [])
+  assert.deepEqual(net.phone('a').mute(), [])
 })

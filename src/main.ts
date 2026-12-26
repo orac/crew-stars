@@ -13,7 +13,8 @@ import {
 } from './net'
 import {createGame, type GameStatus} from './game/game'
 import {createHold} from './hold'
-import {setUpApp} from './app'
+import {isOutdated, setUpApp} from './app'
+import {announce, listNames} from './readiness'
 
 const POLL_MS = 2000
 
@@ -68,6 +69,11 @@ const span = (className: string, text: string) => {
   return element
 }
 
+/** Leaving alone what hasn't changed, so that screen readers don't repeat it. */
+const setText = (element: HTMLElement, text: string) => {
+  if (element.textContent !== text) element.textContent = text
+}
+
 const startSession = (connection: Connection, code: string): Session => {
   const {mesh} = connection
   const {self, nameOf} = mesh
@@ -95,7 +101,20 @@ const startSession = (connection: Connection, code: string): Session => {
     }
   })
 
+  const failedNames = () => [...mesh.mute(), ...connection.failed()]
+
   const hold = createHold(mesh, startButton, firstLevel, {
+    facts: () => ({
+      waiting: gameStatus === 'waiting',
+      // Trystero also keeps trying for better routes, which isn't worth a mention.
+      connecting:
+        retrying ||
+        (mesh.peers().every(peer => mesh.via(peer) === null) &&
+          !mesh.unreached().length &&
+          !failedNames().length &&
+          connection.isConnecting()),
+      failed: retrying ? [] : failedNames()
+    }),
     change: () => render(),
     start: game.start
   })
@@ -111,10 +130,43 @@ const startSession = (connection: Connection, code: string): Session => {
     render()
   }
 
+  /** Whether this phone is the one behind, if another is on a different version. */
+  let outdated: boolean | null | undefined
+  let checkedFor = ''
+  const checkVersions = (strangers: {id: string}[]) => {
+    const key = strangers.map(({id}) => id).sort().join()
+    if (key === checkedFor) return
+    checkedFor = key
+    if (!key) return void (outdated = undefined)
+    void isOutdated().then(result => {
+      if (stopped || key !== checkedFor) return
+      outdated = result
+      render()
+    })
+  }
+
+  const showVersions = (names: string[]) => {
+    const notice = $('versions')
+    notice.hidden = !names.length
+    if (!names.length) return
+    const who = listNames(names)
+    const has = names.length > 1 ? 'have' : 'has'
+    setText(
+      $('versions-text'),
+      outdated
+        ? 'This phone has an old version of the game.'
+        : outdated === false
+          ? `${who} ${has} an old version of the game. Ask them to reload the page.`
+          : `${who} ${has} a different version of the game. You should all reload the page.`
+    )
+    // Only ever by hand: reloading leaves the room.
+    $('reload').hidden = outdated !== true && outdated !== null
+  }
+
   type Row = {
     name: string
     link: string
-    state: 'here' | 'ready' | 'pending' | 'failed'
+    state: 'here' | 'ready' | 'pending' | 'failed' | 'stranger'
   }
   /** Everyone we know of, including those who aren't quite here. */
   const crewRows = (): Row[] => {
@@ -126,14 +178,13 @@ const startSession = (connection: Connection, code: string): Session => {
         state: hold.isHolding(peer) ? 'ready' : 'here'
       }
     })
+    for (const {name} of mesh.mismatched()) {
+      rows.push({name, link: outdated === false ? 'old version' : 'other version', state: 'stranger'})
+    }
     if (retrying) return [...rows, {name: 'Everyone else', link: 'reconnecting…', state: 'pending'}]
     for (const peer of mesh.unreached()) rows.push({name: nameOf(peer), link: '', state: 'failed'})
-    for (const name of [...mesh.mute(), ...connection.failed()]) {
-      rows.push({name: name || 'Someone', link: '', state: 'failed'})
-    }
-    // Trystero also keeps trying for better routes, which isn't worth a mention.
-    const settled = mesh.peers().every(peer => mesh.via(peer) === null)
-    if (settled && rows.every(({state}) => state !== 'failed') && connection.isConnecting()) {
+    for (const name of failedNames()) rows.push({name: name || 'Someone', link: '', state: 'failed'})
+    if (hold.readiness().warnings.some(({kind}) => kind === 'connecting')) {
       rows.push({name: 'Someone', link: 'connecting…', state: 'pending'})
     }
     return rows
@@ -142,33 +193,33 @@ const startSession = (connection: Connection, code: string): Session => {
   let shown = ''
   const render = () => {
     const peers = mesh.peers()
+    const strangers = mesh.mismatched()
+    checkVersions(strangers)
+    showVersions(strangers.map(({name}) => name))
     const rows = crewRows()
     const pending = rows.filter(({state}) => state === 'pending' || state === 'failed')
-    const unreached = mesh.unreached()
     startButton.disabled = gameStatus === 'waiting'
-    $('start-label').textContent =
-      gameStatus === 'waiting' ? 'Wait' : peers.length ? 'Dive' : 'Practise'
-    const missing = hold.missing()
-    $('start-hint').textContent =
-      gameStatus === 'waiting'
-        ? '⏳ You’re in at the next depth'
-        : unreached.length
-          ? `⚠️ Can’t reach ${unreached.map(nameOf).join(', ')}`
-          : pending.length
-            ? '⚠️ Someone’s missing'
-            : !peers.length
-              ? 'Hold to practise'
-              : missing.length > peers.length
-                ? 'All hold together'
-                : missing.length
-                  ? `⏳ ${missing.map(peer => (peer === self ? 'you' : nameOf(peer))).join(', ')}`
-                  : 'Hold on…'
+    setText(
+      $('start-label'),
+      gameStatus === 'waiting' ? 'Wait' : peers.length || strangers.length ? 'Dive' : 'Practise'
+    )
+    const {text, detail} = announce(hold.readiness(), {
+      self,
+      nameOf,
+      crew: peers.length + 1,
+      holding: hold.isHolding(self),
+      countdown: hold.countdown(),
+      outdated
+    })
+    setText($('start-hint'), text)
+    setText($('start-detail'), detail)
+    $('start-message').classList.toggle('held', hold.isHolding(self))
 
     $('count').textContent = `(${peers.length + 1}${pending.length ? ` + ${pending.length}?` : ''})`
     const failed = pending.some(({state}) => state === 'failed')
     $('waiting').textContent = failed
       ? 'VPN off? Same Wi-Fi? Then retry. If all else fails, share a hotspot.'
-      : peers.length || pending.length
+      : peers.length || pending.length || strangers.length
         ? ''
         : 'Nobody else yet.'
 
@@ -257,13 +308,13 @@ const startSession = (connection: Connection, code: string): Session => {
     if (!again) void measure(peer).then(() => stopped || render())
   })
   mesh.onLeave(peer => links.delete(peer))
-  mesh.onChange(() => stopped || render())
 
   $('relays').textContent = 'Connecting to matchmaking relays…'
   errorText.textContent = ''
   render()
 
   $('reconnect').onclick = retry
+  $('reload').onclick = () => location.reload()
 
   return {
     code,
@@ -272,6 +323,7 @@ const startSession = (connection: Connection, code: string): Session => {
       removeEventListener('online', networkChanged)
       network?.removeEventListener('change', networkChanged)
       hold.destroy()
+      $('versions').hidden = true
       game.destroy()
       gameView.hidden = true
       document.body.classList.remove('playing')

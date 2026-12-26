@@ -43,7 +43,7 @@ const createRoom = (ids: string[]) => {
           queue.push({at: time + wait, to: target, run: () => phones.get(target)!.mesh.receive(copy, self)})
         }
       }
-    }, self, now)
+    }, self, '1', now)
     const succession = createSuccession(self, now)
     const down = mesh.channel<Down>('down')
     const copies = mesh.channel<Copy>('copy')

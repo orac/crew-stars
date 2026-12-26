@@ -11,6 +11,12 @@ differ, or where it helps to know what to search for.
 - **Dive**: setting off, either on a voyage or on its next level. The Dive button
   in the room needs everybody to **hold** it together for three seconds
   (`src/hold.ts`). With nobody else there, it says Practise.
+- **Blocker** and **warning**: a blocker is something that stops a dive: someone
+  who can't be reached, someone on another version, a game already on, or a player
+  not holding. A warning, such as someone still connecting, doesn't: they'll just
+  miss it. Together they're the **readiness** (`src/readiness.ts`).
+- **Trouble**: a blocker as one phone tells the others about it, so that they're
+  all stopped by it. Not holding isn't one, as they can see that for themselves.
 - **Depth**: how a level is presented to players, in fathoms. Level 6 is "1,000
   fathoms". See `src/game/depths.ts`.
 - **Crew**: the players in a level: those **dealt** a panel for it, whether or
@@ -132,3 +138,5 @@ differ, or where it helps to know what to search for.
   connect directly (`src/mesh.ts`). It knows nothing about the game.
 - **Relay**: a public Nostr server that introduces phones to each other. It carries
   nothing of the game itself. Not to be confused with the mesh passing messages on.
+- **Version**: a hash of the code. Only phones with the same one are in a crew;
+  the mesh lists the others as **mismatched**.
