@@ -364,7 +364,7 @@ const enterRoom = async (code: string) => {
   const homeError = $('home-error')
   homeError.textContent = ''
   if (!window.isSecureContext) {
-    homeError.textContent = 'Crew Stars needs HTTPS (or localhost) to connect.'
+    homeError.textContent = 'We Dive Together needs HTTPS (or localhost) to connect.'
     return
   }
 
@@ -423,7 +423,7 @@ $('join-form').addEventListener('submit', event => {
     void enterRoom(code)
   } else {
     $('home-error').textContent =
-      'That isn’t a Crew Stars room code. Check the four letters and try again.'
+      'That isn’t a We Dive Together room code. Check the four letters and try again.'
     codeInput.focus()
   }
 })

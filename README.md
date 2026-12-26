@@ -1,4 +1,4 @@
-# crew-stars
+# We Dive Together
 
 A cooperative shouting game for phones in the same room, inspired by Spaceteam but set
 in a submarine.

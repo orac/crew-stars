@@ -17,7 +17,7 @@ export const summarise = ({crew, level, hulls, shouted, handled, award}: Voyage,
   const {name, metres} = depthOf(level)
   const squares = hulls.slice(-MAX_SQUARES).map(square).join('')
   const lines = (why: boolean) => [
-    '⭐ Crew Stars',
+    '⭐ We Dive Together',
     `🌊 Level ${level}: ${name} (${metres})`,
     `👥 Crew of ${crew}`,
     // A square for each level, by how much hull was left, until the last.
