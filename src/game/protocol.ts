@@ -57,8 +57,14 @@ export type Down =
   | {t: 'desync'}
   | {t: 'result'; outcome: 'done' | 'missed' | 'void'}
   | {t: 'nice'; control: string}
-  /** `waiting` counts those still at their drills, and is 0 once the level starts. */
-  | {t: 'status'; hull: number; progress: number; goal: number; gauge: number | null; boost: number; waiting: number}
+  /**
+   * `waiting` counts those still at their drills, and is 0 once the level starts.
+   * `away` names the crew a level is at a standstill for, and is otherwise empty.
+   */
+  | {
+      t: 'status'; hull: number; progress: number; goal: number; gauge: number | null; boost: number
+      waiting: number; away: string[]
+    }
   /** The submarine is lost, and the game with it. */
   | {t: 'over'; report: Report; voyage: Voyage}
 

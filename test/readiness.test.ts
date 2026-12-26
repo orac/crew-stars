@@ -48,8 +48,32 @@ test('blockers come in order of importance', () => {
   assert.equal(say(facts({waiting: true})).text, '⏳ You’re in at the next depth')
 })
 
+test('one person can’t start a dive, holding or not', () => {
+  for (const holding of [[], ['a']]) {
+    const alone = facts({crew: ['a'], holding})
+    assert.deepEqual(kinds(alone), holding.length ? ['alone'] : ['alone', 'holding'])
+    assert.deepEqual(say(alone), {text: 'It takes two to dive', detail: 'Share the code to find a crew'})
+    // With no dive to miss, there's no talk of missing it.
+    assert.equal(say(facts({crew: ['a'], holding, connecting: true})).detail, 'Someone’s still connecting.')
+    assert.equal(say(facts({crew: ['a'], holding, failed: ['Dee']})).detail, 'Dee couldn’t connect.')
+  }
+})
+
+test('if there’s someone who can’t join us, that’s said rather than that we’re alone', () => {
+  for (const holding of [[], ['a']]) {
+    const unreached = facts({crew: ['a'], holding, unreached: [person('d')]})
+    assert.equal(kinds(unreached)[0], 'unreached')
+    assert.deepEqual(say(unreached), {text: '⚠️ Can’t reach Dee', detail: ''})
+    const old = facts({crew: ['a'], holding, mismatched: [person('d')]})
+    assert.equal(kinds(old)[0], 'version')
+    assert.deepEqual(say(old), {text: '⚠️ Dee has a different version', detail: ''})
+    const waiting = facts({crew: ['a'], holding, waiting: true})
+    assert.deepEqual(kinds(waiting).slice(0, 2), ['game', 'alone'])
+    assert.deepEqual(say(waiting), {text: '⏳ You’re in at the next depth', detail: ''})
+  }
+})
+
 test('the hints say who’s to hold', () => {
-  assert.equal(say(facts({crew: ['a']})).text, 'Hold to practise')
   assert.equal(say(facts()).text, 'All hold together')
   assert.equal(say(facts({holding: ['b']})).text, '⏳ You and Cy')
   assert.equal(say(facts({holding: ['a']})).text, '⏳ Waiting for Bob and Cy to hold')

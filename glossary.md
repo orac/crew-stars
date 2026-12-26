@@ -10,11 +10,12 @@ differ, or where it helps to know what to search for.
   summary of it, which they can share at the end.
 - **Dive**: setting off, either on a voyage or on its next level. The Dive button
   in the room needs everybody to **hold** it together for three seconds
-  (`src/hold.ts`). With nobody else there, it says Practise.
+  (`src/hold.ts`). It takes two: nobody can dive alone.
 - **Blocker** and **warning**: a blocker is something that stops a dive: someone
-  who can't be reached, someone on another version, a game already on, or a player
-  not holding. A warning, such as someone still connecting, doesn't: they'll just
-  miss it. Together they're the **readiness** (`src/readiness.ts`).
+  who can't be reached, someone on another version, a game already on, nobody else
+  to dive with, or a player not holding. A warning, such as someone still
+  connecting, doesn't: they'll just miss it. Together they're the **readiness**
+  (`src/readiness.ts`).
 - **Trouble**: a blocker as one phone tells the others about it, so that they're
   all stopped by it. Not holding isn't one, as they can see that for themselves.
 - **Depth**: how a level is presented to players, in fathoms. Level 6 is "1,000
@@ -28,8 +29,9 @@ differ, or where it helps to know what to search for.
 - **Present** and **active**: present is anyone the host can hear, in the crew or
   not. Active is dealt and present: those actually playing. Someone present but
   not dealt waits for the next level.
-- **Abandoned**: said of a level with no active players. It stands still for a few
-  seconds, then the same level is dealt afresh to whoever is present.
+- **Stalled**: said of a level with fewer than two active players. Nothing in it
+  moves, and whoever's left is told who's **away**. If two or more are present all
+  the same for a few seconds, the same level is dealt afresh to them.
 - **Hull**: the crew's shared health. Missed orders damage it, successes repair it
   a little, and each level starts with it whole. At nothing, the voyage is over.
 - **Progress** (shown as "Dive"): how close the crew is to clearing the level.

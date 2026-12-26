@@ -71,7 +71,7 @@ export const createHold = (
     }
     if (share < 1) {
       frame = requestAnimationFrame(run)
-    } else if (!started && isFirst(self, crew())) {
+    } else if (!started && crew().length > 1 && isFirst(self, crew())) {
       started = true
       on.start(Math.max(...crew().map(peer => holds.get(peer)?.level ?? 1)))
     }

@@ -1,3 +1,4 @@
+import {listNames} from '../readiness.ts'
 import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
 import {blueskyLink, summarise} from './share.ts'
@@ -39,6 +40,9 @@ export const createView = (
   const panel = el('div', 'panel')
   const lost = el('p', 'lost', '📡 Lost contact…')
   lost.hidden = true
+  const away = el('p', 'lost away')
+  away.hidden = true
+  away.setAttribute('role', 'status')
   const notice = el('p', 'lost notice')
   notice.hidden = true
   const overlay = el('div', 'overlay')
@@ -50,7 +54,7 @@ export const createView = (
       el('div', 'bar progress', el('span', '', 'Dive'), el('div', 'track', progressBar)),
       quit
     ),
-    order, instruments, panel, lost, notice, beacon, overlay
+    order, instruments, panel, lost, away, notice, beacon, overlay
   )
 
   let cells = new Map<string, HTMLElement>()
@@ -64,6 +68,16 @@ export const createView = (
   let level = 1
   /** Where to say how many others we're waiting for, once we are. */
   let waiting: HTMLElement | null = null
+
+  /** Says whom the level is at a standstill for, if anyone. */
+  const showAway = (names: string[]) => {
+    away.hidden = !names.length
+    // The way out has to be in reach, whatever else is on top.
+    root.classList.toggle('stalled', names.length > 0)
+    const text = names.length ? `⚓ Waiting for ${listNames(names)} to come back` : ''
+    // This comes several times a second, so leave the page alone if nothing's new.
+    if (away.textContent !== text) away.textContent = text
+  }
 
   const flash = (element: HTMLElement, name: string) => {
     element.classList.remove('good', 'bad')
@@ -265,6 +279,7 @@ export const createView = (
     drill.abort()
     clearTimeout(overlayTimer)
     showGauge = null
+    showAway([])
     overlay.hidden = true
     beacon.classList.add('on')
     collapse = new AbortController()
@@ -414,6 +429,7 @@ export const createView = (
         const cell = cells.get(message.control)
         if (cell) flash(cell, 'good')
       } else if (message.t === 'status') {
+        showAway(message.away)
         hullBar.style.width = percent(message.hull / 100)
         hullBar.classList.toggle('low', message.hull < 35)
         progressBar.style.width = percent(message.progress / message.goal)
@@ -428,6 +444,8 @@ export const createView = (
     },
     setLost(isLost: boolean) {
       lost.hidden = !isLost
+      // We don't know any more who the host is waiting for.
+      if (isLost) showAway([])
     },
     notify(text: string) {
       notice.textContent = text
@@ -442,6 +460,7 @@ export const createView = (
       turning.abort()
       drill.abort()
       clearTimeout(overlayTimer)
+      root.classList.remove('stalled')
       root.replaceChildren()
     }
   }

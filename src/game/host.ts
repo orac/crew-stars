@@ -41,7 +41,7 @@ export const createHost = (
   let present = new Set<PlayerId>()
   // These two aren't saved, so a new host starts its waits afresh.
   let statusIn = 0
-  /** Seconds with nobody active. */
+  /** Seconds stalled with enough people present to deal the level again. */
   let abandonedFor = 0
 
   // The game deals in seats, and the network in phones. These cross between them.
@@ -59,6 +59,8 @@ export const createHost = (
 
   /** Dealt and present: those actually playing this level. */
   const active = () => game!.level.crew.filter(({seat}) => isHere(seat))
+  /** It takes two: with fewer of its crew here, the level stands still. */
+  const stalled = () => active().length < 2
   const waitingFor = () => active().filter(({ready}) => !ready)
   /** Those with an order to shout, in the order they were given it. */
   const holding = () => game!.level.crew.filter(isHolding).sort((a, b) => a.task.nth - b.task.nth)
@@ -104,6 +106,19 @@ export const createHost = (
   /** Calls off a task without a word. */
   const drop = (dealt: Dealt) => (dealt.task = rest(TUNING.breather))
 
+  /** Carries a level on from where it stood, now that there are two again. */
+  const resume = (stayers: Set<PlayerId>) => {
+    const {level} = game!
+    for (const dealt of active()) {
+      if (dealt.task.t === 'rest') dealt.task = rest(Math.max(dealt.task.wait, TUNING.breather))
+    }
+    // The introduction was on hold, but not on the screens of those who stayed.
+    if (level.phase !== 'intro') return
+    for (const {seat} of active()) {
+      if (stayers.has(phoneAt(seat))) tell(seat, {t: 'dive', introMs: level.introLeft * 1000})
+    }
+  }
+
   /** Deals a level, the next or the same again, and tells its crew. */
   const startLevel = (career: Career, number: number, veterans: Dealt[] = []) => {
     const level = dealLevel(career, present, number, random)
@@ -127,7 +142,7 @@ export const createHost = (
     const load = ({seat}: Dealt) => orders.filter(({owner}) => owner === seat).length
 
     const others = everyone.filter(dealt => dealt !== holder)
-    const own = !others.length || random() < TUNING.ownPanel
+    const own = random() < TUNING.ownPanel
     // Whoever has least to do comes first, so nobody is swamped or bored.
     const owners = own
       ? [holder, ...others]
@@ -143,7 +158,7 @@ export const createHost = (
         const value = ask(CONTROLS[control.kind], control, random)
         const allowed = secondsFor(CONTROLS[control.kind], control.digits) * TUNING.pace(level.number)
 
-        level.recent = [control.id, ...level.recent].slice(0, Math.max(2, everyone.length))
+        level.recent = [control.id, ...level.recent].slice(0, everyone.length)
         holder.task = {
           t: 'order', owner: owner.seat, control: control.id, value, nth: level.given++, ...countdown(allowed)
         }
@@ -307,6 +322,7 @@ export const createHost = (
     /** Says who is around. Anyone new joins in from the next level. */
     setPresent(players: Iterable<PlayerId>) {
       const before = present
+      const wasStalled = game !== null && stalled()
       present = new Set(players)
       if (!game) return
       const {level} = game
@@ -324,6 +340,9 @@ export const createHost = (
         if (level.keys.turning) endKeys('void')
         else level.keys = null
       }
+      // Anything left is one person's own, and mustn't run down while they wait.
+      if (stalled()) finish(holding(), 'void')
+      else if (wasStalled) resume(before)
     },
 
     receive(player: PlayerId, message: Up) {
@@ -350,6 +369,8 @@ export const createHost = (
         } else {
           amount = clamp(message.by, -TUNING.maxNudge, TUNING.maxNudge)
         }
+        // A lever stays where it's put all the same, but nothing else moves.
+        if (stalled()) return
         gauge.value = clamp(gauge.value + amount, 0, 1)
         // A firm push also takes the wind out of the drift, but no more than half of it.
         gauge.speed *= 1 - 0.5 * Math.min(1, Math.abs(amount / TUNING.maxNudge))
@@ -373,7 +394,8 @@ export const createHost = (
         }
         const holder = holding().find(({task}) => task.control === control.id && task.value === message.value)
         if (!holder) {
-          if (!CONTROLS[control.kind].gradual) note(record => record.stray(seat))
+          // Fiddling while waiting for the others is nobody's business.
+          if (!CONTROLS[control.kind].gradual && !stalled()) note(record => record.stray(seat))
           return
         }
         const job = jobOf(holder)
@@ -387,47 +409,52 @@ export const createHost = (
       if (!game || game.level.phase === 'over') return
       const {level} = game
 
-      // With none of its crew here, the level stands still. If they stay away,
-      // it's dealt again to whoever is waiting, without the last level's report,
-      // which wasn't theirs.
-      if (!active().length) {
-        abandonedFor = present.size ? abandonedFor + dt : 0
-        if (abandonedFor >= TUNING.abandonedAfter) startLevel({...game, lastReport: null}, level.number)
-        return
-      }
-      abandonedFor = 0
+      // While stalled, only the status goes out. If enough people are here all
+      // the same, the level is dealt again to them, without the last level's
+      // report, which wasn't theirs. Otherwise it waits for as long as it takes.
+      const stopped = stalled()
+      if (stopped) {
+        abandonedFor = present.size > 1 ? abandonedFor + dt : 0
+        if (abandonedFor >= TUNING.abandonedAfter) return startLevel({...game, lastReport: null}, level.number)
+      } else {
+        abandonedFor = 0
 
-      if (level.phase === 'drill') {
-        if (!waitingFor().length) {
-          level.phase = 'intro'
-          level.introLeft = TUNING.introSeconds
-          for (const {seat} of active()) tell(seat, {t: 'dive', introMs: level.introLeft * 1000})
+        if (level.phase === 'drill') {
+          if (!waitingFor().length) {
+            level.phase = 'intro'
+            level.introLeft = TUNING.introSeconds
+            for (const {seat} of active()) tell(seat, {t: 'dive', introMs: level.introLeft * 1000})
+          }
+        } else if (level.phase === 'intro') {
+          level.introLeft -= dt
+          if (level.introLeft <= 0) level.phase = 'play'
+        } else if (level.phase === 'play') {
+          for (const holder of holding()) {
+            holder.task.elapsed += dt
+            if (!expired(holder.task)) continue
+            const job = jobOf(holder)
+            note(record => record.missed(job))
+            finish([holder], 'missed')
+          }
+          for (const dealt of active()) {
+            // Those picked for the keys get nothing new.
+            if (dealt.task.t !== 'rest' || level.keys?.players.includes(dealt.seat)) continue
+            dealt.task.wait -= dt
+            if (dealt.task.wait <= 0) issueOrder(dealt)
+          }
+          runKeys(dt)
+          moveGauges(dt)
         }
-      } else if (level.phase === 'intro') {
-        level.introLeft -= dt
-        if (level.introLeft <= 0) level.phase = 'play'
-      } else if (level.phase === 'play') {
-        for (const holder of holding()) {
-          holder.task.elapsed += dt
-          if (!expired(holder.task)) continue
-          const job = jobOf(holder)
-          note(record => record.missed(job))
-          finish([holder], 'missed')
-        }
-        for (const dealt of active()) {
-          // Those picked for the keys get nothing new.
-          if (dealt.task.t !== 'rest' || level.keys?.players.includes(dealt.seat)) continue
-          dealt.task.wait -= dt
-          if (dealt.task.wait <= 0) issueOrder(dealt)
-        }
-        runKeys(dt)
-        moveGauges(dt)
       }
 
       statusIn -= dt
       if (statusIn <= 0) {
         statusIn = STATUS_INTERVAL
         const waiting = level.phase === 'drill' ? waitingFor().length : 0
+        // Anyone else who's here will be dealt in shortly, so there's nobody to wait for.
+        const away = stopped && present.size < 2
+          ? level.crew.filter(({seat}) => !isHere(seat)).map(({seat}) => nameAt(seat))
+          : []
         for (const {seat} of active()) {
           tell(seat, {
             t: 'status',
@@ -436,12 +463,14 @@ export const createHost = (
             goal: level.goal,
             gauge: level.gauges.find(({watcher}) => watcher === seat)?.value ?? null,
             boost: level.boost,
-            waiting
+            waiting,
+            away
           })
         }
       }
 
-      if (level.phase === 'play') {
+      // Nor does it end meanwhile, or the next might be dealt to one person.
+      if (!stopped && level.phase === 'play') {
         if (level.hull <= 0) {
           level.phase = 'over'
           const record = createRecord(game.record)

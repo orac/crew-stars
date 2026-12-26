@@ -19,10 +19,10 @@ export const summarise = ({crew, level, hulls, shouted, handled, award}: Voyage,
   const lines = (why: boolean) => [
     '⭐ Crew Stars',
     `🌊 Level ${level}: ${name} (${metres})`,
-    crew === 1 ? '👤 Solo' : `👥 Crew of ${crew}`,
+    `👥 Crew of ${crew}`,
     // A square for each level, by how much hull was left, until the last.
     `${hulls.length > MAX_SQUARES ? '…' : ''}${squares}💥`,
-    [...(crew > 1 ? [`📣 ${shouted} shouted`] : []), `🔧 ${handled} handled`].join(' · '),
+    `📣 ${shouted} shouted · 🔧 ${handled} handled`,
     ...(award ? ['', `🏅 ${award.title}`, ...(why ? [award.why] : [])] : []),
     '',
     url

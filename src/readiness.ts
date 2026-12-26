@@ -16,6 +16,8 @@ export type Trouble =
 /** `by` is whose trouble it is. */
 export type Blocker =
   | (Trouble & {by: string})
+  /** There's nobody to dive with. */
+  | {kind: 'alone'}
   | {kind: 'holding'; waiting: string[]}
 
 /** These don't stop the dive, but someone will miss it. */
@@ -41,7 +43,7 @@ export type Facts = {
   reports: Map<string, Trouble[]>
 }
 
-const ORDER = ['unreached', 'version', 'game', 'holding']
+const ORDER = ['unreached', 'version', 'game', 'alone', 'holding']
 
 export const ownTroubles = ({unreached, mismatched, waiting}: Facts): Trouble[] => {
   const troubles: Trouble[] = []
@@ -93,6 +95,7 @@ export const assess = (facts: Facts): Readiness => {
       if (people.length) blockers.push({kind: trouble.kind, people, by: peer})
     }
   }
+  if (crew.length < 2) blockers.push({kind: 'alone'})
   const waiting = crew.filter(peer => !isHolding(peer))
   if (waiting.length) blockers.push({kind: 'holding', waiting})
   // A stable sort, so ours stay ahead of others' of the same kind.
@@ -141,12 +144,12 @@ export const announce = (
     if (blocker.kind === 'holding') {
       const {waiting} = blocker
       if (holding) return `⏳ Waiting for ${list(waiting)} to hold`
-      if (crew === 1) return 'Hold to practise'
       if (waiting.length === crew) return 'All hold together'
       // "You" wants a capital if it starts the line.
       const names = waiting.map((peer, i) => (peer === self ? (i ? 'you' : 'You') : nameOf(peer)))
       return `⏳ ${listNames(names)}`
     }
+    if (blocker.kind === 'alone') return 'It takes two to dive'
     const {by} = blocker
     if (blocker.kind === 'game') {
       return by === self ? '⏳ You’re in at the next depth' : `⏳ ${nameOf(by)} is waiting for the next depth`
@@ -162,17 +165,21 @@ export const announce = (
   }
 
   const [warning] = warnings
-  const caveat = !warning
+  let caveat = !warning
     ? ''
     : warning.kind === 'connecting'
-      ? 'Someone’s still connecting. They’ll miss this dive.'
-      : `${listNames(warning.names)} couldn’t connect. They’ll miss this dive.`
+      ? 'Someone’s still connecting.'
+      : `${listNames(warning.names)} couldn’t connect.`
+  // With nobody to dive with, there's no dive for them to miss.
+  if (caveat && crew > 1) caveat += ' They’ll miss this dive.'
 
   if (countdown !== null) {
     return {text: countdown ? `Diving in ${countdown}…` : 'Diving…', detail: caveat}
   }
-  const [first, ...rest] = blockers
+  // Whatever else is in the way says more than being alone does, so it isn't added.
+  const [first, ...rest] = blockers.filter(({kind}, i) => !i || kind !== 'alone')
   if (!first) return {text: 'Hold on…', detail: caveat}
+  if (first.kind === 'alone') return {text: describe(first), detail: caveat || 'Share the code to find a crew'}
   const next = rest.find(({kind}) => kind !== 'holding')
   // With something else in the way, still say who's to hold if we're holding.
   const also = next ?? (caveat || !holding ? undefined : rest[0])

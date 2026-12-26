@@ -24,7 +24,8 @@ When the submarine is finally lost, each player can share a summary of the voyag
 Bluesky. It has no names or room code in it, and nothing is posted until they
 say so there.
 
-You can also practise alone, or open several tabs on one computer.
+It takes at least two to dive. To try it by yourself, open several tabs on one
+computer, each of which counts as a player.
 
 New to the code? [glossary.md](glossary.md) explains what it means by words like
 voyage, drill and nudger.
@@ -47,8 +48,8 @@ separate person, so several tabs on one computer make a crew.
 It can be installed, to run without any browser controls: with the Install button
 on Android and desktop Chrome, or on an iPhone with Share → Add to Home Screen.
 
-A service worker (`src/sw.js`, completed by `vite.config.ts`) keeps a copy for
-practising offline. It still fetches the latest page whenever it can, and an open
+A service worker (`src/sw.js`, completed by `vite.config.ts`) keeps a copy of the
+page. It still fetches the latest one whenever it can, and an open
 app reloads when it's not in a room and there's a newer version, because phones with
 different versions can't play together.
 
@@ -74,7 +75,7 @@ What's stopping it is shown beside the dive button, and large above it while
 it's held (`src/readiness.ts`). Each phone tells the others what's in its way,
 so they all know and none of them starts without the rest. Someone who's still
 connecting, or couldn't, doesn't stop the dive; they're warned that that player
-will miss it.
+will miss it. Nor can anyone dive alone.
 
 To use other relays, set `VITE_RELAY_URLS` (comma-separated) when running or
 building.
@@ -91,6 +92,10 @@ from it, after five seconds.
 Anyone who drops out can come back by joining the same room again, even after
 reloading the page, and gets their own panel back. New arrivals come in at the
 next level.
+
+A level needs two of its crew. With fewer it stands still, and whoever's left is
+told who they're waiting for, for as long as it takes. If someone else is there
+instead, the same level is dealt afresh to all of them after a few seconds.
 
 To try out later mechanics, start at any level by adding `?level=5` to the
 address before making or joining a room.

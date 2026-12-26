@@ -3,7 +3,7 @@ export const TUNING = {
   introSeconds: 5,
   /** Pause between an order ending and the next one arriving. */
   breather: 1.2,
-  /** How long a level waits for any of its crew to come back before it's dealt afresh. */
+  /** How long a stalled level waits, with two or more here, before it's dealt afresh to them. */
   abandonedAfter: 5,
   /** The same, when it was done in time and deserves a quick “Nice!” */
   niceBreather: 0.95,
@@ -21,9 +21,9 @@ export const TUNING = {
   ownPanel: 0.12,
   missDamage: (crew: number) => 100 / (3 + 1.2 * crew),
   doneRepair: 3,
-  // None when playing alone, as nobody should have both halves of the job.
   gaugesFrom: 5,
-  // Otherwise each takes two people, as two instruments don't fit on a small screen.
+  // Each takes two people, as nobody should have both halves of the job, and two
+  // instruments don't fit on a small screen.
   gauges: (level: number, crew: number) =>
     level < TUNING.gaugesFrom ? 0 : Math.min(Math.floor(crew / 2), 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
   /** How far a gauge can drift from where its throttle is set. Any more could be out of reach. */

@@ -243,10 +243,7 @@ const startSession = (connection: Connection, code: string): Session => {
     const rows = crewRows()
     const pending = rows.filter(({state}) => state === 'pending' || state === 'failed')
     startButton.disabled = gameStatus === 'waiting'
-    setText(
-      $('start-label'),
-      gameStatus === 'waiting' ? 'Wait' : peers.length || strangers.length ? 'Dive' : 'Practise'
-    )
+    setText($('start-label'), gameStatus === 'waiting' ? 'Wait' : 'Dive')
     const {text, detail} = announce(hold.readiness(), {
       self,
       nameOf,

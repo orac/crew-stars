@@ -1280,6 +1280,17 @@ svg .bug { font-size: 27px; }
   background: #1d6b34;
 }
 
+.lost.away {
+  /* It may lie over a drill, which can still be done. */
+  pointer-events: none;
+  background: #6b4a0c;
+}
+
+#game.stalled .quit {
+  position: relative;
+  z-index: 2;
+}
+
 .overlay {
   position: absolute;
   inset: 0;
