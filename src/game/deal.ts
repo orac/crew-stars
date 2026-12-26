@@ -25,15 +25,13 @@ const byRarity = ({timesDealt}: Career, kinds: Kind[], random: Random) =>
 
 /** The next kind of control for a player to learn, if there are any left. */
 const chooseNewKind = (
-  career: Career, seat: Seat, number: number, rows: number, taken: Set<Kind>, random: Random, chosen: Kind[]
+  career: Career, seat: Seat, number: number, rows: number, random: Random, chosen: Kind[]
 ): Kind | undefined => {
   const choices = byRarity(career, KIND_LIST.filter(kind => {
     const {level: from, after} = CONTROLS[kind]
     return kind !== 'actions' && !chosen.includes(kind) && !has(seat, kind) &&
       from <= number && (!after || has(seat, after)) && fits(CONTROLS[kind], rows)
   }), random)
-  // Spread them around, so that not everyone is new to the same thing.
-  choices.sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))
   // Something small to begin with, then something big.
   const size = isNewcomer(seat) ? 'half' : 'block'
   if (isSeasoned(seat)) return choices[0]
@@ -126,7 +124,6 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
     return has(seat, 'keys') || !duty || has(seat, duty.style)
   })
 
-  const taken = new Set<Kind>()
   const panels = crew.map(seat => {
     const duty = dutyOf(seat)
     const lessons: Topic[] = []
@@ -137,10 +134,9 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
     const fresh: Kind[] = []
     // With only the buttons to begin with, one more thing would make for a dull panel.
     for (let left = lessons.length ? 0 : isNewcomer(seat) ? 2 : 1; left > 0; left--) {
-      const kind = chooseNewKind(career, seat, number, rows, taken, random, fresh)
+      const kind = chooseNewKind(career, seat, number, rows, random, fresh)
       if (kind) fresh.push(kind)
     }
-    for (const kind of fresh) taken.add(kind)
     lessons.push(...fresh)
     return {
       seat,

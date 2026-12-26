@@ -361,17 +361,6 @@ test('each player learns one new thing a level, or two at first, once, and only 
   }
 })
 
-test('different players learn different things', () => {
-  const {log} = play(['a', 'b', 'c', 'd'], 2, {react: () => 3, nudge: true}, 6)
-  const met = new Map<number, Set<string>>()
-  for (const {message} of log) {
-    // Dive keys are for learning about together.
-    if (message.t !== 'level' || message.level >= TUNING.keysFrom) continue
-    met.set(message.level, new Set([...(met.get(message.level) ?? []), ...message.drills]))
-  }
-  for (const [level, topics] of met) assert.ok(topics.size >= 3, `level ${level}: ${[...topics]}`)
-})
-
 test('nobody dives until everyone present has done their drills', () => {
   const sent: {to: string; message: Down}[] = []
   const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(3))
