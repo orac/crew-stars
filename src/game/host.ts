@@ -1,6 +1,6 @@
 import {
-  GAUGE_TOPICS, KIND_LIST, KINDS, pick, shuffle, type GaugeStyle, type Kind, type Random,
-  type Topic
+  ask, cellsFor, deal, fits, GAUGE_TOPICS, KIND_LIST, KINDS, pick, secondsFor, shuffle,
+  type GaugeStyle, type Kind, type Random, type Topic
 } from './kinds.ts'
 import type {Control, Down, GaugeInfo, Panel, Report, Up} from './protocol.ts'
 import {createRecord, giveAwards, giveHonours} from './awards.ts'
@@ -132,7 +132,7 @@ export const createHost = (
   }
   const knownKinds = (player: string) => KIND_LIST.filter(kind => known(player).has(kind))
   /** Knows enough to fill a panel, so there's room to learn about something other than controls. */
-  const isSeasoned = (player: string) => knownKinds(player).some(kind => KINDS[kind].wide)
+  const isSeasoned = (player: string) => knownKinds(player).some(kind => KINDS[kind].size !== 'half')
 
   /** Least dealt first, so that everything rotates. */
   const byRarity = (kinds: Kind[]) =>
@@ -142,36 +142,33 @@ export const createHost = (
   const chooseNewKind = (player: string, rows: number, taken: Set<Kind>): Kind | undefined => {
     const has = known(player)
     const choices = byRarity(KIND_LIST.filter(kind => {
-      const {level: from, after, roomy} = KINDS[kind]
+      const {level: from, after} = KINDS[kind]
       return kind !== 'actions' && from <= level && !has.has(kind) && (!after || has.has(after)) &&
-        (!roomy || rows > 2)
+        fits(kind, rows)
     }))
     // Spread them around, so that not everyone is new to the same thing.
     choices.sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))
     // Something small to begin with. Then something big, or the panel would need repeats.
-    const wide = has.has('actions')
+    const size = has.has('actions') ? 'block' : 'half'
     if (isSeasoned(player)) return choices[0]
-    return choices.find(kind => wide ? KINDS[kind].tall : !KINDS[kind].wide)
+    return choices.find(kind => KINDS[kind].size === size)
   }
-
-  const sizeOf = (kind: Kind, rows: number) =>
-    KINDS[kind].wide ? (KINDS[kind].tall && rows > 2 ? 4 : 2) : 1
 
   /** A panel of what they know, with `fresh` if there is one. Null if that would take repeats. */
   const fillPanel = (player: string, rows: number, fresh?: Kind): Kind[] | null => {
-    const others = byRarity(knownKinds(player).filter(kind => kind !== 'actions' && (!KINDS[kind].roomy || rows > 2)))
-    const small = others.filter(kind => !KINDS[kind].wide)
+    const others = byRarity(knownKinds(player).filter(kind => kind !== 'actions' && fits(kind, rows)))
+    const small = others.filter(kind => KINDS[kind].size === 'half')
     // Everyone gets action buttons: they're quick, and the verbs keep them varied.
     const kinds: Kind[] = fresh ? ['actions', fresh] : ['actions']
-    const space = kinds.reduce((left, kind) => left - sizeOf(kind, rows), rows * 2)
-    if (fresh && KINDS[fresh].wide) {
+    const space = kinds.reduce((left, kind) => left - cellsFor(kind, rows), rows * 2)
+    if (fresh && KINDS[fresh].size !== 'half') {
       return small.length >= space ? [...kinds, ...small.slice(0, space)] : null
     }
-    const wides: (Kind | null)[] = others.filter(kind => KINDS[kind].wide)
+    const wides: (Kind | null)[] = others.filter(kind => KINDS[kind].size !== 'half')
     if (random() < TUNING.allSmall) wides.unshift(null)
     else wides.push(null)
     for (const wide of wides) {
-      const left = space - (wide ? sizeOf(wide, rows) : 0)
+      const left = space - (wide ? cellsFor(wide, rows) : 0)
       if (left < 0 || left > small.length) continue
       return [...kinds, ...(wide ? [wide] : []), ...small.slice(0, left)]
     }
@@ -184,7 +181,7 @@ export const createHost = (
     if (!kinds && rows > 2) kinds = fillPanel(player, (rows = 2), fresh)
     if (!kinds) {
       // A beginner's panel has two of each thing.
-      const pair: Kind[] = ['actions', fresh ?? knownKinds(player).find(kind => !KINDS[kind].wide && kind !== 'actions') ?? 'actions']
+      const pair: Kind[] = ['actions', fresh ?? knownKinds(player).find(kind => KINDS[kind].size === 'half' && kind !== 'actions') ?? 'actions']
       kinds = [...pair, ...pair]
     }
     for (const kind of new Set(kinds)) timesDealt.set(kind, (timesDealt.get(kind) ?? 0) + 1)
@@ -264,16 +261,8 @@ export const createHost = (
           rows,
           controls: kinds.map(kind => {
             const practice = level - (known(player).get(kind) ?? level)
-            const options = KINDS[kind].options(random, practice)
             const name = (kind === 'actions' ? objects : names).pop()!
-            return {
-              id: `c${nextId++}`,
-              kind,
-              name,
-              options,
-              digits: KINDS[kind].digits?.(practice) ?? 0,
-              state: KINDS[kind].stateful ? pick(options, random) : ''
-            }
+            return {id: `c${nextId++}`, kind, name, ...deal(kind, practice, random)}
           }),
           gauge: gauge ? {id: gauge.id, name: gauge.name, style: gauge.style, low: gauge.low, high: gauge.high} : null,
           nudger: nudger ? {id: nudger.id, name: nudger.name, style: nudger.style, at: nudger.value} : null
@@ -329,16 +318,12 @@ export const createHost = (
         if (!choices.length) continue
 
         const control = pick(choices, random)
-        const {seconds, secondsPerDigit = 0, stateful, target, order} = KINDS[control.kind]
-        const value = target
-          ? target(random, control.digits)
-          : pick(control.options.filter(option => !stateful || option !== control.state), random)
-        const extra = secondsPerDigit * Math.max(0, control.digits - 3)
-        const allowed = (seconds + extra) * TUNING.pace(level)
+        const value = ask(control.kind, control, random)
+        const allowed = secondsFor(control.kind, control.digits) * TUNING.pace(level)
 
         recent = [control.id, ...recent].slice(0, Math.max(2, everyone.length))
         orders.set(holder, {holder, control, owner, value, allowed, elapsed: 0})
-        send(holder, {t: 'order', text: order(control.name, value), ms: allowed * 1000})
+        send(holder, {t: 'order', text: KINDS[control.kind].order(control.name, value), ms: allowed * 1000})
         return
       }
     }

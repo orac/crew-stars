@@ -63,6 +63,19 @@ export const DIAL_REACH = 135
 /** The safe's dial goes from 0 to one less than this. */
 export const SAFE_NUMBERS = 6
 
+/** How much of a panel it takes: half a row, a whole row, or two rows where there are three. */
+export type Size = 'half' | 'row' | 'block'
+
+/** What one control was dealt, apart from its name. */
+export type Deal = {
+  /** The values this particular control offers. */
+  options: string[]
+  /** For codes, how many digits it takes; otherwise 0. */
+  digits: number
+  /** Current setting; empty for controls that don't hold one. */
+  state: string
+}
+
 type KindInfo = {
   /** What the one in its drill is called. */
   label: string
@@ -70,16 +83,13 @@ type KindInfo = {
   level: number
   /** One that each player should have met first. */
   after?: Kind
-  /** Takes two rows, when there are three. */
-  tall?: boolean
-  /** Too fiddly for anything less than two rows out of three. */
-  roomy?: boolean
-  /** Takes a whole row of the panel rather than half of one. */
-  wide?: boolean
+  size: Size
+  /** Too fiddly for a panel with fewer rows than this. */
+  minRows?: number
   /** Seconds allowed for an order, before scaling by level. */
   seconds: number
   /**
-   * For codes: how many digits, and the extra time each one past three gets.
+   * For codes: how many digits, and the extra time each one past the fewest gets.
    * `practice` is how many levels ago the player learnt it.
    */
   digits?: (practice: number) => number
@@ -88,7 +98,7 @@ type KindInfo = {
   stateful?: boolean
   /** Reports steps along the way (1 pump, 2 pumps…), so extras aren't mistakes. */
   gradual?: boolean
-  /** The values this particular control offers. */
+  /** Draws up a control's options: see `Deal`. */
   options: (random: Random, practice: number) => string[]
   /** Picks a value to ask for; defaults to any option. */
   target?: (random: Random, digits: number) => string
@@ -97,108 +107,114 @@ type KindInfo = {
 
 const fixed = (...options: string[]) => () => options
 
+/** How long everyone's codes are to begin with. */
+const FEWEST_DIGITS = 3
+/** One more digit every other level of practice, up to `most`. */
+const codeLength = (most: number) => (practice: number) =>
+  Math.min(most, FEWEST_DIGITS + Math.floor(practice / 2))
+const anyDigits = (random: Random, digits: number) =>
+  Array.from({length: digits}, () => Math.floor(random() * 10)).join('')
+
 export const KINDS: Record<Kind, KindInfo> = {
   actions: {
-    label: 'Buttons', level: 1, seconds: 13,
+    label: 'Buttons', level: 1, size: 'half', seconds: 13,
     options: (random, practice) => shuffle(VERBS, random).slice(0, verbsPerPanel(practice)),
     order: (name, value) => `${value} the ${name}`
   },
   toggle: {
-    label: 'Lights', level: 1, seconds: 14, stateful: true,
+    label: 'Lights', level: 1, size: 'half', seconds: 14, stateful: true,
     options: fixed('ON', 'OFF'),
     order: (name, value) => `Switch ${value} the ${name}`
   },
   slider: {
-    label: 'Fader', level: 1, seconds: 14, stateful: true,
+    label: 'Fader', level: 1, size: 'half', seconds: 14, stateful: true,
     options: fixed('0', '1', '2', '3', '4', '5'),
     order: (name, value) => `Slide the ${name} to ${value}`
   },
   dial: {
-    label: 'Dial', level: 1, seconds: 15, stateful: true,
+    label: 'Dial', level: 1, size: 'half', seconds: 15, stateful: true,
     options: fixed('1', '2', '3', '4', '5', '6', '7', '8'),
     order: (name, value) => `Turn the ${name} to ${value}`
   },
   keypad: {
-    label: 'Keypad', level: 2, wide: true, tall: true, seconds: 18,
+    label: 'Keypad', level: 2, size: 'block', seconds: 18,
     options: fixed(),
-    digits: practice => Math.min(7, 3 + Math.floor(practice / 2)),
+    digits: codeLength(7),
     secondsPerDigit: 2.5,
-    target: (random, digits) =>
-      Array.from({length: digits}, () => Math.floor(random() * 10)).join(''),
+    target: anyDigits,
     order: (name, value) => `Enter ${[...value].join('-')} on the ${name}`
   },
   compass: {
-    label: 'Compass', level: 2, seconds: 19, stateful: true, gradual: true,
+    label: 'Compass', level: 2, size: 'half', seconds: 19, stateful: true, gradual: true,
     // The ones in between come once the main four are familiar.
     options: (_, practice) => POINTS.filter((_, i) => practice >= 3 || i % 2 === 0),
     order: (name, value) => `Turn the ${name} to ${value}`
   },
   trace: {
-    label: 'Sonar Screen', level: 2, wide: true, tall: true, seconds: 19,
+    label: 'Sonar Screen', level: 2, size: 'block', seconds: 19,
     options: random => shuffle(SHAPES, random).slice(0, 3),
     order: (name, value) => `Trace the ${value} on the ${name}`
   },
   calendar: {
-    label: 'Calendar', level: 3, wide: true, tall: true, roomy: true, seconds: 20, stateful: true,
+    label: 'Calendar', level: 3, size: 'block', minRows: 3, seconds: 20, stateful: true,
     options: fixed(...DATES),
     // Kept on one line.
     order: (name, value) => `Set the ${name} to ${value.replace(' ', '\u00a0')}`
   },
   lever: {
-    label: 'Lever', level: 1, seconds: 14, stateful: true,
+    label: 'Lever', level: 1, size: 'half', seconds: 14, stateful: true,
     options: fixed('UP', 'MIDDLE', 'DOWN'),
     order: (name, value) => `Throw the ${name} ${value}`
   },
   pump: {
-    label: 'Bilge Pump', level: 1, seconds: 15, gradual: true,
+    label: 'Bilge Pump', level: 1, size: 'half', seconds: 15, gradual: true,
     options: fixed('3', '4', '5', '6', '7'),
     order: (name, value) => `Pump the ${name} ${value} times`
   },
   notes: {
-    label: 'Keyboard', level: 4, wide: true, seconds: 18, gradual: true,
+    label: 'Keyboard', level: 4, size: 'row', seconds: 18, gradual: true,
     options: fixed(),
     target: random => shuffle(NOTES, random).slice(0, MELODY_LENGTH).join(''),
     order: (name, value) => `Play ${[...value].join('–')} on the ${name}`
   },
   trackball: {
-    label: 'Trackball', level: 3, seconds: 17, stateful: true,
+    label: 'Trackball', level: 3, size: 'half', seconds: 17, stateful: true,
     options: fixed(...MARKS),
     order: (name, value) => `Roll the ${name} to the ${value}`
   },
   gearstick: {
-    label: 'Gearstick', level: 3, seconds: 16, stateful: true,
+    label: 'Gearstick', level: 3, size: 'half', seconds: 16, stateful: true,
     options: fixed(...GEARS),
     order: (name, value) => `Shift the ${name} into ${value}`
   },
   automatic: {
-    label: 'Automatic', level: 5, after: 'gearstick', seconds: 16, stateful: true,
+    label: 'Automatic', level: 5, after: 'gearstick', size: 'half', seconds: 16, stateful: true,
     options: fixed(...POSITIONS),
     order: (name, value) => `Put the ${name} in ${value}`
   },
   phone: {
-    label: 'Telephone', level: 2, wide: true, tall: true, seconds: 23,
+    label: 'Telephone', level: 2, size: 'block', seconds: 23,
     options: fixed(),
-    digits: practice => Math.min(6, 3 + Math.floor(practice / 2)),
+    digits: codeLength(6),
     secondsPerDigit: 4.5,
-    target: (random, digits) =>
-      Array.from({length: digits}, () => Math.floor(random() * 10)).join(''),
+    target: anyDigits,
     order: (name, value) => `Phone ${[...value].join('-')} on the ${name}`
   },
   clock: {
-    label: 'Clock', level: 2, wide: true, tall: true, seconds: 19, stateful: true, gradual: true,
+    label: 'Clock', level: 2, size: 'block', seconds: 19, stateful: true, gradual: true,
     options: fixed(...TIMES),
     order: (name, value) => `Set the ${name} to ${value}`
   },
   crank: {
-    label: 'Winch', level: 3, seconds: 17, gradual: true,
+    label: 'Winch', level: 3, size: 'half', seconds: 17, gradual: true,
     options: fixed('2', '3', '4', '5'),
     order: (name, value) => `Crank the ${name} ${value} turns`
   },
   safe: {
     label: 'Safe', level: 4, after: 'phone',
-    wide: true, tall: true, seconds: 24,
+    size: 'block', seconds: 24,
     options: fixed(),
-    digits: practice => Math.min(6, 3 + Math.floor(practice / 2)),
+    digits: codeLength(6),
     secondsPerDigit: 5,
     // It starts at 0 and each number is a turn from the last, so it can't ask for
     // a 0 first or for the same number twice running.
@@ -213,33 +229,61 @@ export const KINDS: Record<Kind, KindInfo> = {
     order: (name, value) => `Unlock the ${name} with ${[...value].join('-')}`
   },
   patch: {
-    label: 'Cable', level: 4, seconds: 16, stateful: true,
+    label: 'Cable', level: 4, size: 'half', seconds: 16, stateful: true,
     options: fixed(...SOCKETS),
     order: (name, value) => `Plug the ${name} into the ${value}`
   },
   guarded: {
-    label: 'Big Red Switch', level: 4, after: 'toggle', seconds: 16, stateful: true,
+    label: 'Big Red Switch', level: 4, after: 'toggle', size: 'half', seconds: 16, stateful: true,
     options: fixed('ON', 'OFF'),
     order: (name, value) => `Switch ${value} the ${name}`
   },
   swat: {
-    label: 'Circuits', level: 5, seconds: 17,
+    label: 'Circuits', level: 5, size: 'half', seconds: 17,
     options: fixed('SWATTED'),
     order: name => `Get the bug out of the ${name}`
   },
   scrub: {
-    label: 'Porthole', level: 3, seconds: 16,
+    label: 'Porthole', level: 3, size: 'half', seconds: 16,
     options: fixed('CLEAN'),
     order: name => `Wipe the ${name}`
   },
   charge: {
-    label: 'Battery', level: 5, seconds: 17,
+    label: 'Battery', level: 5, size: 'half', seconds: 17,
     options: fixed(...CHARGES),
     order: (name, value) => `Charge the ${name} to ${value}`
   }
 }
 
 export const KIND_LIST = Object.keys(KINDS) as Kind[]
+
+export const fits = (kind: Kind, rows: number) => rows >= (KINDS[kind].minRows ?? 0)
+
+/** How many of a panel's half-row cells it takes. */
+export const cellsFor = (kind: Kind, rows: number) => {
+  const {size} = KINDS[kind]
+  return size === 'half' ? 1 : size === 'block' && rows > 2 ? 4 : 2
+}
+
+export const deal = (kind: Kind, practice: number, random: Random): Deal => {
+  const {options: offer, digits, stateful} = KINDS[kind]
+  const options = offer(random, practice)
+  return {options, digits: digits?.(practice) ?? 0, state: stateful ? pick(options, random) : ''}
+}
+
+/** A value to ask a control for: never the one it's already at. */
+export const ask = (kind: Kind, {options, digits, state}: Deal, random: Random) => {
+  const {stateful, target} = KINDS[kind]
+  return target
+    ? target(random, digits)
+    : pick(options.filter(option => !stateful || option !== state), random)
+}
+
+/** Seconds allowed for an order, before scaling by level. */
+export const secondsFor = (kind: Kind, digits: number) => {
+  const {seconds, secondsPerDigit = 0} = KINDS[kind]
+  return seconds + secondsPerDigit * Math.max(0, digits - FEWEST_DIGITS)
+}
 
 /** What a gauge measures, and so what moves it. In each pair, one player has each. */
 export type GaugeStyle = 'wheel' | 'helm' | 'throttle' | 'valve'

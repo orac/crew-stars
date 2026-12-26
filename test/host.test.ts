@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createMatcher, OUTLINES} from '../src/game/shapes.ts'
 import {createHost, TUNING} from '../src/game/host.ts'
-import {DATES, GAUGE_TOPICS, KINDS, POINTS, SHAPES} from '../src/game/kinds.ts'
+import {cellsFor, DATES, GAUGE_TOPICS, KINDS, POINTS, SHAPES} from '../src/game/kinds.ts'
 import type {Down, Panel} from '../src/game/protocol.ts'
 import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
 import {blueskyLink, summarise} from '../src/game/share.ts'
@@ -108,8 +108,7 @@ for (const size of [1, 2, 3, 5, 8]) {
       if (message.t !== 'level') continue
       message.panel.controls.forEach(({kind}) => kinds.add(kind))
       const cells = message.panel.controls.reduce(
-        (sum, {kind}) =>
-          sum + (KINDS[kind].wide ? 2 : 1) * (KINDS[kind].tall && message.panel.rows > 2 ? 2 : 1), 0)
+        (sum, {kind}) => sum + cellsFor(kind, message.panel.rows), 0)
       assert.equal(cells, message.panel.rows * 2, 'panel is exactly full')
       const {controls} = message.panel
       if (message.level > 1) assert.equal(new Set(controls.map(({kind}) => kind)).size, controls.length, 'no repeats')

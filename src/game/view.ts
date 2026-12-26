@@ -2,7 +2,7 @@ import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
 import {blueskyLink, summarise} from './share.ts'
 import {depthOf} from './depths.ts'
-import {GAUGE_TOPICS, KINDS, pick, type Feature, type GaugeStyle} from './kinds.ts'
+import {ask, deal, GAUGE_TOPICS, KINDS, type Feature, type GaugeStyle} from './kinds.ts'
 import type {Down, GaugeInfo, NudgerInfo, Report, Up, Voyage} from './protocol.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
 import {mountHeading} from './heading.ts'
@@ -206,16 +206,16 @@ export const createView = (
     cells = new Map()
     // With only two rows, a tall control gets a bit more. The grid is dense,
     // so a wide one is in the first row only if it comes first.
-    const big = layout.rows === 2 ? layout.controls.findIndex(({kind}) => KINDS[kind].tall) : -1
+    const big = layout.rows === 2 ? layout.controls.findIndex(({kind}) => KINDS[kind].size === 'block') : -1
     panel.style.gridTemplateRows = Array.from({length: layout.rows}, (_, row) =>
       `minmax(0, ${big >= 0 && row === Math.min(1, big) ? 1.25 : 1}fr)`).join(' ')
     panel.replaceChildren(
       ...layout.controls.map(control => {
-        const {wide, tall} = KINDS[control.kind]
+        const {size} = KINDS[control.kind]
         const body = el('div', 'body')
         const cell = el(
           'section',
-          `cell ${control.kind}-cell${wide ? ' wide' : ''}${tall && layout.rows > 2 ? ' tall' : ''}`,
+          `cell ${control.kind}-cell${size !== 'half' ? ' wide' : ''}${size === 'block' && layout.rows > 2 ? ' tall' : ''}`,
           el('h3', '', control.name),
           body
         )
@@ -373,16 +373,11 @@ export const createView = (
         root.append(gauge.element, nudger)
       })
     } else {
-      const {label, order, options: makeOptions, target, stateful, digits: count} = KINDS[topic]
-      const random = Math.random
-      const options = makeOptions(random, 0)
-      const digits = count?.(0) ?? 0
-      const state = stateful ? pick(options, random) : ''
-      const goal = target
-        ? target(random, digits)
-        : pick(options.filter(option => option !== state), random)
+      const {label, order} = KINDS[topic]
+      const dealt = deal(topic, 0, Math.random)
+      const goal = ask(topic, dealt, Math.random)
       present({label, order: order(label, goal)}, goal, (root, emit, signal) =>
-        WIDGETS[topic](root, {options, digits, state, preview: true}, emit, signal))
+        WIDGETS[topic](root, {...dealt, preview: true}, emit, signal))
     }
   }
 

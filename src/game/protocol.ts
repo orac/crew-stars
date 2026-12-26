@@ -1,16 +1,7 @@
-import type {GaugeStyle, Kind, Topic} from './kinds.ts'
+import type {Deal, GaugeStyle, Kind, Topic} from './kinds.ts'
 import type {Award} from './awards.ts'
 
-export type Control = {
-  id: string
-  kind: Kind
-  name: string
-  options: string[]
-  /** For codes, how many digits it takes; otherwise 0. */
-  digits: number
-  /** Current setting; empty for controls that don't hold one. */
-  state: string
-}
+export type Control = Deal & {id: string; kind: Kind; name: string}
 export type GaugeInfo = {id: string; name: string; style: GaugeStyle; low: number; high: number}
 export type NudgerInfo = {
   id: string

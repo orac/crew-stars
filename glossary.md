@@ -45,9 +45,11 @@ differ, or where it helps to know what to search for.
   ask for a change.
 - **Gradual**: said of a kind that reports steps along the way, so doing something
   that wasn't asked for doesn't count as a stray.
-- **Wide**, **tall** and **roomy**: how much of a panel a kind needs. Wide is a whole
-  row, tall is two rows if there are three, and roomy means it's only dealt where
-  it can have those two rows.
+- **Size**: how much of a panel a kind takes: `half` a row, a whole `row`, or a
+  `block`, which is two rows if there are three, else one. A kind can also have
+  `minRows`, to be dealt only to a panel that big.
+- **Deal**: what a control is given besides its name: the values it offers, its
+  number of digits if it takes a code, and where it starts.
 - **Stray**: operating a control in a way that no current order asks for. It does no
   damage, but can win an unflattering award.
 
