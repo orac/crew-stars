@@ -13,7 +13,7 @@ export const helm = gaugeStyle({
   // There's only one way to be going, so only ever one of these.
   names: ['Heading'],
   advice: ['Shout RIGHT! ▶', '◀ Shout LEFT!'],
-  drill: {label: 'Helm', order: 'Steer into the green', name: 'Heading'},
+  drill: {label: 'Helm', order: 'Steer into the green', name: 'Heading', mover: 'helm'},
 
   face(gauge, zone) {
     const dial = el('div', 'heading')

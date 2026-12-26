@@ -4,7 +4,7 @@
 type InstallEvent = Event & {prompt: () => Promise<unknown>}
 
 /** Whether there's a newer build than this one, or null if there's no telling. */
-export const isOutdated = async (): Promise<boolean | null> => {
+const isOutdated = async (): Promise<boolean | null> => {
   if (!import.meta.env.PROD) return null
   const script = document.querySelector<HTMLScriptElement>('script[type=module]')!.getAttribute('src')!
   try {

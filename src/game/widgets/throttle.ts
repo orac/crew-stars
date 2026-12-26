@@ -10,7 +10,7 @@ export const throttle = gaugeStyle({
   names: ['Forward Velocity', 'Propeller Velocity', 'Terminal Velocity'],
   advice: ['Shout FASTER!', 'Shout SLOWER!'],
   stays: true,
-  drill: {label: 'Throttle', name: 'Forward Velocity'},
+  drill: {label: 'Throttle', name: 'Forward Velocity', mover: 'throttle'},
 
   mount(root, {name, at: start}, emit) {
     const [TOP, TRAVEL, STEP] = [17, 64, 0.02]

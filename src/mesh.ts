@@ -5,13 +5,15 @@ import {createHeard, createNapCheck} from './liveness.ts'
 
 export type Packet =
   | {
-      // `k`, `id`, `name` and `version` must keep their meaning for good: they're
+      // `k`, `id`, `name`, `version` and `built` must keep their meaning for good: they're
       // how different versions recognise each other. All else may change.
       k: 'hello'
       id: string
       name: string
       /** Which build this is. Those from before there was one send nothing. */
       version: string
+      /** When it was built. Those from before this was added send nothing. */
+      built: number
       /** Addresses the sender has had. It gets a new one each time it reconnects. */
       addresses: string[]
       /** Those the sender hears directly, and those of them who hear it too. */
@@ -47,14 +49,17 @@ export type Join = {
   again: boolean
 }
 
+/** Someone on another version, and whether it's older than ours. If not, it's we who are behind. */
+export type Stranger = {id: string; name: string; older: boolean}
+
 type Hello = Extract<Packet, {k: 'hello'}>
 type Line = {since: number; hello: Hello | null}
 
 export const createMesh = (
   {self, addresses, peers: connected, send: transmit}: Transport,
   myName: string,
-  /** Only phones with the same one can play together. */
-  version: string,
+  /** Only phones with the same version can play together. Of others, whichever was built first is the older. */
+  {version, built}: {version: string; built: number},
   now: () => number = () => performance.now()
 ) => {
   /** What we know about each connection, by address. */
@@ -63,7 +68,7 @@ export const createMesh = (
   const heard = createHeard<string>(now)
   const names = new Map([[self, myName]])
   /** Those on another version, by address. They're no part of the crew. */
-  const strangers = new Map<string, {id: string; name: string; heard: number}>()
+  const strangers = new Map<string, Stranger & {heard: number}>()
   /** Whose each address is or was. */
   const owners = new Map<string, string>()
   /** How to reach each person: null directly, or through whom. */
@@ -117,6 +122,7 @@ export const createMesh = (
         id: self,
         name: myName,
         version,
+        built,
         addresses: addresses(),
         hears: [...audible().keys()],
         links: [...direct().keys()],
@@ -215,13 +221,15 @@ export const createMesh = (
       }),
 
     /** Those connected but on another version of the game. */
-    mismatched: () => {
-      const result = new Map<string, string>()
+    mismatched: (): Stranger[] => {
+      const result = new Map<string, Stranger>()
       for (const address of connected()) {
         const stranger = strangers.get(address)
-        if (stranger && now() - stranger.heard < STRANGER_MS) result.set(stranger.id, stranger.name)
+        if (!stranger || now() - stranger.heard >= STRANGER_MS) continue
+        const {id, name, older} = stranger
+        result.set(id, {id, name, older})
       }
-      return [...result].map(([id, name]) => ({id, name}))
+      return [...result.values()]
     },
 
     channel: <T>(name: string) => ({
@@ -246,7 +254,7 @@ export const createMesh = (
           // With no hello on the line, their data is ignored too.
           line.hello = null
           const name = String(packet.name ?? '').slice(0, 20) || 'Someone'
-          strangers.set(address, {id: String(packet.id), name, heard: now()})
+          strangers.set(address, {id: String(packet.id), name, older: !(packet.built > built), heard: now()})
           return update()
         }
         strangers.delete(address)

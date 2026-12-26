@@ -50,7 +50,6 @@ export const connect = (code: string, name: string) => {
 
   const failures = new Map<string, number>()
   let room: Room
-  let relayError = ''
   let post: ((packet: Packet, targets: string[]) => void) | null = null
   let unsubscribe = () => {}
 
@@ -65,7 +64,6 @@ export const connect = (code: string, name: string) => {
       },
       code
     )
-    relayError = ''
     void room.getSelf().then(({peerId}) => addresses.push(peerId))
     const action = room.makeAction<any>('mesh')
     post = (packet, targets) =>
@@ -81,8 +79,6 @@ export const connect = (code: string, name: string) => {
         console.warn('Room error', error)
         if (error.code === 'peer-connect-failed' || error.code === 'handshake-failed') {
           failures.set(error.peerId, performance.now())
-        } else if (error.code === 'relay-failed') {
-          relayError = 'Couldn’t reach the matchmaking relays. Is this phone online?'
         }
       })
     ]
@@ -103,7 +99,7 @@ export const connect = (code: string, name: string) => {
       }
     },
     name,
-    __VERSION__
+    {version: __VERSION__, built: __BUILT__}
   )
   enter()
   const timer = setInterval(mesh.tick, 500)
@@ -119,7 +115,6 @@ export const connect = (code: string, name: string) => {
     mesh,
     connection: (peer: string) => (post ? room.getPeers()[mesh.addressOf(peer) ?? '']?.connection : undefined),
     ping: (peer: string) => room.ping(mesh.addressOf(peer) ?? ''),
-    relayError: () => relayError,
     /** Whether somebody new is partway through connecting. */
     isConnecting: () => {
       const now = performance.now()
@@ -165,13 +160,9 @@ export const connect = (code: string, name: string) => {
 
 export type Connection = ReturnType<typeof connect>
 
-export const relayStatus = (): {open: number; total: number} => {
-  const sockets = Object.values(getRelaySockets())
-  return {
-    open: sockets.filter(({readyState}) => readyState === WebSocket.OPEN).length,
-    total: sockets.length
-  }
-}
+/** Whether we're connected to at least one, which is all it takes. */
+export const anyRelays = () =>
+  Object.values(getRelaySockets()).some(({readyState}) => readyState === WebSocket.OPEN)
 
 /** Describes the network path WebRTC chose for a peer connection. */
 export const describePath = async (

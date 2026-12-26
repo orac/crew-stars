@@ -12,7 +12,7 @@ export const wheel = gaugeStyle({
     'Existential Dread', 'Oxygen Sparkle'
   ],
   advice: ['Too low! Shout UP!', 'Too high! Shout DOWN!'],
-  drill: {label: 'Gauge', name: 'Squid Proximity'},
+  drill: {label: 'Gauge', name: 'Squid Proximity', mover: 'wheel'},
 
   mount(root, {name}, emit) {
     const [WIDTH, HEIGHT, NOTCH, RIBS] = [200, 46, 8, 30]

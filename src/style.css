@@ -1687,9 +1687,14 @@ svg .bug { font-size: 27px; }
 }
 
 .drill .hint {
-  margin: 0;
+  flex: none;
+  max-width: 24rem;
+  margin: 0 auto;
+  font-size: 1.15rem;
+  font-weight: 600;
   line-height: 1.2;
   text-align: center;
+  text-wrap: balance;
 }
 
 /* A riveted brass plaque. */

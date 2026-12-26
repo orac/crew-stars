@@ -3,22 +3,26 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/vt323/latin-400.css'
 import qrcode from 'qrcode-generator'
 import {
+  anyRelays,
   connect,
   describePath,
   generateCode,
   isValidCode,
   normaliseCode,
-  relayStatus,
   type Connection
 } from './net'
 import {createGame, type GameStatus} from './game/game'
 import {pick} from './game/random'
+import {drone} from './game/sound'
 import {createHold} from './hold'
-import {isOutdated, setUpApp} from './app'
-import {announce, isStuck, listNames} from './readiness'
+import {setUpApp} from './app'
+import {pitchFor} from './chord'
+import {announce, isBehind, isStuck, listNames, type Stranger} from './readiness'
 import {read, write} from './storage'
 
 const POLL_MS = 2000
+/** Polls in a row that find no relay before saying so, as they take a while to connect. */
+const RELAY_POLLS = 5
 
 const $ = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T
@@ -110,54 +114,21 @@ const createReconnector = (connection: Connection, changed: () => void) => {
   return {retry, check, busy: () => busy}
 }
 
-/** Says who is on another version of the game, and finds out whether it's this phone that's behind. */
-const createVersionCheck = (changed: () => void) => {
-  let outdated: boolean | null | undefined
-  let checkedFor = ''
-  let stopped = false
-
-  const check = (strangers: {id: string}[]) => {
-    const key = strangers.map(({id}) => id).sort().join()
-    if (key === checkedFor) return
-    checkedFor = key
-    if (!key) return void (outdated = undefined)
-    void isOutdated().then(result => {
-      if (stopped || key !== checkedFor) return
-      outdated = result
-      changed()
-    })
-  }
-
-  const show = (names: string[]) => {
-    const notice = $('versions')
-    notice.hidden = !names.length
-    if (!names.length) return
-    const who = listNames(names)
-    const has = names.length > 1 ? 'have' : 'has'
-    setText(
-      $('versions-text'),
-      outdated
-        ? 'This phone has an old version of the game.'
-        : outdated === false
-          ? `${who} ${has} an old version of the game. Ask them to reload the page.`
-          : `${who} ${has} a different version of the game. You should all reload the page.`
-    )
-    // Only ever by hand: reloading leaves the room.
-    $('reload').hidden = outdated !== true && outdated !== null
-  }
-
-  return {
-    update: (strangers: {id: string; name: string}[]) => {
-      check(strangers)
-      show(strangers.map(({name}) => name))
-    },
-    /** Whether it's this phone that's behind, if we know. */
-    outdated: () => outdated,
-    stop: () => {
-      stopped = true
-      $('versions').hidden = true
-    }
-  }
+/** Says who has to reload the page, if the crew aren't all on the same version. */
+const showVersions = (strangers: Stranger[]) => {
+  $('versions').hidden = !strangers.length
+  if (!strangers.length) return
+  const behind = isBehind(strangers)
+  const who = listNames(strangers.map(({name}) => name))
+  const has = strangers.length > 1 ? 'have' : 'has'
+  setText(
+    $('versions-text'),
+    behind
+      ? 'This phone has an old version of the game. Reload it to join the others.'
+      : `${who} ${has} an old version of the game. Ask them to reload the page.`
+  )
+  // Only ever by hand: reloading leaves the room.
+  $('reload').hidden = !behind
 }
 
 const startSession = (connection: Connection, code: string): Session => {
@@ -190,7 +161,19 @@ const startSession = (connection: Connection, code: string): Session => {
   const failedNames = () => [...mesh.mute(), ...connection.failed()]
 
   const reconnector = createReconnector(connection, () => render())
-  const versions = createVersionCheck(() => render())
+
+  /** What this phone sounds like while its button's held. */
+  let note: ReturnType<typeof drone> = null
+  const sing = () => {
+    if (hold.isHolding(self)) {
+      const pitch = pitchFor(self, [self, ...mesh.peers()])
+      if (note) note.tune(pitch)
+      else note = drone(pitch)
+    } else {
+      note?.stop()
+      note = null
+    }
+  }
 
   const hold = createHold(mesh, startButton, firstLevel, {
     facts: () => ({
@@ -223,8 +206,8 @@ const startSession = (connection: Connection, code: string): Session => {
         state: hold.isHolding(peer) ? 'ready' : 'here'
       }
     })
-    for (const {name} of mesh.mismatched()) {
-      rows.push({name, link: versions.outdated() === false ? 'old version' : 'other version', state: 'stranger'})
+    for (const {name, older} of mesh.mismatched()) {
+      rows.push({name, link: older ? 'old version' : 'newer version', state: 'stranger'})
     }
     if (reconnector.busy()) return [...rows, {name: 'Everyone else', link: 'reconnecting…', state: 'pending'}]
     for (const peer of mesh.unreached()) rows.push({name: nameOf(peer), link: '', state: 'failed'})
@@ -239,7 +222,8 @@ const startSession = (connection: Connection, code: string): Session => {
   const render = () => {
     const peers = mesh.peers()
     const strangers = mesh.mismatched()
-    versions.update(strangers)
+    showVersions(strangers)
+    sing()
     const rows = crewRows()
     const pending = rows.filter(({state}) => state === 'pending' || state === 'failed')
     startButton.disabled = gameStatus === 'waiting'
@@ -250,8 +234,7 @@ const startSession = (connection: Connection, code: string): Session => {
       nameOf,
       crew: peers.length + 1,
       holding: hold.isHolding(self),
-      countdown: hold.countdown(),
-      outdated: versions.outdated()
+      countdown: hold.countdown()
     })
     setText($('start-hint'), text)
     setText($('start-detail'), detail)
@@ -302,12 +285,9 @@ const startSession = (connection: Connection, code: string): Session => {
     if (mesh.peers().includes(peer)) links.set(peer, link)
   }
 
+  /** How many polls in a row have found no relays. */
+  let unrelayed = 0
   const poll = async () => {
-    const {open, total} = relayStatus()
-    $('relays').textContent = `Matchmaking relays connected: ${open} of ${total}`
-    if (connection.relayError() || gameStatus !== 'playing') {
-      errorText.textContent = connection.relayError() || errorText.textContent
-    }
     await Promise.all(mesh.peers().filter(peer => mesh.via(peer) === null).map(measure))
     if (!stopped) render()
   }
@@ -316,6 +296,8 @@ const startSession = (connection: Connection, code: string): Session => {
   let polling = false
   const timer = setInterval(async () => {
     reconnector.check()
+    unrelayed = anyRelays() || reconnector.busy() ? 0 : unrelayed + 1
+    setText($('relays'), unrelayed < RELAY_POLLS ? '' : 'Couldn’t reach the matchmaking relays, so nobody new can join. Is this phone online?')
     // Pings to a phone that has gone quiet can take a long time to give up.
     if (polling) return
     polling = true
@@ -334,7 +316,7 @@ const startSession = (connection: Connection, code: string): Session => {
   })
   mesh.onLeave(peer => links.delete(peer))
 
-  $('relays').textContent = 'Connecting to matchmaking relays…'
+  $('relays').textContent = ''
   errorText.textContent = ''
   render()
 
@@ -348,7 +330,7 @@ const startSession = (connection: Connection, code: string): Session => {
       removeEventListener('online', networkChanged)
       network?.removeEventListener('change', networkChanged)
       hold.destroy()
-      versions.stop()
+      showVersions([])
       game.destroy()
       gameView.hidden = true
       document.body.classList.remove('playing')

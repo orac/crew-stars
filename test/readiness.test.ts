@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import {pitchFor} from '../src/chord.ts'
 import {announce, assess, isStuck, listNames, ownTroubles, readTroubles, type Facts, type Trouble} from '../src/readiness.ts'
 
 const NAMES: Record<string, string> = {a: 'Ada', b: 'Bob', c: 'Cy', d: 'Dee'}
 const person = (id: string) => ({id, name: NAMES[id]})
+const stranger = (id: string, older = true) => ({...person(id), older})
 
 /** Ada's view of a crew. */
 const facts = (changes: Partial<Facts> & {holding?: string[]} = {}): Facts => {
@@ -22,14 +24,13 @@ const facts = (changes: Partial<Facts> & {holding?: string[]} = {}): Facts => {
   }
 }
 
-const say = (given: Facts, countdown: number | null = null, outdated?: boolean | null) =>
+const say = (given: Facts, countdown: number | null = null) =>
   announce(assess(given), {
     self: given.self,
     nameOf: peer => NAMES[peer] ?? 'Someone',
     crew: given.crew.length,
     holding: given.isHolding(given.self),
-    countdown,
-    outdated
+    countdown
   })
 
 const everyone = ['a', 'b', 'c']
@@ -42,7 +43,7 @@ test('nothing stops a crew that’s all holding', () => {
 })
 
 test('blockers come in order of importance', () => {
-  const given = facts({unreached: [person('d')], mismatched: [person('d')], waiting: true})
+  const given = facts({unreached: [person('d')], mismatched: [stranger('d')], waiting: true})
   assert.deepEqual(kinds(given), ['unreached', 'version', 'game', 'holding'])
   assert.equal(say(given).text, '⚠️ Can’t reach Dee')
   assert.equal(say(facts({waiting: true})).text, '⏳ You’re in at the next depth')
@@ -53,7 +54,7 @@ test('we’re only stuck if something’s wrong, not while waiting for people to
     assert.ok(!isStuck(assess(facts({holding}))))
     assert.ok(!isStuck(assess(facts({holding, connecting: true, failed: ['Dee']}))))
     const reports = new Map<string, Trouble[]>([['b', [{kind: 'unreached', people: [person('d')]}]]])
-    for (const wrong of [{crew: ['a']}, {unreached: [person('d')]}, {mismatched: [person('d')]}, {waiting: true}, {reports}]) {
+    for (const wrong of [{crew: ['a']}, {unreached: [person('d')]}, {mismatched: [stranger('d')]}, {waiting: true}, {reports}]) {
       assert.ok(isStuck(assess(facts({holding, ...wrong}))))
       // And then nobody's told to wait for the rest to hold.
       assert.doesNotMatch(Object.values(say(facts({holding, ...wrong}))).join(), /to hold|Diving/)
@@ -77,9 +78,9 @@ test('if there’s someone who can’t join us, that’s said rather than that w
     const unreached = facts({crew: ['a'], holding, unreached: [person('d')]})
     assert.equal(kinds(unreached)[0], 'unreached')
     assert.deepEqual(say(unreached), {text: '⚠️ Can’t reach Dee', detail: ''})
-    const old = facts({crew: ['a'], holding, mismatched: [person('d')]})
+    const old = facts({crew: ['a'], holding, mismatched: [stranger('d')]})
     assert.equal(kinds(old)[0], 'version')
-    assert.deepEqual(say(old), {text: '⚠️ Dee has a different version', detail: ''})
+    assert.deepEqual(say(old), {text: '⚠️ Dee has an old version', detail: ''})
     const waiting = facts({crew: ['a'], holding, waiting: true})
     assert.deepEqual(kinds(waiting).slice(0, 2), ['game', 'alone'])
     assert.deepEqual(say(waiting), {text: '⏳ You’re in at the next depth', detail: ''})
@@ -125,13 +126,31 @@ test('what we can see for ourselves isn’t said twice', () => {
   const given = facts({
     crew: ['a', 'b'],
     holding: ['a', 'b'],
-    mismatched: [person('d')],
-    reports: new Map<string, Trouble[]>([['b', [{kind: 'version', people: [person('d')]}]]])
+    mismatched: [stranger('d')],
+    reports: new Map<string, Trouble[]>([['b', [{kind: 'version', people: [stranger('d')]}]]])
   })
   assert.deepEqual(kinds(given), ['version'])
-  assert.equal(say(given).text, '⚠️ Dee has a different version')
-  assert.equal(say(given, null, false).text, '⚠️ Dee has an old version')
-  assert.equal(say(given, null, true).text, '⚠️ This phone has an old version')
+  assert.equal(say(given).text, '⚠️ Dee has an old version')
+})
+
+test('only those on the older version are said to have an old one', () => {
+  const two = facts({holding: everyone, mismatched: [stranger('d'), {id: 'e', name: 'Eve', older: true}]})
+  assert.equal(say(two).text, '⚠️ Dee and Eve have an old version')
+  assert.equal(say(facts({mismatched: [stranger('d', false)]})).text, '⚠️ This phone has an old version')
+  // Even if someone else's is older still.
+  assert.equal(say(facts({mismatched: [stranger('d'), {id: 'e', name: 'Eve', older: false}]})).text, '⚠️ This phone has an old version')
+  // Bob's in our crew, so if he's behind then so are we.
+  for (const [older, text] of [[true, '⚠️ Dee has an old version'], [false, '⚠️ This phone has an old version']] as const) {
+    const heard = readTroubles(JSON.parse(JSON.stringify([{kind: 'version', people: [stranger('d', older)]}])))
+    assert.equal(say(facts({holding: everyone, reports: new Map([['b', heard]])})).text, text)
+  }
+})
+
+test('a crew’s notes are major thirds, the same on every phone', () => {
+  const pitches = ['b', 'a', 'c', 'd'].map(self => [self, pitchFor(self, ['c', 'a', 'd', 'b'])] as const)
+    .sort(([a], [b]) => (a < b ? -1 : 1)).map(([, pitch]) => pitch)
+  for (let i = 1; i < 4; i++) assert.ok(Math.abs(12 * Math.log2(pitches[i] / pitches[i - 1]) - 4) < 1e-9)
+  assert.ok(Math.abs(pitches[3] / pitches[0] - 2) < 1e-9)
 })
 
 test('own troubles are what others need to hear', () => {

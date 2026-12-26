@@ -7,11 +7,15 @@ let muted = false
 export const setMuted = (value: boolean) => void (muted = value)
 
 // Browsers only allow sound after a touch, so wake up on every one until it takes.
+// Some count only the end of it. Capturing comes first, so that a sound which the
+// touch itself sets off has a context to be made in.
 // Widgets import this, and the tests load them in Node, where there's nothing to touch.
-globalThis.addEventListener?.('pointerdown', () => {
-  context ??= new AudioContext()
-  if (context.state !== 'running') void context.resume()
-})
+for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+  globalThis.addEventListener?.(type, () => {
+    context ??= new AudioContext()
+    if (context.state !== 'running') void context.resume()
+  }, {capture: true})
+}
 
 /** Builds a sound to start `delay` seconds from now, if there's anyone to hear it. */
 const play = (delay: number, build: (start: number) => void) => {
@@ -82,6 +86,39 @@ export const tone = (
     const envelope = amplifier([[0, 0.0001], [0.01, 0.2, 'exponential'], [seconds, 0.0001, 'exponential']], start)
     voice(type, frequency, start, seconds, envelope)
   })
+
+/** A note that goes on until it's stopped. */
+export const drone = (frequency: number) => {
+  // Even if it has yet to wake up, in which case this is heard once it does.
+  if (!context) return null
+  const {currentTime: start} = context
+  const level = amplifier(0, start)
+  level.gain.setTargetAtTime(0.16, start, 0.03)
+  // An octave above as well, as phones' speakers make little of low notes.
+  const oscillators = [1, 2].map(multiple => {
+    const oscillator = context!.createOscillator()
+    oscillator.type = multiple === 1 ? 'triangle' : 'sine'
+    oscillator.frequency.value = frequency * multiple
+    oscillator.connect(multiple === 1 ? level : amplifier(0.3, start, level))
+    oscillator.start()
+    return {oscillator, multiple}
+  })
+  return {
+    /** Glides to another note, unless it's there already. */
+    tune(to: number) {
+      if (to === frequency) return
+      frequency = to
+      for (const {oscillator, multiple} of oscillators) {
+        oscillator.frequency.setTargetAtTime(to * multiple, context!.currentTime, 0.04)
+      }
+    },
+    stop() {
+      const now = context!.currentTime
+      level.gain.setTargetAtTime(0, now, 0.05)
+      for (const {oscillator} of oscillators) oscillator.stop(now + 0.4)
+    }
+  }
+}
 
 export const tick = () => tone(880, 0.04, 'square')
 export const success = () => [523, 659, 784].forEach((f, i) => tone(f, 0.12, 'triangle', i * 0.07))

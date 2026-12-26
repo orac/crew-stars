@@ -5,6 +5,7 @@ import {control, fixed} from './widget.ts'
 
 export const crank = control({
   label: 'Winch', level: 3, size: 'half', seconds: 17, gradual: true,
+  hint: 'Drag the handle round. If you stop, it goes back to 0.',
   options: fixed('2', '3', '4', '5'),
   order: (name, value) => `Crank the ${name} ${value} turns`,
 

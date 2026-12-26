@@ -44,7 +44,7 @@ export const key: Widget<null, void> = {
     return {
       label: 'Dive Key',
       order: 'Turn your key',
-      hint: '🔑 3… 2… 1… 🔑 Both at once!',
+      hint: 'Two of you each get a key, and must turn them together. Count down out loud!',
       mount: (root, done, signal) => {
         const mounted = key.mount(root, null, done, signal)
         return {demo: () => mounted.demo()}

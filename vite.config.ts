@@ -41,6 +41,7 @@ const version = () => {
 // (e.g. GitHub Pages project sites).
 export default defineConfig({
   base: './',
-  define: {__VERSION__: JSON.stringify(version())},
+  // Hashes don't say which of two versions is the older, so there's a time as well.
+  define: {__VERSION__: JSON.stringify(version()), __BUILT__: `${Date.now()}`},
   plugins: [serviceWorker()]
 })

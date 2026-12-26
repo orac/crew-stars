@@ -5,6 +5,7 @@ import {control, fixed} from './widget.ts'
 
 export const guarded = control({
   label: 'Big Red Switch', level: 4, after: 'toggle', size: 'half', seconds: 16, stateful: true,
+  hint: 'It has a cover while it’s off. Slide that up first.',
   options: fixed('ON', 'OFF'),
   order: (name, value) => `Switch ${value} the ${name}`,
 

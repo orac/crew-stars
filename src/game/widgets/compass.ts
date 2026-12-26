@@ -10,6 +10,7 @@ export const POINTS = [
 
 export const compass = control({
   label: 'Compass', level: 2, size: 'half', seconds: 19, stateful: true, gradual: true,
+  hint: 'The knob takes a lot of turning. Let go with the right letter under the arrow.',
   // The ones in between come once the main four are familiar.
   options: (_, practice) => POINTS.filter((_, i) => practice >= 3 || i % 2 === 0),
   order: (name, value) => `Turn the ${name} to ${value}`,

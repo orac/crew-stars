@@ -7,10 +7,13 @@ const MAX_ID = 32
 const MAX_NAME = 20
 
 export type Person = {id: string; name: string}
+/** Someone on another version. Unless theirs is older, ours is. */
+export type Stranger = Person & {older: boolean}
 
 /** What's stopping one phone, which it tells the others: they may not be able to see it. */
 export type Trouble =
-  | {kind: 'unreached' | 'version'; people: Person[]}
+  | {kind: 'unreached'; people: Person[]}
+  | {kind: 'version'; people: Stranger[]}
   | {kind: 'game'}
 
 /** `by` is whose trouble it is. */
@@ -33,7 +36,7 @@ export type Facts = {
   /** Those whom others can reach but we can't. */
   unreached: Person[]
   /** Those on another version of the game. */
-  mismatched: Person[]
+  mismatched: Stranger[]
   /** A game is on already, and we're not in it yet. */
   waiting: boolean
   connecting: boolean
@@ -47,8 +50,8 @@ const ORDER = ['unreached', 'version', 'game', 'alone', 'holding']
 
 export const ownTroubles = ({unreached, mismatched, waiting}: Facts): Trouble[] => {
   const troubles: Trouble[] = []
-  const trim = (people: Person[]) =>
-    people.slice(0, MAX_PEOPLE).map(({id, name}) => ({id, name: name.slice(0, MAX_NAME)}))
+  const trim = <Someone extends Person>(people: Someone[]) =>
+    people.slice(0, MAX_PEOPLE).map(person => ({...person, name: person.name.slice(0, MAX_NAME)}))
   if (unreached.length) troubles.push({kind: 'unreached', people: trim(unreached)})
   if (mismatched.length) troubles.push({kind: 'version', people: trim(mismatched)})
   if (waiting) troubles.push({kind: 'game'})
@@ -65,7 +68,10 @@ export const readTroubles = (value: unknown): Trouble[] => {
     if ((kind !== 'unreached' && kind !== 'version') || !Array.isArray(item.people)) continue
     const people = item.people.slice(0, MAX_PEOPLE).flatMap((person: any) =>
       typeof person?.id === 'string' && typeof person.name === 'string'
-        ? [{id: person.id.slice(0, MAX_ID), name: person.name.slice(0, MAX_NAME) || 'Someone'}]
+        ? [{
+            id: person.id.slice(0, MAX_ID), name: person.name.slice(0, MAX_NAME) || 'Someone',
+            ...(kind === 'version' && {older: person.older !== false})
+          }]
         : []
     )
     if (people.length) troubles.set(kind, {kind, people})
@@ -86,13 +92,15 @@ export const assess = (facts: Facts): Readiness => {
         continue
       }
       // Leave out what we can see for ourselves, and the other side of what's said already.
+      if (trouble.kind === 'version') {
+        const people = trouble.people.filter(({id}) => id !== self && !mismatched.has(id))
+        if (people.length) blockers.push({...trouble, people, by: peer})
+        continue
+      }
       const people = trouble.people.filter(({id}) =>
-        trouble.kind === 'version'
-          ? id !== self && !mismatched.has(id)
-          : !blockers.some(other =>
-              other.kind === 'unreached' && other.by === id && other.people.some(them => them.id === peer))
-      )
-      if (people.length) blockers.push({kind: trouble.kind, people, by: peer})
+        !blockers.some(other =>
+          other.kind === 'unreached' && other.by === id && other.people.some(them => them.id === peer)))
+      if (people.length) blockers.push({...trouble, people, by: peer})
     }
   }
   if (crew.length < 2) blockers.push({kind: 'alone'})
@@ -109,6 +117,9 @@ export const assess = (facts: Facts): Readiness => {
 
 /** Whether anything's wrong, rather than just that some have yet to hold the button. */
 export const isStuck = ({blockers}: Readiness) => blockers.some(({kind}) => kind !== 'holding')
+
+/** Whether it's our own version that's old, going by who else is here. */
+export const isBehind = (strangers: Stranger[]) => strangers.some(({older}) => !older)
 
 /** Longer lists of names than this won't fit by the button. */
 const MAX_LIST = 36
@@ -127,7 +138,7 @@ export const listNames = (names: string[]) => {
 /** The words for it: the main thing, and anything else worth knowing. */
 export const announce = (
   {blockers, warnings}: Readiness,
-  {self, nameOf, crew, holding, countdown, outdated}: {
+  {self, nameOf, crew, holding, countdown}: {
     self: string
     nameOf: (peer: string) => string
     /** How many of us there are. */
@@ -136,8 +147,6 @@ export const announce = (
     holding: boolean
     /** Seconds to go, once it's under way. */
     countdown: number | null
-    /** Whether it's this phone that's behind, if we know. */
-    outdated?: boolean | null
   }
 ) => {
   const list = (peers: string[]) =>
@@ -161,10 +170,9 @@ export const announce = (
     if (blocker.kind === 'unreached') {
       return `⚠️ ${by === self ? 'Can’t' : `${nameOf(by)} can’t`} reach ${names}`
     }
-    if (by === self && outdated) return '⚠️ This phone has an old version'
-    const has = blocker.people.length > 1 ? 'have' : 'has'
-    const which = by === self && outdated === false ? 'an old' : 'a different'
-    return `⚠️ ${names} ${has} ${which} version`
+    // Whoever in the crew noticed has the same version as us, so it goes for us too.
+    if (isBehind(blocker.people)) return '⚠️ This phone has an old version'
+    return `⚠️ ${names} ${blocker.people.length > 1 ? 'have' : 'has'} an old version`
   }
 
   const [warning] = warnings

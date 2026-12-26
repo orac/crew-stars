@@ -60,6 +60,8 @@ export type Deal = {
 export type Rules = {
   /** What the one in its drill is called. */
   label: string
+  /** For its drill, if there's more to it than meets the eye. */
+  hint?: string
   /** What they're all called, if orders don't use a name. Otherwise each gets a silly one. */
   name?: string
   /** The earliest level at which anyone can be given it. Each player then meets one new thing a level. */
@@ -105,6 +107,7 @@ export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidg
     return {
       label: spec.label,
       order: spec.order(spec.label, goal),
+      hint: spec.hint,
       mount(root, done, signal) {
         const mounted = spec.mount(
           root, {...dealt, preview: true}, value => value === goal && done(), signal)

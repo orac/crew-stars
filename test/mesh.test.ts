@@ -23,12 +23,13 @@ const createNetwork = (ids: string[], versions: Record<string, string | null> = 
           const target = address[0]
           if (links.get(id(self, target)) !== 'up') continue
           const copy = structuredClone(packet)
-          // Builds from before there was a version say nothing about it.
+          // Builds from before there was a version, or a time, say nothing about it.
           if (versions[self] === null && copy.k === 'hello') delete (copy as {version?: string}).version
+          if ((versions[self] === null || versions[self] === 'x') && copy.k === 'hello') delete (copy as {built?: number}).built
           ;(sleeping.includes(target) ? missed : queue).push(() => phones.get(target)!.receive(copy, `${self}1`))
         }
       }
-    }, `Name ${self}`, versions[self] ?? '1', () => time))
+    }, `Name ${self}`, {version: versions[self] ?? '1', built: Number(versions[self] ?? '1')}, () => time))
   }
   for (const [self, phone] of phones) {
     phone.onJoin(({peer, again}: Join) => events.push(`${self}${again ? '~' : '+'}${peer}`))
@@ -164,7 +165,10 @@ test('someone nobody can hear knows about it', () => {
   assert.deepEqual(phones.map(phone => phone.mute()), [['b'], ['a']])
 })
 
-for (const [what, other] of [['another version', '2'], ['no version', null]] as const) {
+for (const [what, other, older] of [
+  ['a newer version', '2', false], ['an older version', '0.5', true],
+  ['a version of no known age', 'x', true], ['no version', null, true]
+] as const) {
   test(`someone with ${what} is listed, but isn’t part of the crew`, () => {
     // b is the odd one out. a and c can only get at each other through b.
     const net = createNetwork(['a', 'b', 'c', 'd'], {b: other})
@@ -176,8 +180,8 @@ for (const [what, other] of [['another version', '2'], ['no version', null]] as 
     assert.deepEqual(a.peers(), ['d'], 'the same version is as reachable as ever')
     assert.deepEqual(a.unreached(), [])
     assert.deepEqual(c.peers(), [])
-    assert.deepEqual(a.mismatched(), [{id: 'b', name: 'Name b'}])
-    assert.deepEqual(c.mismatched(), [{id: 'b', name: 'Name b'}])
+    assert.deepEqual(a.mismatched(), [{id: 'b', name: 'Name b', older}])
+    assert.deepEqual(c.mismatched(), [{id: 'b', name: 'Name b', older}])
     assert.deepEqual(a.mute(), [])
     assert.ok(!net.events.some(event => event.startsWith('a+b') || event.startsWith('a+c')))
 

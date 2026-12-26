@@ -5,6 +5,7 @@ import {control, fixed} from './widget.ts'
 
 export const swat = control({
   label: 'Circuits', level: 5, size: 'half', seconds: 17,
+  hint: 'Tap the bug three times. It won’t keep still.',
   options: fixed('SWATTED'),
   order: name => `Get the bug out of the ${name}`,
 

@@ -16,6 +16,7 @@ const roll = ([x, y, z]: Vector, dx: number, dy: number, angle: number): Vector 
 
 export const trackball = control({
   label: 'Trackball', level: 3, size: 'half', seconds: 17, stateful: true,
+  hint: 'Roll that mark into the middle, then let go.',
   options: fixed(...MARKS),
   order: (name, value) => `Roll the ${name} to the ${value}`,
 

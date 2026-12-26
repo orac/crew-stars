@@ -6,6 +6,7 @@ import {control, fixed} from './widget.ts'
 
 export const scrub = control({
   label: 'Porthole', level: 3, size: 'half', seconds: 16,
+  hint: 'Rub away all the slime. It grows back!',
   options: fixed('CLEAN'),
   order: name => `Wipe the ${name}`,
 

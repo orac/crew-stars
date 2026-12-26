@@ -11,6 +11,7 @@ export const SHAPES = [
 
 export const trace = control({
   label: 'Sonar Screen', level: 2, size: 'block', seconds: 19,
+  hint: 'Draw over the whole of that outline. The others are only there to confuse you.',
   options: random => shuffle(SHAPES, random).slice(0, 3),
   order: (name, value) => `Trace the ${value} on the ${name}`,
 

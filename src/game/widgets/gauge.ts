@@ -82,7 +82,8 @@ export const gaugeStyle = (
   spec: Omit<GaugeWidget, 'face' | 'lesson'> & Partial<Pick<GaugeWidget, 'face'>> & {
     /** Its own name in the registry. */
     style: GaugeStyle
-    drill: {label: string; order?: string; name: string}
+    /** `mover` is what the other player has. */
+    drill: {label: string; order?: string; name: string; mover: string}
   }
 ): GaugeWidget => {
   const {style, drill, face = scale, ...rest} = spec
@@ -92,7 +93,7 @@ export const gaugeStyle = (
     lesson: () => ({
       label: drill.label,
       order: drill.order ?? 'Get the needle to the middle',
-      hint: '👀 One sees it. 🖐 One moves it.',
+      hint: `You have both halves for now. In the dive, one player has the gauge and somebody else has the ${drill.mover}, so shout!`,
       mount(root, done, signal) {
         const gauge = createGauge(style, widget, {name: drill.name, low: 0.35, high: 0.75})
         let value = 0.12

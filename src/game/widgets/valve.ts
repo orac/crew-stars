@@ -10,7 +10,7 @@ export const valve = gaugeStyle({
   level: 6,
   names: ['Hull Pressure', 'Internal Pressure', 'Ballast Pressure'],
   advice: ['Too low! Shout UP!', 'Too high! Shout DOWN!'],
-  drill: {label: 'Valve', name: 'Hull Pressure'},
+  drill: {label: 'Valve', name: 'Hull Pressure', mover: 'valve'},
 
   mount(root, {name}, emit) {
     const NOTCH = 30

@@ -7,6 +7,7 @@ import {control, fixed} from './widget.ts'
 
 export const phone = control({
   label: 'Telephone', level: 2, size: 'block', seconds: 30,
+  hint: 'Pull each number round to the stop, then let go.',
   options: fixed(),
   digits: codeLength(6),
   secondsPerDigit: 6.5,

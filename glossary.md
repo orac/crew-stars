@@ -102,7 +102,7 @@ differ, or where it helps to know what to search for.
 
 - **Hint**, or **drill** in the code: the screen before a level where a player tries
   out something new to them. The level waits until everyone has finished. In the
-  code, `hint` is only the line of text that a few drills have under them.
+  code, `hint` is only the line of text under those drills that need explaining.
 - **Lesson**: all that the drill screen needs for one drill: what it's called,
   the order, and how to mount it and tell when it's done.
 - **Demo**: the ghostly hand that shows how to work a widget in a drill, to a
@@ -158,4 +158,5 @@ differ, or where it helps to know what to search for.
 - **Relay**: a public Nostr server that introduces phones to each other. It carries
   nothing of the game itself. Not to be confused with the mesh passing messages on.
 - **Version**: a hash of the code. Only phones with the same one are in a crew;
-  the mesh lists the others as **mismatched**.
+  the mesh lists the others as **mismatched**, each **older** than ours or not,
+  going by when they were built.

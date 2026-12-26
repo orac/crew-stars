@@ -4,6 +4,7 @@ import {control, fixed} from './widget.ts'
 
 export const pump = control({
   label: 'Bilge Pump', level: 1, size: 'half', seconds: 15, gradual: true,
+  hint: 'If you stop, it goes back to 0.',
   options: fixed('3', '4', '5', '6', '7'),
   order: (name, value) => `Pump the ${name} ${value} times`,
 

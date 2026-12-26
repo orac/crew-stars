@@ -55,9 +55,9 @@ different versions can't play together.
 
 A version is a hash of the TypeScript in `src/`, filled in by `vite.config.ts`, so
 nobody has to remember to change it. (`npm run dev` works it out once, when it
-starts.) Phones on another version are listed in the room but aren't part of the
-crew, everyone is told who needs to reload, and nobody can dive until they have
-reloaded or left.
+starts.) Phones also say when theirs was built, so that only those with the older
+one are told to reload. They're listed in the room but aren't part of the crew, and
+nobody can dive until they have reloaded or left.
 
 ## How phones connect
 
@@ -76,6 +76,9 @@ held while something's wrong (`src/readiness.ts`). Each phone tells the others w
 so they all know and none of them starts without the rest. Someone who's still
 connecting, or couldn't, doesn't stop the dive; they're warned that that player
 will miss it. Nor can anyone dive alone.
+
+While it's held, each phone plays a note of its own, a major third above the last
+(`src/chord.ts`).
 
 To use other relays, set `VITE_RELAY_URLS` (comma-separated) when running or
 building.

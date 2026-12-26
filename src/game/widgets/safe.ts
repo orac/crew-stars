@@ -11,6 +11,7 @@ const SAFE_NUMBERS = 6
 export const safe = control({
   label: 'Safe', level: 4, after: 'phone',
   size: 'block', seconds: 32,
+  hint: 'Stop on each number until it clunks, then turn the other way for the next.',
   options: fixed(),
   digits: codeLength(6),
   secondsPerDigit: 7,

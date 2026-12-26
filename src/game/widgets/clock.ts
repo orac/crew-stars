@@ -15,6 +15,7 @@ type Hand = 'hour' | 'minute'
 
 export const clock = control({
   label: 'Clock', level: 2, size: 'block', seconds: 19, stateful: true, gradual: true,
+  hint: 'Drag each hand by its red bead.',
   options: fixed(...TIMES),
   order: (name, value) => `Set the ${name} to ${value}`,
 

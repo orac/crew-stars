@@ -6,6 +6,7 @@ const CHARGES = ['LOW', 'HIGH', 'MAX'] as const
 
 export const charge = control({
   label: 'Battery', level: 5, size: 'half', seconds: 17,
+  hint: 'Hold it down, and let go in the right zone.',
   options: fixed(...CHARGES),
   order: (name, value) => `Charge the ${name} to ${value}`,
 
