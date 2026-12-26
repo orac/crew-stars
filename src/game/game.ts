@@ -2,19 +2,14 @@
 // and it sends back what they should see. It also sends everyone a copy of the
 // game, so that if it goes quiet another phone can carry on.
 import type {Mesh} from '../mesh.ts'
-import {createHost, type Host, type SavedGame} from './host.ts'
+import {createHost, type Host} from './host.ts'
 import type {Down, Pulse, Up} from './protocol.ts'
+import {createSuccession, type Copy} from './succession.ts'
 import {createView, type View} from './view.ts'
 
 const TICK_MS = 100
 const PULSE_MS = 1000
 const WATCH_MS = 500
-/** Silence for this long means someone's phone is asleep or out of range. */
-const SILENCE_MS = 4000
-/** The host has gone quiet for long enough that others should take over. */
-const TAKEOVER_MS = 5000
-/** How much longer each next in line waits, in case the first can't. */
-const TURN_MS = 3000
 
 export type GameStatus = 'idle' | 'waiting' | 'playing'
 
@@ -58,33 +53,21 @@ export const createGame = (
   const down = mesh.channel<{term: number; message: Down}>('down')
   const up = mesh.channel<Up>('up')
   const pulse = mesh.channel<Pulse>('pulse')
-  const copy = mesh.channel<{term: number; game: SavedGame}>('copy')
+  const copy = mesh.channel<Copy>('copy')
 
   const previousId = seat.load(code)
-  const lastHeard = new Map<string, number>()
-  /** Whether each of the others can hear the host. */
-  const hearsHost = new Map<string, boolean>()
-
-  /**
-   * Counts changes of host. Messages from an earlier term come from a phone that
-   * was away when another took over, and are ignored.
-   */
-  let term = 0
-  /** The last term whose game we saw to its end. */
-  let ended = 0
-  let hostId: string | null = null
-  /** The term `hostId` is for. Behind `term` if there's a new host we've yet to hear from. */
-  let hostTerm = 0
-  let hostHeard = 0
-  let backup: {term: number; game: SavedGame} | null = null
+  /** Decides who is host; this file does what it says. */
+  const succession = createSuccession(self, () => performance.now())
   let host: Host | null = null
   let hostTimer = 0
   let view: View | null = null
-  let over = false
 
   const toHost = (message: Up) => {
     if (host) host.receive(self, message)
-    else if (hostId) up.send(message, hostId)
+    else {
+      const hostId = succession.hostId()
+      if (hostId) up.send(message, hostId)
+    }
   }
 
   const stopHosting = () => {
@@ -92,36 +75,27 @@ export const createGame = (
     host = null
   }
 
+  /** Stops running the game, if another phone now does. */
+  const giveWay = () => {
+    if (!succession.hosting()) stopHosting()
+  }
+
   /** Back to the room. */
   const close = () => {
+    succession.close()
     stopHosting()
-    hostId = null
-    backup = null
-    over = false
     view?.destroy()
     view = null
     on.status('idle')
   }
 
-  /** Whether to listen to this phone as host. If so, it becomes ours. */
-  const accept = (from: string, itsTerm: number) => {
-    if (itsTerm < term || itsTerm <= ended) return false
-    // If two phones take over at once, everyone settles on the lower ID.
-    if (itsTerm === hostTerm && hostId && from > hostId) return false
-    if (from !== self) stopHosting()
-    if (itsTerm > hostTerm) over = false
-    hostId = from
-    term = hostTerm = itsTerm
-    hostHeard = performance.now()
-    return true
-  }
-
   const receive = (from: string, itsTerm: number, message: Down) => {
-    lastHeard.set(from, performance.now())
-    if (!accept(from, itsTerm)) return
+    succession.said(from)
+    if (!succession.accept(from, itsTerm)) return
+    giveWay()
     view?.setLost(false)
     if (message.t === 'idle') {
-      ended = term
+      succession.finish()
       return close()
     }
     if (message.t === 'busy') {
@@ -139,28 +113,21 @@ export const createGame = (
     }
     view?.show(message)
     if (message.t === 'over') {
-      over = true
-      ended = term
+      succession.finish()
       stopHosting()
     }
   }
 
   /** The others we've heard from lately. */
-  const others = () => {
-    const now = performance.now()
-    return mesh.peers().filter(
-      peer => now - (lastHeard.get(peer) ?? -Infinity) < SILENCE_MS
-    )
-  }
+  const others = () => succession.here(mesh.peers())
 
   const run = (begin: (hosting: Host) => void) => {
-    const myTerm = term + 1
+    const myTerm = succession.claim()
     const toPlayer = (player: string, message: Down) => {
       if (player === self) receive(self, myTerm, message)
       else down.send({term: myTerm, message}, player)
     }
     const hosting = createHost(toPlayer, nameOf)
-    accept(self, myTerm)
     clearInterval(hostTimer)
     host = hosting
     begin(hosting)
@@ -188,48 +155,24 @@ export const createGame = (
   }
 
   const start = (level = 1) => {
-    if (hostId && !over) return
-    const now = performance.now()
-    for (const peer of mesh.peers()) lastHeard.set(peer, now)
+    if (succession.inGame()) return
+    succession.introduce(mesh.peers())
     run(hosting => {
       hosting.setPresent([self, ...others()])
       hosting.start(level)
     })
   }
 
-  const inGame = () => hostId !== null && !over
-  const sendPulse = () => {
-    const hears = inGame() && hostTerm === term && (host !== null || performance.now() - hostHeard < SILENCE_MS / 2)
-    pulse.send({term, live: inGame(), hears, was: previousId})
-  }
+  const sendPulse = () => pulse.send(succession.pulse(previousId))
 
-  let lastWatch = performance.now()
   /** Takes over from a host that has gone quiet, if that's up to us. */
   const watch = () => {
-    const now = performance.now()
-    // If we're the one who has been asleep, give the others a chance to be heard.
-    if (now - lastWatch > 2500) {
-      hostHeard = now
-      hearsHost.clear()
-    }
-    lastWatch = now
-    if (!inGame() || host) return
-    const silence = now - hostHeard
-    view?.setLost(silence > SILENCE_MS)
-    if (silence < TAKEOVER_MS) return
-
-    const crew = others().filter(peer => peer !== hostId)
-    // If anyone can still hear the host, the trouble is only between it and us.
-    if (crew.some(peer => hearsHost.get(peer) !== false)) return
-    if (backup?.term !== term) return
-    // Likewise if we can't hear most of the others either.
-    const expected = backup.game.present.filter(peer => peer !== self && peer !== hostId)
-    if (expected.filter(peer => crew.includes(peer)).length < expected.length / 2) return
-    const turn = [self, ...crew].sort().indexOf(self)
-    if (silence < TAKEOVER_MS + turn * TURN_MS) return
-
-    const {game} = backup
-    run(hosting => hosting.takeOver(game, [self, ...crew]))
+    const seen = succession.look(mesh.peers())
+    if (!seen) return
+    view?.setLost(seen.lost)
+    if (!seen.takeOver) return
+    const {game, players} = seen.takeOver
+    run(hosting => hosting.takeOver(game, players))
     sendPulse()
   }
 
@@ -238,23 +181,19 @@ export const createGame = (
   const subscriptions = [
     down.listen(({term, message}, peer) => receive(peer, term, message)),
     copy.listen((message, peerId) => {
-      lastHeard.set(peerId, performance.now())
-      if (accept(peerId, message.term)) backup = message
+      succession.said(peerId)
+      succession.copy(peerId, message)
+      giveWay()
     }),
     up.listen((message, peerId) => {
-      lastHeard.set(peerId, performance.now())
+      succession.said(peerId)
       host?.receive(peerId, message)
     }),
     pulse.listen((message, peerId) => {
-      lastHeard.set(peerId, performance.now())
-      hearsHost.set(peerId, message.hears)
-      if (message.term > term) {
-        // Things moved on while we were away. The new host will be in touch.
-        term = message.term
-        stopHosting()
-        hostHeard = performance.now()
-        if (inGame() && !message.live) close()
-      }
+      succession.said(peerId)
+      const news = succession.pulsed(peerId, message)
+      giveWay()
+      if (news === 'ended') close()
       if (message.was) host?.rejoin(message.was, peerId)
     }),
     mesh.onJoin(({peer, again}) => {
@@ -263,16 +202,13 @@ export const createGame = (
       sendPulse()
     }),
     mesh.onLeave(peerId => {
-      lastHeard.delete(peerId)
-      hearsHost.delete(peerId)
-      if (peerId !== hostId || !inGame()) return
-      if (backup?.term !== term) {
+      const outcome = succession.left(peerId)
+      if (outcome === 'lost') {
         close()
         return on.hostLeft()
       }
       // No need to wait and see.
-      hostHeard = performance.now() - TAKEOVER_MS
-      sendPulse()
+      if (outcome === 'soon') sendPulse()
     })
   ]
 

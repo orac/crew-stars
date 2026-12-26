@@ -1,6 +1,7 @@
 // Keeps everyone in the room in touch, even when some pairs of phones can't
 // connect directly: if you can't reach someone but a friend can, messages go
 // through the friend. Knows nothing of WebRTC; see net.ts for that.
+import {createHeard, createNapCheck} from './liveness.ts'
 
 export type Packet =
   | {
@@ -27,6 +28,7 @@ export type Transport = {
   send: (packet: Packet, targets: string[]) => void
 }
 
+// How these fit with the game's own waits is set out in game/succession.ts.
 const HELLO_MS = 1000
 /** Not hearing from someone for this long means the connection isn't working. */
 const FRESH_MS = 3500
@@ -40,7 +42,7 @@ export type Join = {
 }
 
 type Hello = Extract<Packet, {k: 'hello'}>
-type Line = {since: number; heard: number; hello: Hello | null}
+type Line = {since: number; hello: Hello | null}
 
 export const createMesh = (
   {self, addresses, peers: connected, send: transmit}: Transport,
@@ -49,13 +51,15 @@ export const createMesh = (
 ) => {
   /** What we know about each connection, by address. */
   const lines = new Map<string, Line>()
+  /** When each was last heard from. */
+  const heard = createHeard<string>(now)
   const names = new Map([[self, myName]])
   /** Whose each address is or was. */
   const owners = new Map<string, string>()
   /** How to reach each person: null directly, or through whom. */
   let routes = new Map<string, string | null>()
   let lastHello = -Infinity
-  let lastTick = now()
+  const nap = createNapCheck(now, FRESH_MS)
   let awakeSince = -Infinity
 
   const listeners = new Map<string, (body: any, from: string) => void>()
@@ -72,20 +76,21 @@ export const createMesh = (
    * that nobody has heard us. Everyone gets a moment to catch up.
    */
   const checkAwake = () => {
-    if (now() - lastTick <= FRESH_MS) return
-    lastTick = awakeSince = now()
-    for (const line of lines.values()) if (line.hello) line.heard = now()
+    if (!nap.slept()) return
+    awakeSince = now()
+    for (const [address, line] of lines) if (line.hello) heard.hear(address)
   }
 
   /** The best line to each person we hear, and whether they hear us. */
   const audible = () => {
-    const result = new Map<string, {address: string; heard: number; hello: Hello; mutual: boolean}>()
+    const result = new Map<string, {address: string; hello: Hello; mutual: boolean}>()
     for (const address of connected()) {
-      const {heard, hello} = lines.get(address) ?? {heard: -Infinity, hello: null}
-      if (!hello || now() - heard >= FRESH_MS) continue
+      const hello = lines.get(address)?.hello
+      if (!hello || !heard.lately(address, FRESH_MS)) continue
       // Just after a reconnection there can be an old line as well as the new one.
-      if ((result.get(hello.id)?.heard ?? -Infinity) > heard) continue
-      result.set(hello.id, {address, heard, hello, mutual: hello.hears.includes(self) || now() - awakeSince < FRESH_MS})
+      const other = result.get(hello.id)
+      if (other && heard.when(other.address) > heard.when(address)) continue
+      result.set(hello.id, {address, hello, mutual: hello.hears.includes(self) || now() - awakeSince < FRESH_MS})
     }
     return result
   }
@@ -116,9 +121,13 @@ export const createMesh = (
   const update = () => {
     const present = connected()
     for (const address of present) {
-      if (!lines.has(address)) lines.set(address, {since: now(), heard: -Infinity, hello: null})
+      if (!lines.has(address)) lines.set(address, {since: now(), hello: null})
     }
-    for (const address of lines.keys()) if (!present.includes(address)) lines.delete(address)
+    for (const address of lines.keys()) {
+      if (present.includes(address)) continue
+      lines.delete(address)
+      heard.forget(address)
+    }
 
     const near = direct()
     const next = new Map<string, string | null>([...near.keys()].map(peer => [peer, null]))
@@ -207,9 +216,9 @@ export const createMesh = (
     /** Feed in whatever the transport receives, and the address it came from. */
     receive(packet: Packet, address: string) {
       checkAwake()
-      const line = lines.get(address) ?? {since: now(), heard: 0, hello: null}
-      line.heard = now()
+      const line = lines.get(address) ?? {since: now(), hello: null}
       lines.set(address, line)
+      heard.hear(address)
       if (packet.k === 'hello') {
         line.hello = packet
         for (const [id, {name, addresses}] of Object.entries(packet.known)) meet(id, name, addresses)
@@ -234,7 +243,7 @@ export const createMesh = (
     /** and a couple of times a second. */
     tick() {
       checkAwake()
-      lastTick = now()
+      nap.stir()
       if (now() - lastHello >= HELLO_MS) hello()
       update()
     }

@@ -103,12 +103,29 @@ differ, or where it helps to know what to search for.
 
 - **Host**: the player's phone that runs the rules for everyone. There's no server.
 - **Taking over**, or **migration** in the tests: another phone becoming the host,
-  because the last one left or went quiet. Everyone sees "Ada is the host now!"
+  because the last one left or went quiet. It needs a current copy, and to hear
+  nobody who can still hear the old host, and at least half of those it should.
+  Everyone sees "Ada is the host now!"
 - **Copy**: the whole state of the game, sent by the host to every other phone about
   once a second so that any of them could take over.
 - **Term**: a count of changes of host. Messages from an earlier term are ignored.
-- **Pulse**: what each phone tells the others about once a second: which term it's on,
-  and whether it can hear the host.
+- **Reign**: a term and the phone that hosted in it. Where two claim to be host,
+  the later term wins, and in the same term whoever goes first.
+- **Succession**: the rules for who is host, and when another phone takes over
+  (`src/game/succession.ts`).
+- **Goes first**, **turn**: where any of several phones could do something and
+  only one should, they go in order of ID (`src/turns.ts`): in starting a dive,
+  in taking over, and in settling two who took over at once. If the first can't
+  take over, the next does a few seconds later.
+- **Here**: said, by one phone of another, when it has introduced itself by saying
+  something on the game's channels, and has done so lately. Being in the room
+  isn't enough, as they may be reclaiming a seat.
+- **Nap**: a phone having been asleep, which it can tell from its timers having
+  stalled. It then gives the others a chance to be heard before concluding
+  anything from their silence (`src/liveness.ts`).
+- **Pulse**: what each phone tells the others about once a second: the latest term
+  it knows of, whether it's in a game, whether it can hear the host, and whom it
+  was before reloading.
 - **Seat**: a player's place in a game, remembered by their phone so that they get
   the same panel back after reloading the page.
 - **Mesh**: the layer that passes messages on through a third phone when two can't

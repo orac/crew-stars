@@ -70,8 +70,11 @@ building.
 ## How the game works
 
 One phone hosts: it runs the rules in `src/game/host.ts` and the others just send
-it what they do. It also sends them all a copy of the game every second, so if it
-goes quiet for five seconds, or leaves, another phone carries on from there.
+it what they do. It also sends them all a copy of the game every second, so that
+another phone can carry on from there (`src/game/succession.ts`). That happens at
+once if the host leaves, or is silent for the three and a half seconds after which
+the mesh gives a phone up; if it can still be reached but the game hears nothing
+from it, after five seconds.
 
 Anyone who drops out can come back by joining the same room again, even after
 reloading the page, and gets their own panel back. New arrivals come in at the

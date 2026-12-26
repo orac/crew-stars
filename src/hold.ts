@@ -1,6 +1,7 @@
 // The game starts only when everyone in the room holds the button together, so
 // nobody is caught putting the kettle on.
 import type {Mesh} from './mesh.ts'
+import {isFirst} from './turns.ts'
 
 const HOLD_MS = 3000
 
@@ -38,7 +39,7 @@ export const createHold = (
     button.style.setProperty('--held', `${share}`)
     if (share < 1) {
       frame = requestAnimationFrame(run)
-    } else if (!started && crew().sort()[0] === self) {
+    } else if (!started && isFirst(self, crew())) {
       started = true
       on.start(Math.max(...crew().map(peer => holds.get(peer)?.level ?? 1)))
     }
