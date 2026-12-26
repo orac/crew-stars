@@ -81,7 +81,6 @@ export const createRecord = <Id = string>(data: RecordData<Id> = emptyRecord<Id>
 
 export type CrewRecord<Id = string> = ReturnType<typeof createRecord<Id>>
 
-const MAX_AWARDS = 3
 /** One lucky press isn't a talent, nor one slip a scandal. */
 const ENOUGH = 3
 
@@ -90,170 +89,168 @@ const missRate = ({done, missed}: Tally) => missed / (done + missed)
 const isGood = (tally: Tally) => tally.done >= ENOUGH && !tally.missed && share(tally) <= 0.42
 const isBad = (tally: Tally) => tally.missed >= 2 && missRate(tally) >= 0.4
 const isLate = (tally: Tally) => tally.done >= ENOUGH && !tally.missed && share(tally) >= 0.65
+const plural = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`
+const seconds = ({best}: Tally) => Math.max(0.1, best!.seconds).toFixed(1)
 
-const TITLES = {
-  goodShout: ['The Golden Foghorn', 'Voice of the Deep', 'Royal Shakespeare Company Audition Slip'],
-  badShout: ['Order of the Inaudible Mumble', 'The Whispering Clam Prize', 'Lifetime Achievement in Thinking It Really Loudly'],
-  goodPress: ['Fastest Fingers in the Fleet', 'The Quicksilver Thumb', 'Commendation for Suspicious Competence'],
-  badPress: ['Medal for Selective Hearing', 'The Out-of-Office Starfish', 'Distinguished Service to Absolutely Nobody'],
-  late: ['The Nick of Time Cup', 'Certificate of Unbearable Suspense'],
-  stray: ['The Percussive Maintenance Ribbon', 'Grand Prix for Pressing Things', 'Honorary Cat on a Keyboard'],
-  goodGauge: ['The Steady Hands Trophy', 'Joint Chiefs of Vibes'],
-  badGauge: ['The Wobbly Needle', 'Co-Directors of Entropy'],
-  goodKeys: ['The Synchronised Swimming Gold'],
-  badKeys: ['Two Left Hands, Jointly Held', 'The Awkward Handshake']
+type Needle = Pick<Pair<never>, 'time' | 'total'>
+type Turns = Pick<KeyPair<never>, 'done' | 'failed'>
+const quality = ({time, total}: Needle) => total / time
+
+/** Everyone, or every pair, that an award might go to. */
+type Among<T> = <Id>(record: RecordData<Id>) => [Id[], T][]
+const people: Among<Person> = ({people}) => people.map(([id, person]) => [[id], person])
+// The two are never the same: the host pairs off different seats.
+const gaugePairs: Among<Needle> = ({gauges}) => gauges.map(pair => [pair.players, pair])
+const keyPairsOf: Among<Turns> = ({keyPairs}) => keyPairs.map(pair => [pair.players, pair])
+
+/**
+ * One thing to be won. With a `score`, only whoever scores most is nominated, or
+ * the first of them; without one, all who qualify are.
+ */
+const award = <T>(
+  titles: string[],
+  among: Among<T>,
+  qualifies: (of: T) => unknown,
+  why: (of: T) => string,
+  score?: (of: T) => number
+) => ({
+  titles,
+  nominees: <Id>(record: RecordData<Id>) => {
+    const found = among(record).filter(([, of]) => qualifies(of))
+    if (score) found.sort(([, a], [, b]) => score(b) - score(a)).splice(1)
+    return found.map(([ids, of]) => ({ids, why: why(of)}))
+  }
+})
+
+type Ceremony = {
+  praise: ReturnType<typeof award>[]
+  blame: ReturnType<typeof award>[]
+  most: number
+  blameFirst?: boolean
+  /** Whether an award that nobody can win still takes its turn, which affects the order of the rest. */
+  unwonTakeTurns?: boolean
 }
 
-export const giveAwards = <Id>(
-  {people, gauges, keyPairs}: CrewRecord<Id>,
+/** Mixes praise with blame, and spreads them around, no more than one to each person. */
+const ceremony = ({praise, blame, most, blameFirst, unwonTakeTurns}: Ceremony) => <Id>(
+  record: CrewRecord<Id>,
   nameOf: (id: Id) => string,
   random: Random
 ): Award<Id>[] => {
-  type Nominee = {ids: Id[]; award: keyof typeof TITLES; why: string}
-  const good: Nominee[] = []
-  const bad: Nominee[] = []
+  const turns = (awards: Ceremony['praise']) => shuffle(awards.flatMap(({titles, nominees}) => {
+    const found = nominees<Id>(record).map(nominee => ({titles, ...nominee}))
+    return unwonTakeTurns && !found.length ? [null] : found
+  }), random)
+  const [good, bad] = [turns(praise), turns(blame)]
+  const [first, second] = blameFirst ? [bad, good] : [good, bad]
+  const queue: typeof good = []
+  while (first.length || second.length) queue.push(...first.splice(0, 1), ...second.splice(0, 1))
 
-  /** Nominates whoever is most extreme among those who qualify. */
-  const nominate = (
-    list: Nominee[],
-    award: keyof typeof TITLES,
-    qualifies: (person: Person) => boolean,
-    score: (person: Person) => number,
-    why: (person: Person) => string
-  ) => {
-    const [top] = [...people]
-      .filter(([, person]) => qualifies(person))
-      .sort(([, a], [, b]) => score(b) - score(a))
-    if (top) list.push({ids: [top[0]], award, why: why(top[1])})
-  }
-
-  nominate(good, 'goodShout', p => isGood(p.shouting), p => -share(p.shouting), ({shouting}) =>
-    `${shouting.done} orders shouted, ${shouting.done} obeyed at once. Passing whales have complained.`)
-  nominate(good, 'goodPress', p => isGood(p.pressing), p => -share(p.pressing), ({pressing}) =>
-    `Never missed, and dealt with the ${pressing.best!.name} in ${Math.max(0.1, pressing.best!.seconds).toFixed(1)} seconds.`)
-  nominate(bad, 'badShout', p => isBad(p.shouting), p => missRate(p.shouting), ({shouting}) =>
-    `${shouting.missed} orders went unheeded. The ${shouting.lastMissed} never knew you cared.`)
-  nominate(bad, 'badPress', p => isBad(p.pressing), p => missRate(p.pressing), ({pressing}) =>
-    `Ignored ${pressing.missed} pleas for help, leaving the ${pressing.lastMissed} to its fate.`)
-  nominate(bad, 'late', p => isLate(p.pressing), p => share(p.pressing), ({pressing}) =>
-    `Did all ${pressing.done} jobs, each at the last possible moment.`)
-  nominate(bad, 'stray', p => p.strays >= 6 && p.strays > p.pressing.done, p => p.strays, ({strays}) =>
-    `Operated ${strays} controls that nobody had asked for.`)
-
-  for (const {players, time, total} of gauges) {
-    if (time < 10 || players[0] === players[1]) continue
-    const quality = total / time
-    if (quality >= 0.55) {
-      good.push({ids: players, award: 'goodGauge', why: 'Kept the needle right where the engineers like it.'})
-    } else if (quality < 0) {
-      bad.push({ids: players, award: 'badGauge', why: 'Between them, steered the submarine upwards.'})
-    }
-  }
-  for (const {players, done, failed} of keyPairs) {
-    if (done && !failed) {
-      good.push({ids: players, award: 'goodKeys', why: 'Turned their keys as one, first time.'})
-    } else if (failed >= 2) {
-      bad.push({ids: players, award: 'badKeys', why: `Turned their keys at different times. ${failed} times.`})
-    }
-  }
-
-  // Mix praise with ridicule, and spread it around.
-  const [praise, ridicule] = [shuffle(good, random), shuffle(bad, random)]
-  const queue: Nominee[] = []
-  while (praise.length || ridicule.length) {
-    queue.push(...praise.splice(0, 1), ...ridicule.splice(0, 1))
-  }
   const honoured = new Set<Id>()
-  const awards: Award<Id>[] = []
-  for (const {ids, award, why} of queue) {
-    if (awards.length === MAX_AWARDS || ids.some(id => honoured.has(id))) continue
+  const given: Award<Id>[] = []
+  for (const nominee of queue) {
+    if (given.length === most) break
+    if (!nominee || nominee.ids.some(id => honoured.has(id))) continue
+    const {titles, ids, why} = nominee
     ids.forEach(id => honoured.add(id))
-    awards.push({title: pick(TITLES[award], random), who: ids.map(nameOf).join(' & '), why, ids})
+    given.push({title: pick(titles, random), who: ids.map(nameOf).join(' & '), why, ids})
   }
-  return awards
+  return given
 }
 
-const HONOURS = {
-  workhorse: ['The Barnacle Medal for Actually Doing Things', 'Hardest-Working Hands in the Wreckage'],
-  loudest: ['The Lost-at-Sea Foghorn', 'Last Voice Heard on the Black Box'],
-  quickest: ['The Greased Eel', 'Fastest Reflexes on the Seabed'],
-  deaf: ['Chief Suspect', 'The Anchor Award for Dragging Us Down'],
-  unheeded: ['The Message in a Bottle', 'Posthumous Prize for Being Ignored'],
-  stray: ['Minister for Pressing Everything', 'The Octopus Award for Excess Arms'],
-  late: ['The Slowest Heartbeat', 'Grand Master of Leaving It Late'],
-  steady: ['Joint Keepers of the Needle'],
-  wobbly: ['Joint Suspects in the Matter of the Gauge'],
-  inSync: ['Two Souls, One Key'],
-  outOfSync: ['The Broken Metronome, Shared']
-}
-const MAX_HONOURS = 5
-
-/** Awards for the whole game. Unlike a level's, these always find somebody. */
-export const giveHonours = <Id>(
-  {people, gauges, keyPairs}: CrewRecord<Id>,
-  nameOf: (id: Id) => string,
-  random: Random
-): Award<Id>[] => {
-  type Honour = {award: keyof typeof HONOURS; nominees: {ids: Id[]; score: number; why: string}[]}
-  const plural = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`
-  const each = (
-    award: keyof typeof HONOURS,
-    qualifies: (person: Person) => unknown,
-    score: (person: Person) => number,
-    why: (person: Person) => string
-  ): Honour => ({
-    award,
-    nominees: [...people]
-      .filter(([, person]) => qualifies(person))
-      .map(([id, person]) => ({ids: [id], score: score(person), why: why(person)}))
-  })
-  const steady = gauges.filter(({time, players}) => time >= 20 && players[0] !== players[1])
-  const quality = ({total, time}: Pair<Id>) => total / time
-
-  const praise: Honour[] = [
-    each('workhorse', p => p.pressing.done >= 3, p => p.pressing.done, p =>
-      `Dealt with ${plural(p.pressing.done, 'order')} over the whole voyage. It wasn’t enough.`),
-    each('loudest', p => p.shouting.done >= 3, p => p.shouting.done, p =>
-      `Got ${plural(p.shouting.done, 'order')} obeyed by sheer volume.`),
-    each('quickest', p => p.pressing.done >= 3, p => -p.pressing.best!.seconds, p =>
-      `Once dealt with the ${p.pressing.best!.name} in ${Math.max(0.1, p.pressing.best!.seconds).toFixed(1)} seconds. Nobody can take that away.`),
-    {award: 'steady', nominees: steady.filter(pair => quality(pair) > 0.4).map(pair => ({
-      ids: pair.players, score: quality(pair), why: 'Whatever sank us, it wasn’t their gauge.'
-    }))},
-    {award: 'inSync', nominees: keyPairs.filter(({done, failed}) => done > failed).map(pair => ({
-      ids: pair.players, score: pair.done, why: `Turned their keys together ${plural(pair.done, 'time')}. Have they considered figure skating?`
-    }))}
+/** For a level just cleared. */
+export const giveAwards = ceremony({
+  most: 3,
+  praise: [
+    award(['The Golden Foghorn', 'Voice of the Deep', 'Royal Shakespeare Company Audition Slip'],
+      people, p => isGood(p.shouting),
+      ({shouting}) => `${shouting.done} orders shouted, ${shouting.done} obeyed at once. Passing whales have complained.`,
+      p => -share(p.shouting)),
+    award(['Fastest Fingers in the Fleet', 'The Quicksilver Thumb', 'Commendation for Suspicious Competence'],
+      people, p => isGood(p.pressing),
+      ({pressing}) => `Never missed, and dealt with the ${pressing.best!.name} in ${seconds(pressing)} seconds.`,
+      p => -share(p.pressing)),
+    award(['The Steady Hands Trophy', 'Joint Chiefs of Vibes'],
+      gaugePairs, pair => pair.time >= 10 && quality(pair) >= 0.55,
+      () => 'Kept the needle right where the engineers like it.'),
+    award(['The Synchronised Swimming Gold'],
+      keyPairsOf, ({done, failed}) => done && !failed,
+      () => 'Turned their keys as one, first time.')
+  ],
+  blame: [
+    award(['Order of the Inaudible Mumble', 'The Whispering Clam Prize', 'Lifetime Achievement in Thinking It Really Loudly'],
+      people, p => isBad(p.shouting),
+      ({shouting}) => `${shouting.missed} orders went unheeded. The ${shouting.lastMissed} never knew you cared.`,
+      p => missRate(p.shouting)),
+    award(['Medal for Selective Hearing', 'The Out-of-Office Starfish', 'Distinguished Service to Absolutely Nobody'],
+      people, p => isBad(p.pressing),
+      ({pressing}) => `Ignored ${pressing.missed} pleas for help, leaving the ${pressing.lastMissed} to its fate.`,
+      p => missRate(p.pressing)),
+    award(['The Nick of Time Cup', 'Certificate of Unbearable Suspense'],
+      people, p => isLate(p.pressing),
+      ({pressing}) => `Did all ${pressing.done} jobs, each at the last possible moment.`, p => share(p.pressing)),
+    award(['The Percussive Maintenance Ribbon', 'Grand Prix for Pressing Things', 'Honorary Cat on a Keyboard'],
+      people, p => p.strays >= 6 && p.strays > p.pressing.done,
+      ({strays}) => `Operated ${strays} controls that nobody had asked for.`, p => p.strays),
+    award(['The Wobbly Needle', 'Co-Directors of Entropy'],
+      gaugePairs, pair => pair.time >= 10 && quality(pair) < 0,
+      () => 'Between them, steered the submarine upwards.'),
+    award(['Two Left Hands, Jointly Held', 'The Awkward Handshake'],
+      keyPairsOf, ({failed}) => failed >= 2,
+      ({failed}) => `Turned their keys at different times. ${failed} times.`)
   ]
-  const blame: Honour[] = [
-    each('deaf', p => p.pressing.missed >= 2, p => p.pressing.missed, p =>
-      `${plural(p.pressing.missed, 'order')} fell on deaf ears. The last was for the ${p.pressing.lastMissed}.`),
-    each('unheeded', p => p.shouting.missed >= 2, p => p.shouting.missed, p =>
-      `Warned everyone about the ${p.shouting.lastMissed}. ${plural(p.shouting.missed, 'order')} went unanswered in all.`),
-    each('stray', p => p.strays >= 6, p => p.strays, p =>
-      `Used the wrong control ${p.strays} times. One of them was probably the plug.`),
-    each('late', p => p.pressing.done >= 5 && share(p.pressing) > 0.5, p => share(p.pressing), p =>
-      `Used up ${Math.round(share(p.pressing) * 100)}% of the time available, on average, to savour it.`),
-    {award: 'wobbly', nominees: steady.filter(pair => quality(pair) < 0.1).map(pair => ({
-      ids: pair.players, score: -quality(pair), why: 'The needle never knew a moment’s peace.'
-    }))},
-    {award: 'outOfSync', nominees: keyPairs.filter(({done, failed}) => failed > done).map(pair => ({
-      ids: pair.players, score: pair.failed, why: `Failed to turn two keys at once, ${plural(pair.failed, 'time')}.`
-    }))}
-  ]
+})
 
-  const queue: Honour[] = []
-  const [good, bad] = [shuffle(praise, random), shuffle(blame, random)]
-  while (good.length || bad.length) queue.push(...bad.splice(0, 1), ...good.splice(0, 1))
-  const honoured = new Set<Id>()
-  const awards: Award<Id>[] = []
-  for (const {award, nominees} of queue) {
-    if (awards.length === MAX_HONOURS) break
-    // It goes to whoever deserves it most, or not at all: an award for the
-    // second most orders would be a lie.
-    const top = nominees.sort((a, b) => b.score - a.score)[0]
-    if (!top || top.ids.some(id => honoured.has(id))) continue
-    top.ids.forEach(id => honoured.add(id))
-    awards.push({title: pick(HONOURS[award], random), who: top.ids.map(nameOf).join(' & '), why: top.why, ids: top.ids})
-  }
-  return awards
-}
+/**
+ * For the whole game. Unlike a level's, these always find somebody. Each goes to
+ * whoever deserves it most, or not at all: an award for the second most orders
+ * would be a lie.
+ */
+export const giveHonours = ceremony({
+  most: 5,
+  blameFirst: true,
+  unwonTakeTurns: true,
+  praise: [
+    award(['The Barnacle Medal for Actually Doing Things', 'Hardest-Working Hands in the Wreckage'],
+      people, p => p.pressing.done >= 3,
+      p => `Dealt with ${plural(p.pressing.done, 'order')} over the whole voyage. It wasn’t enough.`,
+      p => p.pressing.done),
+    award(['The Lost-at-Sea Foghorn', 'Last Voice Heard on the Black Box'],
+      people, p => p.shouting.done >= 3,
+      p => `Got ${plural(p.shouting.done, 'order')} obeyed by sheer volume.`, p => p.shouting.done),
+    award(['The Greased Eel', 'Fastest Reflexes on the Seabed'],
+      people, p => p.pressing.done >= 3,
+      ({pressing}) => `Once dealt with the ${pressing.best!.name} in ${seconds(pressing)} seconds. Nobody can take that away.`,
+      p => -p.pressing.best!.seconds),
+    award(['Joint Keepers of the Needle'],
+      gaugePairs, pair => pair.time >= 20 && quality(pair) > 0.4,
+      () => 'Whatever sank us, it wasn’t their gauge.', quality),
+    award(['Two Souls, One Key'],
+      keyPairsOf, ({done, failed}) => done > failed,
+      ({done}) => `Turned their keys together ${plural(done, 'time')}. Have they considered figure skating?`,
+      ({done}) => done)
+  ],
+  blame: [
+    award(['Chief Suspect', 'The Anchor Award for Dragging Us Down'],
+      people, p => p.pressing.missed >= 2,
+      p => `${plural(p.pressing.missed, 'order')} fell on deaf ears. The last was for the ${p.pressing.lastMissed}.`,
+      p => p.pressing.missed),
+    award(['The Message in a Bottle', 'Posthumous Prize for Being Ignored'],
+      people, p => p.shouting.missed >= 2,
+      p => `Warned everyone about the ${p.shouting.lastMissed}. ${plural(p.shouting.missed, 'order')} went unanswered in all.`,
+      p => p.shouting.missed),
+    award(['Minister for Pressing Everything', 'The Octopus Award for Excess Arms'],
+      people, p => p.strays >= 6,
+      p => `Used the wrong control ${p.strays} times. One of them was probably the plug.`, p => p.strays),
+    award(['The Slowest Heartbeat', 'Grand Master of Leaving It Late'],
+      people, p => p.pressing.done >= 5 && share(p.pressing) > 0.5,
+      p => `Used up ${Math.round(share(p.pressing) * 100)}% of the time available, on average, to savour it.`,
+      p => share(p.pressing)),
+    award(['Joint Suspects in the Matter of the Gauge'],
+      gaugePairs, pair => pair.time >= 20 && quality(pair) < 0.1,
+      () => 'The needle never knew a moment’s peace.', pair => -quality(pair)),
+    award(['The Broken Metronome, Shared'],
+      keyPairsOf, ({done, failed}) => failed > done,
+      ({failed}) => `Failed to turn two keys at once, ${plural(failed, 'time')}.`, ({failed}) => failed)
+  ]
+})
