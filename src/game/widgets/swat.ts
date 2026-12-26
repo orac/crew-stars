@@ -20,7 +20,6 @@ export const swat = control({
       d: 'M6 24H34L44 34V66M22 66V44H12M56 6V20L70 34H114M84 66V52L98 40H114M70 66V48', class: 'copper'
     })
     draw(svg, 'path', {d: 'M50 42h16v12h-16zM86 12h20v10h-20z', fill: '#111'})
-    const label = draw(svg, 'text', {x: 10, y: 17, class: 'readout small'}, '')
     const bug = draw(svg, 'text', {class: 'bug middle'}, '🐛')
     let at: Point
     let hits = 0
@@ -28,9 +27,7 @@ export const swat = control({
       at = {x: 18 + 84 * Math.random(), y: 26 + 30 * Math.random()}
       set(bug, {x: at.x, y: at.y + 9})
     }
-    const show = () => (label.textContent = `${hits}/${BLOWS}`)
     scuttle()
-    show()
     const timer = setInterval(scuttle, 1100)
     signal.addEventListener('abort', () => clearInterval(timer))
     drag(svg, {
@@ -43,7 +40,6 @@ export const swat = control({
           hits = 0
           emit('SWATTED')
         }
-        show()
       }
     })
     return {

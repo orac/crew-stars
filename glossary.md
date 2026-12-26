@@ -58,7 +58,7 @@ differ, or where it helps to know what to search for.
   the screen, and draws up its own **lesson**. They live in
   `src/game/widgets/`, one to a file, with their rules.
 - **Actions**: the kind with buttons labelled with verbs, as in "DEFROST the
-  Mainframe". Everyone always has one.
+  Mainframe". Everyone always has one, and needs no drill for it.
 - **Stateful**: said of a kind that stays where it's put, so an order for it must
   ask for a change. A patch bay remembers more than that, every cable in it, so it
   has its own rule for what an order would `change`.

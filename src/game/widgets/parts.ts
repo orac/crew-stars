@@ -94,7 +94,7 @@ export const dragRound = (
   on: {
     down?: (bearing: number, at: Point) => void
     move?: (turn: number, bearing: number) => void
-    up?: () => void
+    up?: (cancelled: boolean) => void
   }
 ) => {
   let last = 0

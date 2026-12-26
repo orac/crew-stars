@@ -11,7 +11,7 @@ export const SHAPES = [
 
 export const trace = control({
   label: 'Sonar Screen', level: 2, size: 'block', seconds: 19,
-  hint: 'Draw over the whole of that outline. The others are only there to confuse you.',
+  hint: 'Draw over the whole of that outline without lifting your finger. The others are only there to confuse you.',
   options: random => shuffle(SHAPES, random).slice(0, 3),
   order: (name, value) => `Trace the ${value} on the ${name}`,
 
@@ -30,7 +30,6 @@ export const trace = control({
     const matcher = createMatcher(options)
     let strokes = ''
     let last: Point | null = null
-    let lifted = 0
 
     const restart = () => {
       matcher.reset()
@@ -42,9 +41,7 @@ export const trace = control({
 
     drag(svg, {
       down: at => {
-        // Lifting a finger for a moment is fine; coming back later starts afresh.
-        if (performance.now() - lifted > 2500) restart()
-        strokes += `M${at.x} ${at.y}`
+        strokes = `M${at.x} ${at.y}`
         last = at
       },
       move: at => {
@@ -66,10 +63,8 @@ export const trace = control({
         // Nearly there: point out any bits that were skipped.
         missed.setAttribute('d', matcher.remaining().map(({x, y}) => `M${x} ${y}h.01`).join(''))
       },
-      up: () => {
-        last = null
-        lifted = performance.now()
-      }
+      // It has to be done in one go.
+      up: restart
     })
     return {
       *demo(goal) {

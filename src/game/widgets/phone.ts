@@ -7,7 +7,7 @@ import {control, fixed} from './widget.ts'
 
 export const phone = control({
   label: 'Telephone', level: 2, size: 'block', seconds: 30,
-  hint: 'Pull each number round to the stop, then let go.',
+  hint: 'Pull each number round to the stop, then let go. It goes back by itself.',
   options: fixed(),
   digits: codeLength(6),
   secondsPerDigit: 6.5,
@@ -53,13 +53,10 @@ export const phone = control({
     draw(svg, 'path', {d: `M${outer.x} ${outer.y}L${inner.x} ${inner.y}`, class: 'finger-stop shade'})
     draw(svg, 'path', {d: `M${outer.x} ${outer.y}L${inner.x} ${inner.y}`, class: 'finger-stop'})
 
-    // Pull it round clockwise, then let it spring back. Only the drill says so.
+    // Which way to pull it. Only the drill says so, and not while it springs back,
+    // which needs no help.
     const pull = turnArrow(svg, CX, CY, 63, 1, 48)
-    const spring = turnArrow(svg, CX, CY, 63, -1, 48)
-    const point = (returning: boolean) => {
-      pull.classList.toggle('now', !!preview && !returning)
-      spring.classList.toggle('now', !!preview && returning)
-    }
+    const point = (returning: boolean) => pull.classList.toggle('now', !!preview && !returning)
     point(false)
 
     let turned = 0

@@ -5,7 +5,7 @@ import {control, fixed} from './widget.ts'
 
 export const crank = control({
   label: 'Winch', level: 3, size: 'half', seconds: 17, gradual: true,
-  hint: 'Drag the handle round. If you stop, it goes back to 0.',
+  hint: 'Drag the handle round. Keep count! If you stop, it starts again from 0.',
   options: fixed('2', '3', '4', '5'),
   order: (name, value) => `Crank the ${name} ${value} turns`,
 
@@ -20,16 +20,13 @@ export const crank = control({
     draw(arm, 'path', {d: 'M42 52L45 16H55L58 52Z', fill: 'url(#chrome)', class: 'edge'})
     draw(arm, 'circle', {cx: CENTRE.x, cy: CENTRE.y - ARM, r: 13, fill: 'url(#redball)', class: 'edge'})
     draw(svg, 'circle', {cx: CENTRE.x, cy: CENTRE.y, r: 16, fill: 'url(#chrome)', class: 'edge'})
-    draw(svg, 'rect', {x: 40, y: 41, width: 20, height: 18, rx: 2, fill: '#120400'})
-    const label = draw(svg, 'text', {x: CENTRE.x, y: 56.5, class: 'readout middle'}, '0')
+    draw(svg, 'circle', {cx: CENTRE.x, cy: CENTRE.y, r: 6, fill: 'url(#steel)', class: 'edge'})
 
     let last = 0
     let turned = 0
     let turns = 0
-    const idle = idler(2000, signal, () => {
-      turned = turns = 0
-      label.textContent = '0'
-    })
+    // It never says how many so far: counting is the player's job.
+    const idle = idler(2000, signal, () => (turned = turns = 0))
     drag(svg, {
       down: at => {
         last = bearingOf(at, CENTRE)
@@ -44,7 +41,6 @@ export const crank = control({
         const complete = Math.floor(Math.abs(turned) / 360)
         if (complete > turns) {
           turns = complete
-          label.textContent = `${turns}`
           tone(200 + turns * 60, 0.1)
           emit(`${turns}`)
         }

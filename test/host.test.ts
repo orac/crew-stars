@@ -253,18 +253,18 @@ test('dive keys work together, and only together', () => {
   }
 })
 
-test('each player learns one new thing a level, once, and only for what they have', () => {
+test('each player learns one new thing a level, or two at first, once, and only for what they have', () => {
   for (const size of [2, 3, 5, 8]) {
     for (let seed = 0; seed < 5; seed++) {
       const crew = Array.from({length: size}, (_, i) => `p${i}`)
       const {log} = play(crew, seed, {react: () => 3, nudge: true}, 15)
-      const learnt = new Map(crew.map(id => [id, new Set<string>()]))
+      const learnt = new Map(crew.map(id => [id, new Set<string>(['actions'])]))
       for (const {to, message} of log) {
         if (message.t === 'key') assert.ok(learnt.get(to)!.has('keys'))
         if (message.t !== 'level') continue
         const known = learnt.get(to)!
         const {drills, panel, level} = message
-        // The very first panel needs something besides buttons.
+        // Buttons need no drill, so the very first panel has two things besides.
         assert.equal(drills.length, level === 1 ? 2 : 1, `${size} at level ${level}: ${drills}`)
         const duties = [panel.gauge, panel.nudger].flatMap(duty => duty ? [duty.style] : [])
         const own = new Set<string>([...panel.controls.map(({kind}) => kind), ...duties, 'keys'])
@@ -338,7 +338,7 @@ test('someone who joins late is drilled on their own panel', () => {
   const late = levels.find(({to}) => to === 'c')!
   assert.ok(late)
   // Like anyone's first level, however far down the rest have got.
-  assert.deepEqual(new Set(late.message.drills), new Set(late.message.panel.controls.map(({kind}) => kind)))
+  assert.deepEqual(new Set(['actions', ...late.message.drills]), new Set(late.message.panel.controls.map(({kind}) => kind)))
   assert.equal(late.message.drills.length, 2)
   const old = levels.find(({to, message}) => to === 'a' && message.level === 7)!
   assert.equal(old.message.drills.length, 1)
@@ -1176,7 +1176,7 @@ test('reloading with two seats to your name leaves nothing to learn again', () =
   dealtAfresh('b', 'x')
   host.setPresent(['b', 'x', 'again'])
   host.rejoin('a', 'again')
-  const lessons = [...new Set([...first, ...second])].sort()
+  const lessons = [...new Set(['actions', ...first, ...second])].sort()
   assert.deepEqual(Object.keys(learntBy(host, 'again')!).sort(), lessons)
   dealtAfresh('again', 'x')
   const third = levels('again').at(-1)!.drills

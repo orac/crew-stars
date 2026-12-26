@@ -95,8 +95,8 @@ export type Rules = {
   order: (name: string, value: string) => string
 }
 
-/** A kind of control. `preview` is for the one in a drill, which can explain itself more. */
-export interface ControlWidget extends Rules, Widget<Deal & {preview?: boolean}, string> {}
+/** A kind of control. `preview` is for the one in a drill, which can explain itself more: it's the value asked for. */
+export interface ControlWidget extends Rules, Widget<Deal & {preview?: string}, string> {}
 
 /** Makes a kind of control from its rules and its `mount`. Its drill follows from those. */
 export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidget => ({
@@ -110,7 +110,7 @@ export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidg
       hint: spec.hint,
       mount(root, done, signal) {
         const mounted = spec.mount(
-          root, {...dealt, preview: true}, value => value === goal && done(), signal)
+          root, {...dealt, preview: goal}, value => value === goal && done(), signal)
         return {demo: () => mounted.demo(goal)}
       }
     }

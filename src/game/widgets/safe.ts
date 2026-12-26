@@ -11,7 +11,7 @@ const SAFE_NUMBERS = 6
 export const safe = control({
   label: 'Safe', level: 4, after: 'phone',
   size: 'block', seconds: 32,
-  hint: 'Stop on each number until it clunks, then turn the other way for the next.',
+  hint: 'Turn it to each number, then back the other way for the next. Let go on the last one.',
   options: fixed(),
   digits: codeLength(6),
   secondsPerDigit: 7,
@@ -31,8 +31,8 @@ export const safe = control({
     const STEP = 360 / SAFE_NUMBERS
     const [CX, CY] = [70, 66]
     const CENTRE = {x: CX, y: CY}
-    /** How long the dial must rest on a number to enter it. */
-    const DWELL = 650
+    /** How far back it has to turn, in degrees, to be more than a wobble. */
+    const TURNED_BACK = 22
     root.classList.add('safe')
     const showCode = codeDisplay(root, digits, 'Reset', () => reset())
     const svg = canvas(root, 140, 116)
@@ -71,20 +71,26 @@ export const safe = control({
     let direction: 1 | -1 = 1
     let done = false
     let notch = 0
-    let settled = 0
+    /** The furthest it has gone since the last number went in. */
+    let furthest = 0
 
     const travel = () => (angle - base) * direction
     const number = () => wrap(Math.round(angle / STEP), SAFE_NUMBERS)
+    /** Which way the drill says to turn: back again once it's on the right number. */
+    const wayToGo = () => {
+      if (!preview || done || !preview.startsWith(code)) return null
+      const there = travel() > STEP / 2 && `${number()}` === preview[code.length]
+      if (!there) return direction
+      return code.length === digits - 1 ? null : -direction
+    }
     const show = () => {
       plate.style.transform = `rotate(${angle}deg)`
-      const moved = !done && Math.round(travel() / STEP) > 0
-      showCode(code + (moved ? number() : ''))
-      for (const way of [1, -1] as const) {
-        arrows[way].classList.toggle('now', !!preview && !done && way === direction)
-      }
+      const another = !done && Math.round(travel() / STEP) > 0
+      showCode(code + (another ? number() : ''))
+      const wanted = wayToGo()
+      for (const way of [1, -1] as const) arrows[way].classList.toggle('now', way === wanted)
     }
     const reset = () => {
-      dwell.stop()
       abandon.stop()
       code = ''
       // Rolls home the short way.
@@ -93,28 +99,31 @@ export const safe = control({
       plate.style.transform = `rotate(${angle}deg)`
       void plate.getBoundingClientRect()
       plate.style.transition = 'transform 0.4s'
-      angle = base = notch = 0
+      angle = base = notch = furthest = 0
       direction = 1
       done = false
       show()
     }
-    /** Stopping on a number is what enters it, and then the arrow flips. */
-    const dwell = idler(DWELL, signal, () => {
-      if (done || Math.round(travel() / STEP) < 1) return
-      angle = Math.round(angle / STEP) * STEP
-      code += number()
-      base = angle
+    /** Whether it has got as far as another number. */
+    const moved = () => !done && Math.round(furthest / STEP) > 0
+    /**
+     * Puts in the number that it got to, after which it has to turn the other way.
+     * Turning back does this, or for the last number, letting go. There's never any waiting.
+     */
+    const enter = () => {
+      base += Math.round(furthest / STEP) * STEP * direction
+      code += wrap(Math.round(base / STEP), SAFE_NUMBERS)
       direction = direction === 1 ? -1 : 1
+      furthest = 0
       clunk()
       tone(700, 0.08, 'square')
-      if (code.length === digits) {
-        done = true
-        emit(code)
-        // Leave it up for a moment, then relock.
-        abandon.restart(1100)
-      }
-      show()
-    })
+      if (code.length < digits) return
+      done = true
+      angle = base
+      emit(code)
+      // Leave it up for a moment, then relock.
+      abandon.restart(1100)
+    }
     const abandon = idler(8000, signal, reset)
 
     show()
@@ -122,9 +131,7 @@ export const safe = control({
       down: () => {
         if (done) reset()
         plate.style.transition = 'none'
-        settled = angle
         abandon.stop()
-        dwell.restart()
       },
       move: turned => {
         if (done || !turned) return
@@ -134,23 +141,23 @@ export const safe = control({
           [{opacity: 1}, {opacity: 0.2}, {opacity: 1}], {duration: 350}
         )
         angle = base + clamp(wanted, -10, STEP * (SAFE_NUMBERS - 1) + 10) * direction
-        if (Math.abs(angle - settled) > 5) {
-          settled = angle
-          dwell.restart()
-        }
+        furthest = Math.max(furthest, travel())
+        if (moved() && furthest - travel() > TURNED_BACK) enter()
         if (Math.round(angle / STEP) !== notch) {
           notch = Math.round(angle / STEP)
           tick()
         }
         show()
       },
-      up: () => {
+      up: cancelled => {
         if (done) return
         plate.style.transition = 'transform 0.1s'
         angle = Math.round(angle / STEP) * STEP
-        show()
-        dwell.restart()
+        // It counts as having got to wherever it settles, even if it went too far first.
+        furthest = travel()
         abandon.restart()
+        if (!cancelled && moved() && code.length === digits - 1) enter()
+        show()
       }
     })
     return {
@@ -162,7 +169,7 @@ export const safe = control({
         for (const digit of goal) {
           const next = at + STEP * wrap((Number(digit) - from) * way, SAFE_NUMBERS) * way
           path.push(...arc(CENTRE, GRIP, at, next))
-          path[path.length - 1].hold = DWELL + 300
+          path[path.length - 1].hold = 300
           at = next
           from = Number(digit)
           way = way === 1 ? -1 : 1

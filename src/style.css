@@ -180,8 +180,7 @@ main button {
 input,
 .readout,
 .screen,
-.display,
-.pump output {
+.display {
   border: 2px solid #0a0a08;
   border-radius: 5px;
   background: radial-gradient(ellipse at 50% 30%, #2f1c04, #120a02);
@@ -1020,21 +1019,6 @@ body.playing main {
   background: none;
 }
 
-.pump .piston {
-  transition: transform 0.09s;
-}
-
-.pump button:active .piston,
-.pump button.pressed .piston {
-  transform: translateY(30px);
-}
-
-.pump output {
-  padding: 0 0.3rem;
-  font-size: 1.9rem;
-  line-height: 1.1;
-}
-
 .scrub {
   container-type: size;
   align-items: center;
@@ -1341,7 +1325,6 @@ svg .gate { fill: none; stroke: #0d0d0b; stroke-width: 13; stroke-linecap: round
 svg .gate.rim { stroke: #f3f3ee; stroke-width: 16; }
 svg text { font: 700 14px var(--label); }
 svg .engraved { fill: #1d1e1a; }
-svg .readout { fill: #ff7a3c; font: 400 20px var(--display); }
 svg .dial-number { fill: #f4eede; font-size: 13px; }
 svg .dial-number.big { font-size: 20px; }
 svg .phone-number { font-size: 15px; }
@@ -1361,7 +1344,6 @@ svg .letter { font-size: 19px; }
 svg .middle { text-anchor: middle; }
 svg .end { text-anchor: end; }
 svg .small { font-size: 11px; }
-svg .readout.small { font-size: 14px; }
 svg .bug { font-size: 27px; }
 
 .lost {

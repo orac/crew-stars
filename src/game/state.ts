@@ -126,6 +126,7 @@ export const takeSeat = (career: Career, player: PlayerId): Seat => {
 
 export const has = ({learnt}: Seat, topic: Topic) => learnt[topic] !== undefined
 
+/** Action buttons need no drill, so everyone knows them from their first level. */
 export const learn = ({learnt}: Seat, topics: Topic[], level: number) => {
-  for (const topic of topics) learnt[topic] ??= level
+  for (const topic of ['actions', ...topics] as const) learnt[topic] ??= level
 }

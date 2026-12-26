@@ -12,8 +12,8 @@ everybody holds the dive button together for three seconds, you're off. Your
 screen shows an order and a panel of controls, but the control you need is
 usually on someone else's phone, so shout.
 
-Each level is a new depth, in fathoms, and brings each player one new thing,
-which needn't be the same as anyone else's. It could be a kind of control, or
+Each level is a new depth, in fathoms, and brings each player one new thing
+(or two on their first), which needn't be the same as anyone else's. It could be a kind of control, or
 from level 5 a gauge that one player watches and another adjusts (a heading and
 the helm, a velocity and the throttle, a pressure and its valve), or from level 9
 a dive key that two players must turn together. Players try out what's new to
