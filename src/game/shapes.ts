@@ -1,8 +1,6 @@
 // Outlines for tracing, and working out which of several overlaid ones a
 // finger is following.
-export type Point = {x: number; y: number}
-
-export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+import {distance, divide, type Point} from './geometry.ts'
 
 // Outlines in a 100×100 box. Curves are sampled, so all become plain points.
 const curve = (at: (t: number) => Point): Point[] =>
@@ -38,13 +36,7 @@ const checkpoints = (points: Point[]): Point[] => {
   const result = [points[0]]
   for (let i = 1; i < points.length; i++) {
     const [from, to] = [points[i - 1], points[i]]
-    const steps = Math.max(1, Math.round(distance(from, to) / SPACING))
-    for (let step = 1; step <= steps; step++) {
-      result.push({
-        x: from.x + ((to.x - from.x) * step) / steps,
-        y: from.y + ((to.y - from.y) * step) / steps
-      })
-    }
+    result.push(...divide(from, to, Math.max(1, Math.round(distance(from, to) / SPACING))))
   }
   return result
 }

@@ -81,12 +81,20 @@ To try out later mechanics, start at any level by adding `?level=5` to the
 address before making or joining a room.
 
 - **Difficulty:** `TUNING` in `src/game/host.ts`.
-- **Kinds of control:** rules in `src/game/kinds.ts`, looks and gestures in
-  `src/game/widgets.ts`, and the finger that demonstrates it in
-  `src/game/demos.ts`. Adding one means an entry in each. Its `level` is
-  the earliest that anyone can be given it.
+- **Widgets:** everything that players operate has a file in `src/game/widgets/`
+  holding its rules, how it looks and responds, its drill and its
+  demonstration, all to the interface in `widget.ts`. Adding one means writing a
+  file and listing it in `index.ts`. Its `level` is the earliest that anyone can
+  be given it. Some kinds of control are still together in `legacy.ts`, waiting
+  for files of their own.
+- **Gauges:** each style (`wheel.ts`, `helm.ts`…) says what it's called, what to
+  shout, how its gauge looks and what moves it. The safe zone's arithmetic is in
+  `src/game/zone.ts`.
+- **Drills and demos:** `view.ts` asks a widget for its lesson and `demos.ts`
+  works the ghostly finger, neither knowing what's being taught.
 - **Depths:** `src/game/depths.ts`.
-- **Silly names:** `src/game/words.ts`, and citations in `src/game/awards.ts`.
+- **Silly names:** `src/game/words.ts` (gauges' own are with their styles), and
+  citations in `src/game/awards.ts`.
 - **Materials** (chrome, brass, bakelite…): gradients in `index.html`.
 
 ## Deployment

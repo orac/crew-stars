@@ -1,20 +1,22 @@
 // A direction indicator, as in a cockpit: the card turns, and you stay put.
+import {pointAt} from './geometry.ts'
+import {bestOf, middleOf, type Zone} from './zone.ts'
+
 const SVG = 'http://www.w3.org/2000/svg'
 /** Degrees of heading from one end of the gauge's range to the other. */
 const SPREAD = 240
 
-/** Shows the safe zone, `low` to `high`, on a compass card. Returns what turns it. */
-export const mountHeading = (root: HTMLElement, low: number, high: number) => {
+/** Shows the safe zone on a compass card. Returns what turns it. */
+export const mountHeading = (root: HTMLElement, zone: Zone) => {
   // Where to be going is only for show, so each game makes up its own.
   const base = 30 * Math.floor(Math.random() * 12)
-  const headingOf = (value: number) => base + SPREAD * (value - (low + high) / 2)
+  const headingOf = (value: number) => base + SPREAD * (value - middleOf(zone))
   const spot = (heading: number, radius: number) => {
-    const angle = (heading * Math.PI) / 180
-    return `${(50 + radius * Math.sin(angle)).toFixed(2)} ${(50 - radius * Math.cos(angle)).toFixed(2)}`
+    const {x, y} = pointAt({x: 50, y: 50}, radius, heading)
+    return `${x.toFixed(2)} ${y.toFixed(2)}`
   }
-  const arc = (from: number, to: number) =>
-    `M${spot(headingOf(from), 42)}A42 42 0 0 1 ${spot(headingOf(to), 42)}`
-  const third = (high - low) / 3
+  const arc = ({low, high}: Zone) =>
+    `M${spot(headingOf(low), 42)}A42 42 0 0 1 ${spot(headingOf(high), 42)}`
 
   const marks = Array.from({length: 36}, (_, i) =>
     `<path d="M50 11.5v${i % 3 ? 3.5 : 6}" transform="rotate(${10 * i} 50 50)" />`).join('')
@@ -25,8 +27,8 @@ export const mountHeading = (root: HTMLElement, low: number, high: number) => {
     <circle cx="50" cy="50" r="49" fill="url(#chrome)" class="edge" />
     <circle cx="50" cy="50" r="46" fill="#0d0f0e" class="edge" />
     <g class="heading-card">
-      <path d="${arc(low, high)}" class="zone" />
-      <path d="${arc(low + third, high - third)}" class="zone best" />
+      <path d="${arc(zone)}" class="zone" />
+      <path d="${arc(bestOf(zone))}" class="zone best" />
       ${marks}${labels}
     </g>
     <path d="M50 14.5l-4.5 -10h9Z" fill="#ffb53a" stroke="#000" stroke-width="0.8" />

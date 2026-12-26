@@ -1,10 +1,13 @@
-import {
-  ask, cellsFor, deal, fits, GAUGE_TOPICS, KIND_LIST, KINDS, pick, secondsFor, shuffle,
-  type GaugeStyle, type Kind, type Random, type Topic
-} from './kinds.ts'
+import {clamp} from './geometry.ts'
+import {pick, shuffle, type Random} from './random.ts'
 import type {Control, Down, GaugeInfo, Panel, Report, Up} from './protocol.ts'
 import {createRecord, giveAwards, giveHonours} from './awards.ts'
 import {chooseGauges, controlNames, objectNames} from './words.ts'
+import {
+  CONTROLS, GAUGE_STYLES, GAUGES, KIND_LIST, type GaugeStyle, type Kind, type Topic
+} from './widgets/index.ts'
+import {ask, cellsFor, deal, fits, secondsFor} from './widgets/widget.ts'
+import {placeZone, qualityOf} from './zone.ts'
 
 // ---- Difficulty. These are the numbers to fiddle with after a play test. ----
 export const TUNING = {
@@ -34,14 +37,12 @@ export const TUNING = {
   // Otherwise each takes two people, as two instruments don't fit on a small screen.
   gauges: (level: number, crew: number) =>
     level < TUNING.gaugesFrom ? 0 : Math.min(Math.floor(crew / 2), 1 + Math.floor((level - TUNING.gaugesFrom) / 3) + (crew >= 5 ? 1 : 0)),
-  /** The earliest level for each style of gauge. */
-  gaugeStyles: {wheel: 5, helm: 5, throttle: 6, valve: 6} as Record<GaugeStyle, number>,
   /** How far a gauge can drift from where its throttle is set. Any more could be out of reach. */
   throttleSlip: 0.28,
   gaugeWidth: (level: number) => Math.max(0.24, 0.5 - 0.02 * level),
   /** How violently the gauge's drift changes. */
   gaugeWander: (level: number) => 0.03 + 0.003 * level,
-  /** The most one bit of a turn can move a gauge. */
+  /** The most one bit of a turn can move a gauge, and as firm a push as there is. */
   maxNudge: 0.07,
   /**
    * Progress per second from all gauges together, if each is dead centre. It
@@ -131,8 +132,10 @@ export const createHost = (
     learnt.set(player, all)
   }
   const knownKinds = (player: string) => KIND_LIST.filter(kind => known(player).has(kind))
+  const isSmall = (kind: Kind) => CONTROLS[kind].size === 'half'
+  const cells = (kind: Kind, rows: number) => cellsFor(CONTROLS[kind], rows)
   /** Knows enough to fill a panel, so there's room to learn about something other than controls. */
-  const isSeasoned = (player: string) => knownKinds(player).some(kind => KINDS[kind].size !== 'half')
+  const isSeasoned = (player: string) => knownKinds(player).some(kind => !isSmall(kind))
 
   /** Least dealt first, so that everything rotates. */
   const byRarity = (kinds: Kind[]) =>
@@ -142,33 +145,33 @@ export const createHost = (
   const chooseNewKind = (player: string, rows: number, taken: Set<Kind>): Kind | undefined => {
     const has = known(player)
     const choices = byRarity(KIND_LIST.filter(kind => {
-      const {level: from, after} = KINDS[kind]
+      const {level: from, after} = CONTROLS[kind]
       return kind !== 'actions' && from <= level && !has.has(kind) && (!after || has.has(after)) &&
-        fits(kind, rows)
+        fits(CONTROLS[kind], rows)
     }))
     // Spread them around, so that not everyone is new to the same thing.
     choices.sort((a, b) => Number(taken.has(a)) - Number(taken.has(b)))
     // Something small to begin with. Then something big, or the panel would need repeats.
     const size = has.has('actions') ? 'block' : 'half'
     if (isSeasoned(player)) return choices[0]
-    return choices.find(kind => KINDS[kind].size === size)
+    return choices.find(kind => CONTROLS[kind].size === size)
   }
 
   /** A panel of what they know, with `fresh` if there is one. Null if that would take repeats. */
   const fillPanel = (player: string, rows: number, fresh?: Kind): Kind[] | null => {
-    const others = byRarity(knownKinds(player).filter(kind => kind !== 'actions' && fits(kind, rows)))
-    const small = others.filter(kind => KINDS[kind].size === 'half')
+    const others = byRarity(knownKinds(player).filter(kind => kind !== 'actions' && fits(CONTROLS[kind], rows)))
+    const small = others.filter(isSmall)
     // Everyone gets action buttons: they're quick, and the verbs keep them varied.
     const kinds: Kind[] = fresh ? ['actions', fresh] : ['actions']
-    const space = kinds.reduce((left, kind) => left - cellsFor(kind, rows), rows * 2)
-    if (fresh && KINDS[fresh].size !== 'half') {
+    const space = kinds.reduce((left, kind) => left - cells(kind, rows), rows * 2)
+    if (fresh && !isSmall(fresh)) {
       return small.length >= space ? [...kinds, ...small.slice(0, space)] : null
     }
-    const wides: (Kind | null)[] = others.filter(kind => KINDS[kind].size !== 'half')
+    const wides: (Kind | null)[] = others.filter(kind => !isSmall(kind))
     if (random() < TUNING.allSmall) wides.unshift(null)
     else wides.push(null)
     for (const wide of wides) {
-      const left = space - (wide ? cellsFor(wide, rows) : 0)
+      const left = space - (wide ? cells(wide, rows) : 0)
       if (left < 0 || left > small.length) continue
       return [...kinds, ...(wide ? [wide] : []), ...small.slice(0, left)]
     }
@@ -181,7 +184,7 @@ export const createHost = (
     if (!kinds && rows > 2) kinds = fillPanel(player, (rows = 2), fresh)
     if (!kinds) {
       // A beginner's panel has two of each thing.
-      const pair: Kind[] = ['actions', fresh ?? knownKinds(player).find(kind => KINDS[kind].size === 'half' && kind !== 'actions') ?? 'actions']
+      const pair: Kind[] = ['actions', fresh ?? knownKinds(player).find(kind => isSmall(kind) && kind !== 'actions') ?? 'actions']
       kinds = [...pair, ...pair]
     }
     for (const kind of new Set(kinds)) timesDealt.set(kind, (timesDealt.get(kind) ?? 0) + 1)
@@ -192,22 +195,20 @@ export const createHost = (
   const plan = () => {
     const crew = shuffle([...present], random)
     const seasoned = crew.filter(isSeasoned)
-    const styles = shuffle(Object.keys(TUNING.gaugeStyles) as GaugeStyle[], random)
-      .filter(style => TUNING.gaugeStyles[style] <= level)
+    const styles = shuffle(GAUGE_STYLES, random)
+      .filter(style => GAUGES[style].level <= level)
       .sort((a, b) => (gaugesDealt.get(a) ?? 0) - (gaugesDealt.get(b) ?? 0))
     gauges = chooseGauges(TUNING.gauges(level, seasoned.length), styles, random).map(({name, style}, i) => {
       gaugesDealt.set(style, (gaugesDealt.get(style) ?? 0) + 1)
-      const width = TUNING.gaugeWidth(level)
-      const low = 0.15 + random() * (0.7 - width)
+      const {zone, middle} = placeZone(TUNING.gaugeWidth(level), random)
       return {
         id: `g${i}`,
         name,
         style,
-        low,
-        high: low + width,
+        ...zone,
         watcher: seasoned[2 * i],
         nudger: seasoned[2 * i + 1],
-        value: low + width / 2,
+        value: middle,
         speed: 0
       }
     })
@@ -217,7 +218,7 @@ export const createHost = (
       gauges.find(({watcher, nudger}) => watcher === player || nudger === player)
     const canTurnKeys = level < TUNING.keysFrom ? [] : seasoned.filter(player => {
       const duty = dutyOf(player)
-      return known(player).has('keys') || !duty || known(player).has(GAUGE_TOPICS[duty.style])
+      return known(player).has('keys') || !duty || known(player).has(duty.style)
     })
 
     const taken = new Set<Kind>()
@@ -225,7 +226,7 @@ export const createHost = (
       const duty = dutyOf(player)
       const has = known(player)
       const lessons: Topic[] = []
-      if (duty && !has.has(GAUGE_TOPICS[duty.style])) lessons.push(GAUGE_TOPICS[duty.style])
+      if (duty && !has.has(duty.style)) lessons.push(duty.style)
       else if (!has.has('keys') && canTurnKeys.length > 1 && canTurnKeys.includes(player)) lessons.push('keys')
       // Gauge duty takes up room and attention, so there's less else to do.
       const rows = duty ? 2 : TUNING.rows(level)
@@ -262,7 +263,7 @@ export const createHost = (
           controls: kinds.map(kind => {
             const practice = level - (known(player).get(kind) ?? level)
             const name = (kind === 'actions' ? objects : names).pop()!
-            return {id: `c${nextId++}`, kind, name, ...deal(kind, practice, random)}
+            return {id: `c${nextId++}`, kind, name, ...deal(CONTROLS[kind], practice, random)}
           }),
           gauge: gauge ? {id: gauge.id, name: gauge.name, style: gauge.style, low: gauge.low, high: gauge.high} : null,
           nudger: nudger ? {id: nudger.id, name: nudger.name, style: nudger.style, at: nudger.value} : null
@@ -318,12 +319,12 @@ export const createHost = (
         if (!choices.length) continue
 
         const control = pick(choices, random)
-        const value = ask(control.kind, control, random)
-        const allowed = secondsFor(control.kind, control.digits) * TUNING.pace(level)
+        const value = ask(CONTROLS[control.kind], control, random)
+        const allowed = secondsFor(CONTROLS[control.kind], control.digits) * TUNING.pace(level)
 
         recent = [control.id, ...recent].slice(0, Math.max(2, everyone.length))
         orders.set(holder, {holder, control, owner, value, allowed, elapsed: 0})
-        send(holder, {t: 'order', text: KINDS[control.kind].order(control.name, value), ms: allowed * 1000})
+        send(holder, {t: 'order', text: CONTROLS[control.kind].order(control.name, value), ms: allowed * 1000})
         return
       }
     }
@@ -336,10 +337,6 @@ export const createHost = (
     send(order.holder, {t: 'result', outcome})
   }
 
-  /** 1 in the middle of the safe zone, 0 at its edges, negative outside. */
-  const gaugeQuality = ({value, low, high}: Gauge) =>
-    Math.max(TUNING.worstBoost, 1 - Math.abs(value - (low + high) / 2) / ((high - low) / 2))
-
   const moveGauges = (dt: number) => {
     let total = 0
     for (const gauge of gauges) {
@@ -350,7 +347,7 @@ export const createHost = (
       gauge.speed += TUNING.gaugeWander(level) * Math.sqrt(dt) * gaussian - 0.6 * gauge.speed * dt
       gauge.value += gauge.speed * dt
       let [lowest, highest] = [0, 1]
-      if (gauge.style === 'throttle') {
+      if (GAUGES[gauge.style].stays) {
         const {at} = panels.get(gauge.nudger)!.nudger!
         lowest = Math.max(0, at - TUNING.throttleSlip)
         highest = Math.min(1, at + TUNING.throttleSlip)
@@ -360,7 +357,7 @@ export const createHost = (
         gauge.speed = 0
       }
 
-      const share = gaugeQuality(gauge)
+      const share = Math.max(TUNING.worstBoost, qualityOf(gauge, gauge.value))
       total += share
       for (const r of [record, fullRecord]) r.gauge(gauge.watcher, gauge.nudger, share, dt)
     }
@@ -505,7 +502,7 @@ export const createHost = (
       if (order) {
         send(player, {
           t: 'order',
-          text: KINDS[order.control.kind].order(order.control.name, order.value),
+          text: CONTROLS[order.control.kind].order(order.control.name, order.value),
           ms: Math.max(0, order.allowed - order.elapsed) * 1000
         })
       }
@@ -560,18 +557,22 @@ export const createHost = (
       } else if (message.t === 'nudge' && phase === 'play') {
         const gauge = gauges.find(({id}) => id === message.gauge)
         if (gauge?.nudger !== player) return
-        if (!Number.isFinite(message.amount)) return
-        let amount = Math.min(TUNING.maxNudge, Math.max(-TUNING.maxNudge, message.amount))
-        if (gauge.style === 'throttle') {
-          // It can only move the gauge as far as the lever goes.
+        // A lever that stays put says where it is; anything else, how far it went.
+        if (('to' in message) !== !!GAUGES[gauge.style].stays) return
+        if (!Number.isFinite('to' in message ? message.to : message.by)) return
+        let amount: number
+        if ('to' in message) {
+          // The gauge moves as far as the lever did.
           const lever = panels.get(player)!.nudger!
           const before = lever.at
-          lever.at = Math.min(1, Math.max(0, before + amount))
+          lever.at = clamp(message.to, 0, 1)
           amount = lever.at - before
+        } else {
+          amount = clamp(message.by, -TUNING.maxNudge, TUNING.maxNudge)
         }
-        gauge.value = Math.min(1, Math.max(0, gauge.value + amount))
-        // A firm push also takes the wind out of the drift.
-        gauge.speed *= 1 - 0.5 * Math.abs(amount / TUNING.maxNudge)
+        gauge.value = clamp(gauge.value + amount, 0, 1)
+        // A firm push also takes the wind out of the drift, but no more than half of it.
+        gauge.speed *= 1 - 0.5 * Math.min(1, Math.abs(amount / TUNING.maxNudge))
       } else if (message.t === 'key' && phase === 'play') {
         if (!keys?.players.includes(player)) return
         if (!keys.first) {
@@ -587,7 +588,7 @@ export const createHost = (
       } else if (message.t === 'act' && (phase === 'play' || phase === 'intro')) {
         const control = panels.get(player)?.controls.find(({id}) => id === message.control)
         if (!control) return
-        if (KINDS[control.kind].stateful) {
+        if (CONTROLS[control.kind].stateful) {
           if (!control.options.includes(message.value)) return
           control.state = message.value
         }
@@ -595,7 +596,7 @@ export const createHost = (
           ({control: {id}, value}) => id === control.id && value === message.value
         )
         if (!order) {
-          if (!KINDS[control.kind].gradual) {
+          if (!CONTROLS[control.kind].gradual) {
             for (const r of [record, fullRecord]) r.stray(player)
           }
           return

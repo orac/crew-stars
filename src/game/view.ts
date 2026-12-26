@@ -2,123 +2,14 @@ import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
 import {blueskyLink, summarise} from './share.ts'
 import {depthOf} from './depths.ts'
-import {ask, deal, GAUGE_TOPICS, KINDS, type Feature, type GaugeStyle} from './kinds.ts'
-import type {Down, GaugeInfo, NudgerInfo, Report, Up, Voyage} from './protocol.ts'
+import type {Down, Report, Up, Voyage} from './protocol.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
-import {mountHeading} from './heading.ts'
-import {mountHelm, mountKey, mountThrottle, mountThumbwheel, mountValve, WIDGETS} from './widgets.ts'
-
-type Lesson = {label: string; order: string; hint?: string}
-const PAIRED = '👀 One sees it. 🖐 One moves it.'
-const FEATURES: Record<Feature, Lesson> = {
-  gauges: {
-    label: 'Gauge',
-    order: 'Get the needle to the middle',
-    hint: PAIRED
-  },
-  helm: {
-    label: 'Helm',
-    order: 'Steer into the green',
-    hint: PAIRED
-  },
-  throttle: {
-    label: 'Throttle',
-    order: 'Get the needle to the middle',
-    hint: PAIRED
-  },
-  valves: {
-    label: 'Valve',
-    order: 'Get the needle to the middle',
-    hint: PAIRED
-  },
-  keys: {
-    label: 'Dive Key',
-    order: 'Turn your key',
-    hint: '🔑 3… 2… 1… 🔑 Both at once!'
-  }
-}
-
-const el = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = '',
-  ...children: (Node | string)[]
-) => {
-  const element = document.createElement(tag)
-  element.className = className
-  element.append(...children)
-  return element
-}
+import {createGauge, createNudger} from './widgets/gauge.ts'
+import {CONTROLS, GAUGES, TOPICS} from './widgets/index.ts'
+import {key} from './widgets/key.ts'
+import {el} from './widgets/parts.ts'
 
 const percent = (share: number) => `${Math.round(share * 100)}%`
-
-/** What to shout when a gauge is too low, and too high. */
-const ADVICE: Record<GaugeStyle, [string, string]> = {
-  wheel: ['Too low! Shout UP!', 'Too high! Shout DOWN!'],
-  valve: ['Too low! Shout UP!', 'Too high! Shout DOWN!'],
-  throttle: ['Shout FASTER!', 'Shout SLOWER!'],
-  helm: ['Shout RIGHT! ▶', '◀ Shout LEFT!']
-}
-
-/** A gauge, and a function that moves its needle. */
-const createGauge = ({name, style, low, high}: Omit<GaugeInfo, 'id'>) => {
-  const advice = el('span')
-  const element = el('section', `gauge ${style}`, el('h3', '', name, advice))
-  let move: (value: number) => void
-  if (style === 'helm') {
-    const dial = el('div', 'heading')
-    move = mountHeading(dial, low, high)
-    element.prepend(dial)
-  } else {
-    const needle = el('b')
-    const zone = el('i')
-    zone.style.left = percent(low)
-    zone.style.width = percent(high - low)
-    element.append(el('div', 'scale', zone, needle))
-    move = value => (needle.style.left = percent(value))
-  }
-  const middle = (low + high) / 2
-  return {
-    element,
-    show(value: number) {
-      move(value)
-      const tooLow = value < low
-      const danger = tooLow || value > high
-      const centred = Math.abs(value - middle) < (high - low) / 6
-      element.classList.toggle('danger', danger)
-      advice.textContent = danger ? ADVICE[style][tooLow ? 0 : 1] : centred ? 'Full boost' : 'Boost'
-      // The further out it goes, the more urgent it gets.
-      const urgency = Math.min(1, (tooLow ? low - value : value - high) * 3)
-      return {danger, centred, urgency}
-    },
-    standBy() {
-      move(middle)
-      advice.textContent = 'Stand by'
-    }
-  }
-}
-
-/** What moves somebody else's gauge. */
-const createNudger = ({name, style, at}: Omit<NudgerInfo, 'id'>, nudge: (amount: number) => void) => {
-  const wheel = el('div', style === 'wheel' ? 'thumbwheel' : 'wheel')
-  const sign = (symbol: string, ...words: string[]) => el('span', 'sign', el('b', '', symbol), ...words)
-  if (style === 'valve') {
-    mountValve(wheel, nudge)
-    return el('section', 'nudger big valve', sign('−', '↺ Down'), wheel, sign('+', '↻ Up'), el('h3', '', name))
-  }
-  if (style === 'helm') {
-    mountHelm(wheel, nudge)
-    return el('section', 'nudger big helm', sign('◀'), wheel, sign('▶'), el('h3', '', 'Helm'))
-  }
-  if (style === 'throttle') {
-    mountThrottle(wheel, at, nudge)
-    return el('section', 'nudger big throttle', wheel, el('h3', '', name))
-  }
-  mountThumbwheel(wheel, nudge)
-  return el('section', 'nudger', el('h3', '', name), sign('−'), wheel, sign('+'))
-}
-
-const isGauge = (topic: string): topic is (typeof GAUGE_TOPICS)[GaugeStyle] =>
-  Object.values<string>(GAUGE_TOPICS).includes(topic)
 
 /** Everything a player sees during a game. */
 export const createView = (
@@ -169,6 +60,7 @@ export const createView = (
   let noticeTimer = 0
   let collapse: AbortController | null = null
   let drill = new AbortController()
+  let turning = new AbortController()
   let level = 1
   /** Where to say how many others we're waiting for, once we are. */
   let waiting: HTMLElement | null = null
@@ -180,6 +72,7 @@ export const createView = (
   }
 
   const setOrder = (text: string, ms = 0) => {
+    turning.abort()
     keySlot.replaceChildren()
     order.classList.remove('keyed')
     orderText.textContent = text
@@ -206,12 +99,12 @@ export const createView = (
     cells = new Map()
     // With only two rows, a tall control gets a bit more. The grid is dense,
     // so a wide one is in the first row only if it comes first.
-    const big = layout.rows === 2 ? layout.controls.findIndex(({kind}) => KINDS[kind].size === 'block') : -1
+    const big = layout.rows === 2 ? layout.controls.findIndex(({kind}) => CONTROLS[kind].size === 'block') : -1
     panel.style.gridTemplateRows = Array.from({length: layout.rows}, (_, row) =>
       `minmax(0, ${big >= 0 && row === Math.min(1, big) ? 1.25 : 1}fr)`).join(' ')
     panel.replaceChildren(
       ...layout.controls.map(control => {
-        const {size} = KINDS[control.kind]
+        const {size} = CONTROLS[control.kind]
         const body = el('div', 'body')
         const cell = el(
           'section',
@@ -219,7 +112,7 @@ export const createView = (
           el('h3', '', control.name),
           body
         )
-        WIDGETS[control.kind](
+        CONTROLS[control.kind].mount(
           body,
           control,
           value => send({t: 'act', control: control.id, value}),
@@ -235,7 +128,7 @@ export const createView = (
     showGauge = null
     const {gauge, nudger} = layout
     if (gauge) {
-      const {element, show, standBy} = createGauge(gauge)
+      const {element, show, standBy} = createGauge(gauge.style, GAUGES[gauge.style], gauge)
       instruments.append(element)
       standBy()
       let lastAlarm = 0
@@ -250,9 +143,9 @@ export const createView = (
       }
     }
     if (nudger) {
-      instruments.append(
-        createNudger(nudger, amount => send({t: 'nudge', gauge: nudger.id, amount}))
-      )
+      instruments.append(createNudger(
+        GAUGES[nudger.style], nudger, move => send({t: 'nudge', gauge: nudger.id, ...move}), signal
+      ).element)
     }
 
     if (message.report) success()
@@ -314,8 +207,10 @@ export const createView = (
     }
 
     const topic = topics[done]
+    const {label, order, hint, mount} = TOPICS[topic].lesson(Math.random)
     const body = el('div', 'body')
-    const cell = el('section', `cell ${topic}-cell`)
+    const cell = el('section', `cell ${topic}-cell`, el('h3', '', label), body)
+    const praise = el('p', '', order)
     let finished = false
     const finish = () => {
       if (finished) return
@@ -325,60 +220,26 @@ export const createView = (
       praise.textContent = '✓'
       overlayTimer = window.setTimeout(() => runDrills(message, done + 1), 900)
     }
-    /** Lets them do it, once a ghostly finger has shown them how. */
-    const present = (
-      {label, order, hint: words}: Lesson,
-      goal: string,
-      mount: (root: HTMLElement, emit: (value: string) => void, signal: AbortSignal) => void
-    ) => {
-      cell.append(el('h3', '', label), body)
-      praise.textContent = order
-      open(
-        ...(topics.length > 1
-          ? [el('p', 'pips', ...topics.map((_, i) => el('i', i < done ? 'done' : i === done ? 'now' : '')))]
-          : []),
-        el('div', 'screen', praise),
-        cell,
-        ...(words ? [el('p', 'hint', words)] : [])
-      )
-      drill = new AbortController()
-      const {signal} = drill
-      const over = new AbortController()
-      signal.addEventListener('abort', () => over.abort())
-      mount(body, value => {
-        if (value !== goal) return
-        over.abort()
-        finish()
-      }, signal)
-      trim()
-      demonstrate(topic, goal, body, (root, signal) =>
-        mount(root, value => value === goal && flash(root, 'good'), signal), over.signal)
-    }
-    const praise = el('p')
-
-    if (topic === 'keys') {
-      present(FEATURES[topic], 'done', (root, emit) => mountKey(root, () => emit('done')))
-    } else if (isGauge(topic)) {
-      present(FEATURES[topic], 'done', (root, emit) => {
-        const style = (Object.keys(GAUGE_TOPICS) as GaugeStyle[]).find(style => GAUGE_TOPICS[style] === topic)!
-        const name = {wheel: 'Squid Proximity', helm: 'Heading', throttle: 'Forward Velocity', valve: 'Hull Pressure'}[style]
-        const gauge = createGauge({name, style, low: 0.35, high: 0.75})
-        let value = 0.12
-        gauge.show(value)
-        const nudger = createNudger({name, style, at: value}, amount => {
-          if (finished) return
-          value = Math.min(1, Math.max(0, value + amount))
-          if (gauge.show(value).centred) emit('done')
-        })
-        root.append(gauge.element, nudger)
-      })
-    } else {
-      const {label, order} = KINDS[topic]
-      const dealt = deal(topic, 0, Math.random)
-      const goal = ask(topic, dealt, Math.random)
-      present({label, order: order(label, goal)}, goal, (root, emit, signal) =>
-        WIDGETS[topic](root, {...dealt, preview: true}, emit, signal))
-    }
+    open(
+      ...(topics.length > 1
+        ? [el('p', 'pips', ...topics.map((_, i) => el('i', i < done ? 'done' : i === done ? 'now' : '')))]
+        : []),
+      el('div', 'screen', praise),
+      cell,
+      ...(hint ? [el('p', 'hint', hint)] : [])
+    )
+    drill = new AbortController()
+    const {signal} = drill
+    const over = new AbortController()
+    signal.addEventListener('abort', () => over.abort())
+    mount(body, () => {
+      over.abort()
+      finish()
+      return true
+    }, signal)
+    trim()
+    // A ghostly finger shows them how, on a copy laid over the real one.
+    demonstrate(body, (root, signal) => mount(root, () => flash(root, 'good'), signal), over.signal)
   }
 
   const showIntro = (introMs: number) => {
@@ -400,6 +261,7 @@ export const createView = (
   /** Blows the panel to bits, floods what's left, then shows the wreck. */
   const showOver = (report: Report, voyage: Voyage) => {
     mounted.abort()
+    turning.abort()
     drill.abort()
     clearTimeout(overlayTimer)
     showGauge = null
@@ -531,7 +393,8 @@ export const createView = (
         order.classList.remove('good', 'bad')
         setOrder(`Turn keys with ${message.partner}!`, message.ms)
         order.classList.add('keyed')
-        mountKey(keySlot, () => send({t: 'key'}))
+        turning = new AbortController()
+        key.mount(keySlot, null, () => send({t: 'key'}), turning.signal)
         klaxon(0)
       } else if (message.t === 'desync') {
         orderText.textContent = 'Not together! 3… 2… 1…'
@@ -576,6 +439,7 @@ export const createView = (
       clearTimeout(noticeTimer)
       collapse?.abort()
       mounted.abort()
+      turning.abort()
       drill.abort()
       clearTimeout(overlayTimer)
       root.replaceChildren()

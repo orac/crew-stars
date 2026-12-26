@@ -1,6 +1,6 @@
 // Between levels, anyone who stood out gets a citation, deserved or otherwise.
 // At the bitter end, as many as possible get one, for the whole voyage.
-import {pick, shuffle, type Random} from './kinds.ts'
+import {pick, shuffle, type Random} from './random.ts'
 import type {Order} from './host.ts'
 
 export type Award = {title: string; who: string; why: string; ids: string[]}

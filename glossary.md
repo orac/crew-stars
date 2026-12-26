@@ -36,9 +36,11 @@ differ, or where it helps to know what to search for.
 - **Control**: one thing on a panel to operate, with a silly name of its own. Gauges,
   nudgers and dive keys aren't controls.
 - **Kind**: a type of control, such as `keypad` or `compass`. A panel's "Haunted
-  Kettle" is a control; `keypad` is its kind. Rules are in `src/game/kinds.ts`.
-- **Widget**: the part of a kind that players see and touch, in
-  `src/game/widgets.ts`.
+  Kettle" is a control; `keypad` is its kind.
+- **Widget**: anything that players operate: a kind of control, a gauge style
+  (whose nudger is what's operated) or the dive key. Each can be **mounted** on
+  the screen, and draws up its own **lesson**. They live in
+  `src/game/widgets/`, one to a file, with their rules.
 - **Actions**: the kind with buttons labelled with verbs, as in "DEFROST the
   Mainframe". Everyone always has one.
 - **Stateful**: said of a kind that stays where it's put, so an order for it must
@@ -57,11 +59,16 @@ differ, or where it helps to know what to search for.
 
 - **Gauge**: an instrument with a needle that drifts, and a safe zone to keep it in.
   One player, the **watcher**, can see it, and must shout to the one who can move it.
+- **Safe zone**: the stretch of a gauge where its needle belongs, from `low` to
+  `high` (a `Zone`, in `src/game/zone.ts`). Its **quality** is 1 in the middle, 0 at
+  the edges and negative outside, and the middle third is **full boost**.
 - **Nudger**: what moves a gauge, on another player's screen. That player is also
-  called the nudger.
+  called the nudger. Most say how far to move (`by`); one that **stays** where
+  it's put, the throttle, says where it now is (`to`).
 - **Gauge style**: what a gauge measures, and so what its nudger looks like: a thumb
   wheel (`wheel`), a yoke for a heading (`helm`), a lever for a velocity
-  (`throttle`) or a handwheel for a pressure (`valve`).
+  (`throttle`) or a handwheel for a pressure (`valve`). Its file also has its
+  gauges' names, what to shout, and its earliest level.
 - **Boost**: what a gauge does to progress. It's greatest with the needle in the
   middle of the safe zone, and turns negative outside it.
 - **Dive key** (`keys`): a key that briefly takes the place of two players' orders,
@@ -72,10 +79,13 @@ differ, or where it helps to know what to search for.
 - **Hint**, or **drill** in the code: the screen before a level where a player tries
   out something new to them. The level waits until everyone has finished. In the
   code, `hint` is only the line of text that a few drills have under them.
-- **Demo**: the ghostly hand that shows how to work the control in a drill, until the
-  player joins in (`src/game/demos.ts`).
-- **Topic**: anything that has a drill, which is either a kind or a **feature** (a
-  gauge style, or dive keys).
+- **Lesson**: all that the drill screen needs for one drill: what it's called,
+  the order, and how to mount it and tell when it's done.
+- **Demo**: the ghostly hand that shows how to work a widget in a drill, until the
+  player joins in. A mounted widget says which **strokes** to make (press that, or
+  follow this path), and `src/game/demos.ts` makes them.
+- **Topic**: anything that has a drill: a kind, a gauge style, or `keys`, for dive
+  keys.
 - **Learnt** and **practice**: which topics a player has done the drill for, and how
   many levels ago. Each player's panels are built from what they've learnt, and
   codes get longer with practice.

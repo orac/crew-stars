@@ -1,8 +1,10 @@
-import type {Deal, GaugeStyle, Kind, Topic} from './kinds.ts'
 import type {Award} from './awards.ts'
+import type {GaugeStyle, Kind, Topic} from './widgets/index.ts'
+import type {Deal} from './widgets/widget.ts'
+import type {Zone} from './zone.ts'
 
 export type Control = Deal & {id: string; kind: Kind; name: string}
-export type GaugeInfo = {id: string; name: string; style: GaugeStyle; low: number; high: number}
+export type GaugeInfo = Zone & {id: string; name: string; style: GaugeStyle}
 export type NudgerInfo = {
   id: string
   name: string
@@ -73,10 +75,17 @@ export type Pulse = {
   was: string | null
 }
 
+/**
+ * How a nudger moves its gauge: a lever that stays where it's put says where
+ * that now is, from 0 to 1, so that the host can't lose track of it; anything
+ * else says how far to move.
+ */
+export type Move = {by: number} | {to: number}
+
 /** Player → host. */
 export type Up =
   | {t: 'act'; control: string; value: string}
-  | {t: 'nudge'; gauge: string; amount: number}
+  | ({t: 'nudge'; gauge: string} & Move)
   | {t: 'key'}
   /** Finished this level's drills, and with the report on the last. */
   | {t: 'drilled'; level: number}

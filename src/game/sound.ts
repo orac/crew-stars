@@ -4,7 +4,8 @@ let muted = false
 export const setMuted = (value: boolean) => void (muted = value)
 
 // Browsers only allow sound after a touch, so wake up on every one until it takes.
-addEventListener('pointerdown', () => {
+// Widgets import this, and the tests load them in Node, where there's nothing to touch.
+globalThis.addEventListener?.('pointerdown', () => {
   context ??= new AudioContext()
   if (context.state !== 'running') void context.resume()
 })

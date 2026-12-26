@@ -1369,10 +1369,10 @@ svg .bug { font-size: 27px; }
   margin: 0 auto;
 }
 
-.drill .gauges-cell .body,
+.drill .wheel-cell .body,
 .drill .helm-cell .body,
 .drill .throttle-cell .body,
-.drill .valves-cell .body {
+.drill .valve-cell .body {
   flex-direction: column;
   justify-content: center;
 }
