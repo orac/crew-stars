@@ -26,6 +26,9 @@ say so there.
 
 You can also practise alone, or open several tabs on one computer.
 
+New to the code? [glossary.md](glossary.md) explains what it means by words like
+voyage, drill and nudger.
+
 ## Running it
 
 ```sh

@@ -1,0 +1,101 @@
+# Glossary
+
+What this project means by its own words. `Code names` are given where they
+differ, or where it helps to know what to search for.
+
+## The game
+
+- **Voyage**: one whole game, from the first level to the loss of the submarine.
+  There's no winning, only getting deeper. In the code, `Voyage` is one player's
+  summary of it, which they can share at the end.
+- **Dive**: setting off, either on a voyage or on its next level. The Dive button
+  in the room needs everybody to **hold** it together for three seconds
+  (`src/hold.ts`). With nobody else there, it says Practise.
+- **Depth**: how a level is presented to players, in fathoms. Level 6 is "1,000
+  fathoms". See `src/game/depths.ts`.
+- **Crew**: everyone in the room, or everyone in the current level.
+- **Hull**: the crew's shared health. Missed orders damage it, successes repair it
+  a little, and each level starts with it whole. At nothing, the voyage is over.
+- **Progress** (shown as "Dive"): how close the crew is to clearing the level.
+  Orders, gauges and dive keys all move it.
+
+## Orders and controls
+
+- **Order**: an instruction on one player's screen, such as "Turn the Moist
+  Trousers to 4". It's for them to shout, as the control is usually on someone
+  else's panel.
+- **Holder** and **owner**: the player whose screen shows an order, and the player
+  whose panel has the control for it. Now and then they're the same person.
+- **Panel**: the set of controls one player has for one level.
+- **Control**: one thing on a panel to operate, with a silly name of its own. Gauges,
+  nudgers and dive keys aren't controls.
+- **Kind**: a type of control, such as `keypad` or `compass`. A panel's "Haunted
+  Kettle" is a control; `keypad` is its kind. Rules are in `src/game/kinds.ts`.
+- **Widget**: the part of a kind that players see and touch, in
+  `src/game/widgets.ts`.
+- **Actions**: the kind with buttons labelled with verbs, as in "DEFROST the
+  Mainframe". Everyone always has one.
+- **Stateful**: said of a kind that stays where it's put, so an order for it must
+  ask for a change.
+- **Gradual**: said of a kind that reports steps along the way, so doing something
+  that wasn't asked for doesn't count as a stray.
+- **Wide**, **tall** and **roomy**: how much of a panel a kind needs. Wide is a whole
+  row, tall is two rows if there are three, and roomy means it's only dealt where
+  it can have those two rows.
+- **Stray**: operating a control in a way that no current order asks for. It does no
+  damage, but can win an unflattering award.
+
+## Jobs for two
+
+- **Gauge**: an instrument with a needle that drifts, and a safe zone to keep it in.
+  One player, the **watcher**, can see it, and must shout to the one who can move it.
+- **Nudger**: what moves a gauge, on another player's screen. That player is also
+  called the nudger.
+- **Gauge style**: what a gauge measures, and so what its nudger looks like: a thumb
+  wheel (`wheel`), a yoke for a heading (`helm`), a lever for a velocity
+  (`throttle`) or a handwheel for a pressure (`valve`).
+- **Boost**: what a gauge does to progress. It's greatest with the needle in the
+  middle of the safe zone, and turns negative outside it.
+- **Dive key** (`keys`): a key that briefly takes the place of two players' orders,
+  which they must turn at the same moment. Not a key on a keyboard or keypad.
+
+## Learning
+
+- **Hint**, or **drill** in the code: the screen before a level where a player tries
+  out something new to them. The level waits until everyone has finished. In the
+  code, `hint` is only the line of text that a few drills have under them.
+- **Demo**: the ghostly hand that shows how to work the control in a drill, until the
+  player joins in (`src/game/demos.ts`).
+- **Topic**: anything that has a drill, which is either a kind or a **feature** (a
+  gauge style, or dive keys).
+- **Learnt** and **practice**: which topics a player has done the drill for, and how
+  many levels ago. Each player's panels are built from what they've learnt, and
+  codes get longer with practice.
+- **Seasoned**: said of a player who has learnt enough to be given a gauge or dive
+  key as well as controls.
+
+## Awards
+
+- **Report**: how a level, or the whole voyage, went: its depth and awards.
+- **Citation**: an award given between levels, for that level.
+- **Honour**: an award given at the end, for the whole voyage. The screen calls them
+  "Posthumous honours".
+
+## Keeping phones together
+
+- **Host**: the player's phone that runs the rules for everyone. There's no server.
+- **The helm**: in a message such as "Ada has the helm!", being the host. Nothing to do
+  with the `helm` gauge style.
+- **Taking over**, or **migration** in the tests: another phone becoming the host,
+  because the last one left or went quiet.
+- **Copy**: the whole state of the game, sent by the host to every other phone about
+  once a second so that any of them could take over.
+- **Term**: a count of changes of host. Messages from an earlier term are ignored.
+- **Pulse**: what each phone tells the others about once a second: which term it's on,
+  and whether it can hear the host.
+- **Seat**: a player's place in a game, remembered by their phone so that they get
+  the same panel back after reloading the page.
+- **Mesh**: the layer that passes messages on through a third phone when two can't
+  connect directly (`src/mesh.ts`). It knows nothing about the game.
+- **Relay**: a public Nostr server that introduces phones to each other. It carries
+  nothing of the game itself. Not to be confused with the mesh passing messages on.
