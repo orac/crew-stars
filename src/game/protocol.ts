@@ -31,6 +31,17 @@ export type Panel = {
 /** On a level just cleared, or on the whole game. */
 export type Report = {level: number; awards: Award[]}
 
+/** One player's account of the whole game, to boast about. */
+export type Voyage = {
+  crew: number
+  level: number
+  /** How much hull was left after each level they cleared. */
+  hulls: number[]
+  shouted: number
+  handled: number
+  award: Pick<Award, 'title' | 'why'> | null
+}
+
 /** Host → player. */
 export type Down =
   /** A game is on; you'll join at the next level. */
@@ -55,7 +66,7 @@ export type Down =
   | {t: 'nice'; control: string}
   | {t: 'status'; hull: number; progress: number; goal: number; gauge: number | null; boost: number}
   /** The submarine is lost, and the game with it. */
-  | {t: 'over'; report: Report}
+  | {t: 'over'; report: Report; voyage: Voyage}
   | {t: 'waiting'; count: number}
 
 /**

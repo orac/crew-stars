@@ -1594,6 +1594,48 @@ svg .bug { font-size: 27px; }
   text-align: center;
 }
 
+.exits {
+  display: flex;
+  gap: 0.8rem;
+  width: 100%;
+}
+
+.exits .cap {
+  flex: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
+#install {
+  width: 100%;
+}
+
+#install-ios {
+  font-size: 1.15rem;
+  text-align: center;
+}
+
+#install-ios svg {
+  width: 1.5em;
+  height: 1.5em;
+  vertical-align: -0.35em;
+  fill: none;
+  stroke: #4aa8ff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+a.cap {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+
+.cap.sky {
+  --cap: #2f9bff;
+}
+
 #game .honours {
   margin-bottom: 0.6rem;
   color: #a9b8b4;

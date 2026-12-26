@@ -5,6 +5,7 @@ import {createHost, TUNING} from '../src/game/host.ts'
 import {DATES, GAUGE_TOPICS, KINDS, POINTS, SHAPES} from '../src/game/kinds.ts'
 import type {Down, Panel} from '../src/game/protocol.ts'
 import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
+import {blueskyLink, summarise} from '../src/game/share.ts'
 import {depthOf} from '../src/game/depths.ts'
 import {controlNames, objectNames} from '../src/game/words.ts'
 
@@ -681,4 +682,52 @@ test('the calendar has every day of the year, and only turns up where there is r
     }
   }
   assert.ok(seen > 5)
+})
+
+const graphemes = (text: string) => [...new Intl.Segmenter().segment(text)].length
+
+test('everyone gets their own account of the voyage, even after a change of host', () => {
+  let ends = 0
+  for (const migrate of [undefined, 20]) {
+    const {log} = play(['a', 'b', 'c'], 3, {react: level => (level < 4 ? 3 : null), nudge: true, migrate}, 9)
+    const overs = log.flatMap(({to, message}) => (message.t === 'over' ? [{to, ...message}] : []))
+    assert.equal(overs.length, 3)
+    for (const {to, voyage, report} of overs) {
+      ends++
+      assert.deepEqual([voyage.crew, voyage.level, voyage.hulls.length], [3, 4, 3])
+      assert.ok(voyage.hulls.every(hull => hull > 0 && hull <= 100) && voyage.shouted > 0 && voyage.handled > 0)
+      const own = report.awards.find(({who}) => who.split(' & ').includes(nameOf(to)))
+      assert.equal(voyage.award?.title, own?.title)
+    }
+  }
+  assert.equal(ends, 6)
+})
+
+test('a summary fits in a post, and gives nobody away', () => {
+  const url = 'https://orac.github.io/crew-stars/'
+  const voyage = {
+    crew: 4, level: 6, hulls: [100, 82, 61, 30, 9], shouted: 14, handled: 17,
+    award: {title: 'The Greased Eel', why: 'Once dealt with the Haunted Kettle in 0.8 seconds.'}
+  }
+  const text = summarise(voyage, url)
+  for (const part of ['Level 6', '1,000 fathoms', 'Crew of 4', '🟩🟩🟨🟧🟥💥', 'The Greased Eel', '0.8 seconds', url]) {
+    assert.ok(text.includes(part), part)
+  }
+  assert.equal(new URL(blueskyLink(text)).searchParams.get('text'), text)
+  assert.ok(!summarise({...voyage, crew: 1, award: null}, url).includes('shouted'))
+  // The longest there could be.
+  const long = summarise({
+    crew: 20, level: 99, hulls: Array(98).fill(100), shouted: 9999, handled: 9999,
+    award: {title: 'x'.repeat(50), why: 'y'.repeat(200)}
+  }, url)
+  assert.ok(graphemes(long) <= 300 && long.endsWith(url))
+
+  for (let seed = 0; seed < 10; seed++) {
+    const {log} = play(['a', 'b', 'c', 'd'], seed, {react: level => (level < 3 ? 3 : null)}, 9)
+    for (const {message} of log) {
+      if (message.t !== 'over') continue
+      const text = summarise(message.voyage, url)
+      assert.ok(graphemes(text) <= 300 && !text.includes('Name of'), text)
+    }
+  }
 })

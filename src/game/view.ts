@@ -1,8 +1,9 @@
 import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
+import {blueskyLink, summarise} from './share.ts'
 import {depthOf} from './depths.ts'
 import {GAUGE_TOPICS, KINDS, pick, type Feature, type GaugeStyle} from './kinds.ts'
-import type {Down, GaugeInfo, NudgerInfo, Report, Up} from './protocol.ts'
+import type {Down, GaugeInfo, NudgerInfo, Report, Up, Voyage} from './protocol.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
 import {mountHeading} from './heading.ts'
 import {mountHelm, mountKey, mountThrottle, mountThumbwheel, mountValve, WIDGETS} from './widgets.ts'
@@ -402,7 +403,7 @@ export const createView = (
   const COLLAPSE_MS = 4200
 
   /** Blows the panel to bits, floods what's left, then shows the wreck. */
-  const showOver = (report: Report) => {
+  const showOver = (report: Report, voyage: Voyage) => {
     mounted.abort()
     drill.abort()
     clearTimeout(overlayTimer)
@@ -491,17 +492,23 @@ export const createView = (
     later(COLLAPSE_MS - 1100, () => blast(panel, 1))
     later(COLLAPSE_MS, () => {
       beacon.classList.remove('on')
-      showWreck(report)
+      showWreck(report, voyage)
     })
     // The wreck fades in over the flood, so clear up afterwards.
     later(COLLAPSE_MS + 2000, () => collapse?.abort())
   }
 
-  const showWreck = (report: Report) => {
+  const showWreck = (report: Report, voyage: Voyage) => {
     const {name, metres} = depthOf(report.level)
     const button = el('button', 'cap bone', 'Back to the room')
     button.type = 'button'
     button.addEventListener('click', onClose)
+    // Bluesky shows it for editing first, and posts nothing by itself.
+    const share = el('a', 'cap sky', '🦋 Share')
+    share.setAttribute('aria-label', 'Share on Bluesky')
+    share.href = blueskyLink(summarise(voyage, location.origin + location.pathname))
+    share.target = '_blank'
+    share.rel = 'noopener'
     const scene = el('div', 'scene')
     mountWreck(scene)
     openOverlay(
@@ -510,7 +517,7 @@ export const createView = (
       el('h2', '', 'Lost with all hands'),
       el('p', 'epitaph', `Now a reef at ${name} (${metres}).${report.level === 1 ? ' Barely wet.' : ''}`),
       ...(report.awards.length ? [el('h3', 'honours', 'Posthumous honours'), ...plaques(report)] : []),
-      button,
+      el('div', 'exits', share, button),
       el('p', 'muted', `Room code: ${code}`)
     )
     // A lonely sonar ping, and no reply.
@@ -554,7 +561,7 @@ export const createView = (
         progressBar.style.width = percent(message.progress / message.goal)
         progressBar.classList.toggle('low', message.boost < 0)
         if (message.gauge !== null) showGauge?.(message.gauge)
-      } else if (message.t === 'over') showOver(message.report)
+      } else if (message.t === 'over') showOver(message.report, message.voyage)
       else if (message.t === 'waiting' && waiting && message.count) {
         waiting.textContent = `⏳ ${'👤'.repeat(message.count)}`
       }

@@ -20,6 +20,10 @@ a dive key that two players must turn together. Players try out what's new to
 them before the dive carries on, on the same screen that cites crew members who
 stood out, for better or worse.
 
+When the submarine is finally lost, each player can share a summary of the voyage on
+Bluesky. It has no names or room code in it, and nothing is posted until they
+say so there.
+
 You can also practise alone, or open several tabs on one computer.
 
 ## Running it
@@ -34,6 +38,16 @@ npm test         # game rules and networking
 Phones need the site over HTTPS; browsers withhold the required crypto APIs from
 plain `http://` LAN addresses. `localhost` is exempt, and each tab counts as a
 separate person, so several tabs on one computer make a crew.
+
+## As an app
+
+It can be installed, to run without any browser controls: with the Install button
+on Android and desktop Chrome, or on an iPhone with Share → Add to Home Screen.
+
+A service worker (`src/sw.js`, completed by `vite.config.ts`) keeps a copy for
+practising offline. It still fetches the latest page whenever it can, and an open
+app reloads when it's not in a room and there's a newer version, because phones with
+different versions can't play together.
 
 ## How phones connect
 

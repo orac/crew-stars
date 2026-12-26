@@ -3,7 +3,7 @@
 import {pick, shuffle, type Random} from './kinds.ts'
 import type {Order} from './host.ts'
 
-export type Award = {title: string; who: string; why: string}
+export type Award = {title: string; who: string; why: string; ids: string[]}
 
 type Tally = {done: number; missed: number; share: number; lastMissed: string; best: {name: string; seconds: number} | null}
 const newTally = (): Tally => ({done: 0, missed: 0, share: 0, lastMissed: '', best: null})
@@ -42,6 +42,11 @@ export const createRecord = (saved?: SavedRecord) => {
     people,
     gauges,
     keyPairs: keys,
+    /** How many orders someone shouted, and carried out, successfully. */
+    totals: (id: string) => ({
+      shouted: people.get(id)?.shouting.done ?? 0,
+      handled: people.get(id)?.pressing.done ?? 0
+    }),
     save: (): SavedRecord => ({
       people: [...people], gauges: [...gauges.values()], keyPairs: [...keys.values()]
     }),
@@ -166,7 +171,7 @@ export const giveAwards = (
   for (const {ids, award, why} of queue) {
     if (awards.length === MAX_AWARDS || ids.some(id => honoured.has(id))) continue
     ids.forEach(id => honoured.add(id))
-    awards.push({title: pick(TITLES[award], random), who: ids.map(nameOf).join(' & '), why})
+    awards.push({title: pick(TITLES[award], random), who: ids.map(nameOf).join(' & '), why, ids})
   }
   return awards
 }
@@ -251,7 +256,7 @@ export const giveHonours = (
     const top = nominees.sort((a, b) => b.score - a.score)[0]
     if (!top || top.ids.some(id => honoured.has(id))) continue
     top.ids.forEach(id => honoured.add(id))
-    awards.push({title: pick(HONOURS[award], random), who: top.ids.map(nameOf).join(' & '), why: top.why})
+    awards.push({title: pick(HONOURS[award], random), who: top.ids.map(nameOf).join(' & '), why: top.why, ids: top.ids})
   }
   return awards
 }

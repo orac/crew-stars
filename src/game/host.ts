@@ -102,6 +102,8 @@ export const createHost = (
   let introLeft = 0
   let statusIn = 0
   let hull = 100
+  /** What was left of it after each level so far. */
+  let hulls: number[] = []
   let progress = 0
   let goal = 0
   let boost = 0
@@ -432,7 +434,7 @@ export const createHost = (
 
   /** Everything another phone would need to carry on, as plain data. */
   const save = () => ({
-    phase, level, introLeft, hull, progress, goal, boost, keysIn, gauges, recent, lastReport,
+    phase, level, introLeft, hull, hulls, progress, goal, boost, keysIn, gauges, recent, lastReport,
     orders: [...orders.values()],
     keys, keyPair,
     present: [...present],
@@ -450,7 +452,7 @@ export const createHost = (
   const load = (saved: ReturnType<typeof save>) => {
     // A copy, as this would otherwise share objects with whoever saved it.
     const state: typeof saved = structuredClone(saved)
-    ;({phase, level, introLeft, hull, progress, goal, boost, keysIn, gauges, recent, lastReport, keys, keyPair} = state)
+    ;({phase, level, introLeft, hull, hulls, progress, goal, boost, keysIn, gauges, recent, lastReport, keys, keyPair} = state)
     present = new Set(state.present)
     panels = new Map(state.panels)
     nextOrderIn = new Map(state.nextOrderIn)
@@ -661,8 +663,20 @@ export const createHost = (
       if (phase === 'play') {
         if (hull <= 0) {
           phase = 'over'
-          broadcast({t: 'over', report: {level, awards: giveHonours(fullRecord, nameOf, random)}})
+          const awards = giveHonours(fullRecord, nameOf, random)
+          for (const player of present) {
+            const award = awards.find(({ids}) => ids.includes(player))
+            send(player, {
+              t: 'over',
+              report: {level, awards},
+              voyage: {
+                crew: panels.size, level, hulls, ...fullRecord.totals(player),
+                award: award ? {title: award.title, why: award.why} : null
+              }
+            })
+          }
         } else if (progress >= goal) {
+          hulls.push(Math.round(hull))
           lastReport = {level, awards: giveAwards(record, nameOf, random)}
           startLevel()
         }

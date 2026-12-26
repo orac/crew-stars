@@ -13,6 +13,7 @@ import {
 } from './net'
 import {createGame, type GameStatus} from './game/game'
 import {createHold} from './hold'
+import {setUpApp} from './app'
 
 const POLL_MS = 2000
 
@@ -29,6 +30,7 @@ const startButton = $<HTMLButtonElement>('start')
 
 type Session = {code: string; leave: () => Promise<void>}
 let session: Session | null = null
+const app = setUpApp(() => session === null && !entering)
 let entering = false
 // Trystero refuses to rejoin a room until the previous leave() has finished.
 let leaving: Promise<void> = Promise.resolve()
@@ -340,6 +342,7 @@ const leaveRoom = () => {
   codeInput.value = ''
   roomView.hidden = true
   home.hidden = false
+  void app.refresh()
 }
 
 // A room link fills in the code but still waits for an explicit "Join room".

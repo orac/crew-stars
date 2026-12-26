@@ -9,7 +9,8 @@ type Stroke = {button: Element} | {path: (Point & {hold?: number})[]}
 type Script = (root: HTMLElement, goal: string) => Iterable<Stroke>
 
 const arc = (x: number, y: number, radius: number, from: number, to: number) => {
-  const steps = Math.ceil(Math.abs(to - from) / 8)
+  // At least one, for when it's already there.
+  const steps = Math.max(1, Math.ceil(Math.abs(to - from) / 8))
   return Array.from({length: steps + 1}, (_, i) => {
     const angle = ((from + ((to - from) * i) / steps) * Math.PI) / 180
     return {x: x + radius * Math.sin(angle), y: y - radius * Math.cos(angle)}
