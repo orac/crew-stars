@@ -232,16 +232,66 @@ input.code {
 #qr {
   width: 6.8rem;
   align-self: center;
+  padding: 0;
   overflow: hidden;
   border: 2px solid #0a0a08;
   border-radius: 3px;
   background: #fff;
 }
 
-#qr svg {
+#qr svg,
+#big-qr svg {
   display: block;
   width: 100%;
   height: auto;
+}
+
+#big-qr {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 1rem;
+  border: 0;
+  background: #1d1e1a;
+  color: inherit;
+  text-align: center;
+}
+
+#big-qr[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+/* As big as fits with the words under it, or beside it if the phone's on its side. */
+#big-qr-image {
+  flex: none;
+  width: min(100%, 100dvh - 12rem);
+  overflow: hidden;
+  border-radius: 6px;
+  background: #fff;
+}
+
+#big-qr-code {
+  margin: 0 0 0.6rem;
+  padding: 0 1rem;
+  font-size: 5rem;
+  line-height: 1.1;
+}
+
+@media (orientation: landscape) {
+  #big-qr[open] {
+    flex-direction: row;
+    gap: 2rem;
+  }
+
+  #big-qr-image {
+    width: min(55%, 100dvh - 2rem);
+  }
 }
 
 #crew {

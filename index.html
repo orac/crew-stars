@@ -125,7 +125,7 @@
           <h2>Room code</h2>
           <div class="code-row">
             <p id="room-code" class="code readout"></p>
-            <div id="qr" role="img" aria-label="QR code linking to this room"></div>
+            <button id="qr" type="button" aria-label="Show the QR code bigger"></button>
           </div>
         </div>
 
@@ -154,6 +154,15 @@
     </main>
 
     <section id="game" hidden></section>
+
+    <!-- Fills the screen, for others to scan from across the table. A tap anywhere closes it. -->
+    <dialog id="big-qr" aria-label="QR code linking to this room">
+      <div id="big-qr-image" role="img" aria-label="QR code linking to this room"></div>
+      <div>
+        <p id="big-qr-code" class="code readout"></p>
+        <p>Tap anywhere to go back</p>
+      </div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

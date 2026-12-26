@@ -62,8 +62,12 @@ const renderQr = (url: string) => {
   const qr = qrcode(0, 'M')
   qr.addData(url)
   qr.make()
-  $('qr').innerHTML = qr.createSvgTag({scalable: true})
+  for (const id of ['qr', 'big-qr-image']) $(id).innerHTML = qr.createSvgTag({scalable: true})
 }
+
+const bigQr = $<HTMLDialogElement>('big-qr')
+$('qr').addEventListener('click', () => bigQr.showModal())
+bigQr.addEventListener('click', () => bigQr.close())
 
 const span = (className: string, text: string) => {
   const element = document.createElement('span')
@@ -146,6 +150,7 @@ const startSession = (connection: Connection, code: string): Session => {
       document.body.classList.toggle('playing', playing)
       gameView.hidden = !playing
       roomView.hidden = playing
+      if (playing) bigQr.close()
       if (playing) errorText.textContent = ''
       render()
     },
@@ -382,6 +387,7 @@ const enterRoom = async (code: string) => {
   history.replaceState(null, '', `#${code}`)
   $('room-code').textContent = code
   renderQr(roomUrl(code))
+  $('big-qr-code').textContent = code
   home.hidden = true
   roomView.hidden = false
   scrollTo(0, 0)
@@ -396,6 +402,7 @@ const leaveRoom = () => {
   history.replaceState(null, '', location.pathname + location.search)
   codeInput.value = ''
   roomView.hidden = true
+  bigQr.close()
   home.hidden = false
   void app.refresh()
 }
