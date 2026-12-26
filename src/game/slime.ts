@@ -121,6 +121,8 @@ export const wipe = (
   radius: number
 ) => {
   const context = canvas.getContext('2d')!
+  // Whatever's drawn next mustn't rub out as well.
+  context.save()
   context.lineCap = 'round'
   const streak = (width: number) => {
     context.lineWidth = width
@@ -135,6 +137,7 @@ export const wipe = (
   context.globalCompositeOperation = 'destination-out'
   context.strokeStyle = '#000'
   streak(radius * 2)
+  context.restore()
 }
 
 /** Lets the slime in `source` back in around one point. */

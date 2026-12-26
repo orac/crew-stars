@@ -4,8 +4,12 @@ import {tone} from '../sound.ts'
 import {canvas, drag, draw, idler} from './parts.ts'
 import {control, fixed} from './widget.ts'
 
+/** Once clean, how long it stays so, and then the longest any of it takes to start growing back, and to finish. */
+const [CLEAN_MS, WAIT_MS, REGROWTH_MS] = [1500, 5000, 3500]
+
 export const scrub = control({
   label: 'Porthole', level: 3, size: 'half', seconds: 16,
+  recovery: (CLEAN_MS + WAIT_MS + REGROWTH_MS) / 1000,
   hint: 'Rub away all the slime. It grows back!',
   options: fixed('CLEAN'),
   order: name => `Wipe the ${name}`,
@@ -54,7 +58,9 @@ export const scrub = control({
     /** Spots wiped since it was last clean, so that polishing clean glass doesn't count. */
     let wiped = 0
 
-    /** Creeps back in patches, a little at a time, whenever it's left alone. */
+    const isClean = () => spots.filter(isDirty).length <= ENOUGH
+
+    /** Creeps back in patches, a little at a time. */
     const GROW_MS = 80
     let growth = 0
     const grow = () => {
@@ -66,7 +72,7 @@ export const scrub = control({
         if (spot.grown === 1) continue
         spot.wait -= GROW_MS
         if (spot.wait > 0) continue
-        spot.grown = Math.min(1, spot.grown + GROW_MS / 3500)
+        spot.grown = Math.min(1, spot.grown + GROW_MS / REGROWTH_MS)
         creep(slime, splat, {x: spot.x * SCALE, y: spot.y * SCALE}, 13 * SCALE * spot.grown)
       }
       if (spots.every(({grown}) => grown === 1)) {
@@ -76,17 +82,22 @@ export const scrub = control({
       }
     }
     signal.addEventListener('abort', () => clearInterval(growth))
-    const regrow = idler(1500, signal, () => {
+    const regrow = idler(CLEAN_MS, signal, () => {
       clearInterval(growth)
       growth = window.setInterval(grow, GROW_MS)
     })
 
     let last: Point | null = null
+    /** Whether to start it growing again once they let go. */
+    let resume = false
     drag(svg, {
       down: at => {
         last = at
+        // It holds off while it's being wiped, but touching clean glass won't stop it.
+        if (isClean()) return
         clearInterval(growth)
         regrow.stop()
+        resume = true
       },
       move: at => {
         const from = last ?? at
@@ -102,19 +113,26 @@ export const scrub = control({
           for (const spot of spots) {
             if (!spot.grown || distance(spot, hand) > WIPER + 2) continue
             if (isDirty(spot)) wiped++
+            resume = true
             spot.grown = 0
-            spot.wait = 5000 * Math.random()
+            spot.wait = WAIT_MS * Math.random()
           }
         }
-        if (wiped > ENOUGH && spots.filter(isDirty).length <= ENOUGH) {
+        if (wiped > ENOUGH && isClean()) {
           wiped = 0
-          for (const spot of spots) if (spot.grown) Object.assign(spot, {grown: 0, wait: 5000 * Math.random()})
+          for (const spot of spots) if (spot.grown) Object.assign(spot, {grown: 0, wait: WAIT_MS * Math.random()})
           slime.classList.add('clean')
           tone(1200, 0.2)
+          resume = false
+          clearInterval(growth)
+          regrow.restart()
           emit('CLEAN')
         }
       },
-      up: () => regrow.restart()
+      up: () => {
+        if (resume) regrow.restart()
+        resume = false
+      }
     })
     return {
       *demo() {

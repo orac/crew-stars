@@ -151,7 +151,7 @@ export const createHost = (
     for (const allowRecent of [false, true]) {
       for (const owner of owners) {
         const choices = owner.panel.controls
-          .filter(({id}) => !busy.has(id) && (allowRecent || !level.recent.includes(id)))
+          .filter(({id}) => !busy.has(id) && !level.recovering[id] && (allowRecent || !level.recent.includes(id)))
         if (!choices.length) continue
 
         const control = pick(choices, random)
@@ -388,7 +388,8 @@ export const createHost = (
       } else if (message.t === 'act' && (level.phase === 'play' || level.phase === 'intro')) {
         const control = panel.controls.find(({id}) => id === message.control)
         if (!control) return
-        const {stateful, change} = CONTROLS[control.kind]
+        const {stateful, change, recovery} = CONTROLS[control.kind]
+        if (recovery) level.recovering[control.id] = recovery
         if (stateful || change) {
           if (!control.options.includes(message.value)) return
           const state = change ? change(control.state, message.value) : message.value
@@ -421,6 +422,9 @@ export const createHost = (
         if (abandonedFor >= TUNING.abandonedAfter) return startLevel({...game, lastReport: null}, level.number)
       } else {
         abandonedFor = 0
+        for (const [id, left] of Object.entries(level.recovering)) {
+          level.recovering[id] = Math.max(0, left - dt)
+        }
 
         if (level.phase === 'drill') {
           if (!waitingFor().length) {

@@ -9,6 +9,7 @@ import {SHAPES} from '../src/game/widgets/trace.ts'
 import {ask, cellsFor, deal, secondsFor} from '../src/game/widgets/widget.ts'
 import type {Control, Down, Move, NudgerInfo, Panel} from '../src/game/protocol.ts'
 import {createIcons, ICONS} from '../src/game/icons.ts'
+import {wipe} from '../src/game/slime.ts'
 import {createRope} from '../src/game/rope.ts'
 import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
 import {blueskyLink, summarise} from '../src/game/share.ts'
@@ -251,6 +252,49 @@ test('dive keys work together, and only together', () => {
     if (message.t === 'result' || message.t === 'level') occupied.delete(to)
     if (message.t === 'order') assert.ok(!occupied.has(to))
   }
+})
+
+test('nobody is asked to wipe a porthole before its slime is back, even if it was wiped for fun', () => {
+  const kind = CONTROLS.scrub
+  let asked = 0
+  for (let seed = 0; seed < 80; seed++) {
+    const portholes = new Map<string, {owner: string; name: string; wiped: number}>()
+    let now = 0
+    const host = createHost((to, message) => {
+      if (message.t === 'level') {
+        for (const {id, kind, name} of message.panel.controls) if (kind === 'scrub') portholes.set(id, {owner: to, name, wiped: -Infinity})
+      } else if (message.t === 'order') {
+        for (const {name, wiped} of portholes.values()) {
+          if (kind.order(name, 'CLEAN') !== message.text) continue
+          asked++
+          assert.ok(now - wiped >= kind.recovery! - 0.2, `asked ${now - wiped} s after`)
+        }
+      }
+    }, nameOf, seeded(seed))
+    host.setPresent(['a', 'b'])
+    host.start(9)
+    for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 9})
+    for (; now < 90 && !host.isOver(); now += 0.1) {
+      host.tick(0.1)
+      // Wiped now and then, asked for or not.
+      for (const [id, porthole] of portholes) {
+        if (now - porthole.wiped < 14) continue
+        porthole.wiped = now
+        host.receive(porthole.owner, {t: 'act', control: id, value: 'CLEAN'})
+      }
+    }
+  }
+  assert.ok(asked > 5, `${asked} orders`)
+})
+
+test('wiping slime leaves the canvas ready to have more painted on it', () => {
+  const stack: string[] = []
+  const context = {
+    globalCompositeOperation: 'source-over', beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    save() { stack.push(this.globalCompositeOperation) }, restore() { this.globalCompositeOperation = stack.pop()! }
+  }
+  wipe({getContext: () => context} as unknown as HTMLCanvasElement, {x: 0, y: 0}, {x: 9, y: 9}, 5)
+  assert.equal(context.globalCompositeOperation, 'source-over')
 })
 
 test('each player learns one new thing a level, or two at first, once, and only for what they have', () => {

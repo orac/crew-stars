@@ -86,6 +86,8 @@ export type Rules = {
    * `value` makes its state, or null if it can't be done. It starts out empty.
    */
   change?: (state: string, value: string) => string | null
+  /** Seconds after it's been worked before it's fit to be asked for again. */
+  recovery?: number
   /** Reports steps along the way (each key of a tune, say), so extras aren't mistakes. */
   gradual?: boolean
   /** Draws up a control's options: see `Deal`. */

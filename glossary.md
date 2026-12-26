@@ -62,6 +62,8 @@ differ, or where it helps to know what to search for.
 - **Stateful**: said of a kind that stays where it's put, so an order for it must
   ask for a change. A patch bay remembers more than that, every cable in it, so it
   has its own rule for what an order would `change`.
+- **Recovery**: how long after it's been worked a kind needs before anyone's asked for
+  it again, as when a porthole's slime has to grow back.
 - **Gradual**: said of a kind that reports steps along the way, so doing something
   that wasn't asked for doesn't count as a stray.
 - **Size**: how much of a panel a kind takes: `half` a row, a whole `row`, or a

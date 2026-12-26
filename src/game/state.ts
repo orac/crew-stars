@@ -92,6 +92,8 @@ export type Level = {
   /** How many orders have been given. */
   given: number
   recent: string[]
+  /** Seconds until each control that needs to recover can be asked for again, by its ID. */
+  recovering: Record<string, number>
   gauges: Gauge[]
   keys: Keys | null
   keysIn: number

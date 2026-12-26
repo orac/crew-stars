@@ -180,6 +180,7 @@ export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: n
     boost: 0,
     given: 0,
     recent: [],
+    recovering: {},
     gauges,
     keys: null,
     keysIn: 6,
