@@ -167,10 +167,10 @@ const startSession = (connection: Connection, code: string): Session => {
 
   const reconnector = createReconnector(connection, () => render())
 
-  /** What this phone sounds like while its button's held. */
+  /** What this phone sounds like while its button's held, unless something's wrong. */
   let note: ReturnType<typeof drone> = null
   const sing = () => {
-    if (hold.isHolding(self)) {
+    if (hold.isHolding(self) && !isStuck(hold.readiness())) {
       const pitch = pitchFor(self, [self, ...mesh.peers()])
       if (note) note.tune(pitch)
       else note = drone(pitch)

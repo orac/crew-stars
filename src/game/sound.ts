@@ -1,29 +1,84 @@
 let context: AudioContext | null = null
 let muted = false
-const createContext = () => {
-  // iPhones treat a page's sounds as background noise, and drop them when the phone's
-  // set to silent, unless they're said to matter. Only Safari has this.
-  const {audioSession} = navigator as {audioSession?: {type: string}}
-  if (audioSession) audioSession.type = 'playback'
-  return new AudioContext()
-}
-
 /**
  * For demonstrations, as a roomful of them would be a racket. Sounds already
  * playing carry on, as they're real.
  */
 export const setMuted = (value: boolean) => void (muted = value)
 
+/** Half a second of nothing, as a WAV file. */
+const silentFile = () => {
+  const [RATE, LENGTH, HEADER] = [8000, 4000, 44]
+  const bytes = new Uint8Array(HEADER + LENGTH).fill(128)
+  const view = new DataView(bytes.buffer)
+  const write = (at: number, text: string) => [...text].forEach((char, i) => view.setUint8(at + i, char.charCodeAt(0)))
+  write(0, 'RIFF')
+  view.setUint32(4, HEADER - 8 + LENGTH, true)
+  write(8, 'WAVEfmt ')
+  view.setUint32(16, 16, true)
+  // Uncompressed, in mono, with one byte to a sample.
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, RATE, true)
+  view.setUint32(28, RATE, true)
+  view.setUint16(32, 1, true)
+  view.setUint16(34, 8, true)
+  write(36, 'data')
+  view.setUint32(40, LENGTH, true)
+  return `data:audio/wav;base64,${btoa(String.fromCharCode(...bytes))}`
+}
+
+/**
+ * iPhones drop a page's sounds when they're set to silent, but not its videos'. While
+ * something like a video is playing, the rest is treated the same, so play silence.
+ */
+let silence: HTMLAudioElement | null = null
+const keepAudible = () => {
+  if (!navigator.vendor?.startsWith('Apple') || !navigator.maxTouchPoints) return
+  // Newer ones can simply be told, but it's not always enough.
+  const {audioSession} = navigator as {audioSession?: {type: string}}
+  if (audioSession) audioSession.type = 'playback'
+  if (!silence) {
+    silence = new Audio(silentFile())
+    silence.loop = true
+    // It's nothing to offer to play on the television.
+    silence.setAttribute('x-webkit-airplay', 'deny')
+    silence.disableRemotePlayback = true
+    // Nor to go on with once they've gone elsewhere.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) silence?.pause()
+    })
+  }
+  if (silence.paused) silence.play().catch(() => {})
+}
+
+/** How long to give a context to wake up before giving up on it. */
+const WAKE_MS = 1000
+let askedAt = 0
+/** Only for when the browser would allow it, as asking at any other time can leave a context stuck. */
+const wake = () => {
+  if (typeof AudioContext === 'undefined') return
+  keepAudible()
+  if (context?.state === 'running') return
+  const now = performance.now()
+  if (context && now - askedAt > WAKE_MS) {
+    // It's been asked already and never woke, or has been stopped by a phone call or the like.
+    context.close().catch(() => {})
+    context = null
+  }
+  if (!context) {
+    context = new AudioContext()
+    askedAt = now
+  }
+  context.resume().catch(() => {})
+}
+
 // Browsers only allow sound after a touch, so wake up on every one until it takes.
-// Safari on phones counts only the end of it, and not always as a pointer event, so
-// listen for everything that any of them might mean. Capturing comes first, so that a sound which the
-// touch itself sets off has a context to be made in.
+// The start of a touch isn't enough for Safari, but the start of a click is. Capturing comes
+// first, so that a sound which the touch itself sets off has a context to be made in.
 // Widgets import this, and the tests load them in Node, where there's nothing to touch.
-for (const type of ['pointerdown', 'mousedown', 'pointerup', 'touchend', 'click', 'keydown']) {
-  globalThis.addEventListener?.(type, () => {
-    context ??= createContext()
-    if (context.state !== 'running') context.resume().catch(() => {})
-  }, {capture: true})
+for (const type of ['mousedown', 'pointerup', 'touchend', 'click', 'keydown']) {
+  globalThis.addEventListener?.(type, wake, {capture: true})
 }
 
 /** Builds a sound to start `delay` seconds from now, if there's anyone to hear it. */
@@ -104,14 +159,16 @@ const ATTACK_SECONDS = 0.7
 export const drone = (frequency: number) => {
   // Even if it has yet to wake up, in which case this is heard once it does.
   if (!context) return null
-  const {currentTime: start} = context
+  // It may have been replaced by the time this stops.
+  const mine = context
+  const {currentTime: start} = mine
   // The swell and the fade have an amplifier each, as nothing can cut a curve short.
   const level = amplifier(0.16, start)
   const swell = amplifier(0, start, level)
   swell.gain.setValueCurveAtTime(ATTACK, start, ATTACK_SECONDS)
   // An octave above as well, as phones' speakers make little of low notes.
   const oscillators = [1, 2].map(multiple => {
-    const oscillator = context!.createOscillator()
+    const oscillator = mine.createOscillator()
     oscillator.type = multiple === 1 ? 'triangle' : 'sine'
     oscillator.frequency.value = frequency * multiple
     oscillator.connect(multiple === 1 ? swell : amplifier(0.3, start, swell))
@@ -124,11 +181,11 @@ export const drone = (frequency: number) => {
       if (to === frequency) return
       frequency = to
       for (const {oscillator, multiple} of oscillators) {
-        oscillator.frequency.setTargetAtTime(to * multiple, context!.currentTime, 0.04)
+        oscillator.frequency.setTargetAtTime(to * multiple, mine.currentTime, 0.04)
       }
     },
     stop() {
-      const now = context!.currentTime
+      const now = mine.currentTime
       level.gain.setTargetAtTime(0, now, 0.05)
       for (const {oscillator} of oscillators) oscillator.stop(now + 0.4)
     }
