@@ -1,3 +1,4 @@
+import {createStage} from '../gfx/stage.ts'
 import {listNames} from '../readiness.ts'
 import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
@@ -48,6 +49,7 @@ export const createView = (
   notice.hidden = true
   const overlay = el('div', 'overlay')
   const beacon = el('div', 'beacon')
+  const stage = createStage(root)
   root.replaceChildren(
     el(
       'header', '',
@@ -55,7 +57,7 @@ export const createView = (
       el('div', 'bar progress', el('span', '', 'Dive'), el('div', 'track', progressBar)),
       quit
     ),
-    order, instruments, deck, lost, away, notice, beacon, overlay
+    order, instruments, deck, lost, away, notice, beacon, overlay, stage.canvas
   )
 
   let cells = new Map<string, HTMLElement>()
@@ -124,7 +126,8 @@ export const createView = (
         body,
         control,
         value => send({t: 'act', control: control.id, value}),
-        signal
+        signal,
+        stage
       )
     panel.replaceChildren(
       ...inside.map(control => {
@@ -171,7 +174,7 @@ export const createView = (
     }
     if (nudger) {
       instruments.append(createNudger(
-        GAUGES[nudger.style], nudger, move => send({t: 'nudge', gauge: nudger.id, ...move}), signal
+        GAUGES[nudger.style], nudger, move => send({t: 'nudge', gauge: nudger.id, ...move}), signal, stage
       ).element)
     }
 
@@ -263,10 +266,10 @@ export const createView = (
       over.abort()
       finish()
       return true
-    }, signal)
+    }, signal, stage)
     trim()
     // A ghostly finger shows them how, on a copy laid over the real one.
-    demonstrate(body, (root, signal) => mount(root, () => flash(root, 'good'), signal), over.signal)
+    demonstrate(body, (root, signal) => mount(root, () => flash(root, 'good'), signal, stage), over.signal)
   }
 
   const showIntro = (introMs: number) => {
@@ -422,7 +425,7 @@ export const createView = (
         setOrder(`Turn keys with ${message.partner}!`, message.ms)
         order.classList.add('keyed')
         turning = new AbortController()
-        key.mount(keySlot, null, () => send({t: 'key'}), turning.signal)
+        key.mount(keySlot, null, () => send({t: 'key'}), turning.signal, stage)
         klaxon(0)
       } else if (message.t === 'desync') {
         orderText.textContent = 'Not together! 3… 2… 1…'
@@ -468,6 +471,7 @@ export const createView = (
     },
     destroy() {
       clearTimeout(noticeTimer)
+      stage.destroy()
       collapse?.abort()
       mounted.abort()
       turning.abort()

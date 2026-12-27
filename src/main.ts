@@ -15,6 +15,7 @@ import {createGame, type GameStatus} from './game/game'
 import {pick} from './game/random'
 import {drone} from './game/sound'
 import {createHold} from './hold'
+import {setUpMotion} from './motion'
 import {setUpApp} from './app'
 import {pitchFor} from './chord'
 import {announce, isBehind, isStuck, listNames, type Stranger} from './readiness'
@@ -37,6 +38,7 @@ const startButton = $<HTMLButtonElement>('start')
 
 type Session = {code: string; leave: () => Promise<void>}
 let session: Session | null = null
+setUpMotion($<HTMLButtonElement>('motion'), $('motion-refused'))
 const app = setUpApp(() => session === null && !entering)
 let entering = false
 // Trystero refuses to rejoin a room until the previous leave() has finished.

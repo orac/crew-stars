@@ -1450,6 +1450,17 @@ svg .bug { font-size: 27px; }
   visibility: hidden;
 }
 
+/* Every control's 3D parts, seen from one place. */
+.stage {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+}
+
 /* Fire, then water. */
 .blast {
   position: absolute;
@@ -1619,7 +1630,7 @@ svg .bug { font-size: 27px; }
 }
 
 .hand {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   z-index: 2;
@@ -1810,7 +1821,8 @@ svg .bug { font-size: 27px; }
   white-space: nowrap;
 }
 
-#install {
+#install,
+#motion {
   width: 100%;
 }
 

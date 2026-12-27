@@ -121,6 +121,14 @@ address before making or joining a room.
 - **Icons:** `src/game/icons.ts`, for anything labelled without words. A widget's
   `options` can take some, and none repeats within a level.
 - **Materials** (chrome, brass, bakelite…): gradients in `index.html`.
+- **3D:** [three.js](https://threejs.org). A widget's `mount` is given a stage
+  (`src/gfx/stage.ts`), where it can put meshes over one of its drawings. There's
+  one scene and one camera for the whole screen, so everything shares a point of
+  view.
+- **Shaders:** `createSurface` (`src/gfx/surface.ts`) paints a canvas anywhere
+  in the page with a fragment shader.
+- **Tilting:** `src/motion.ts` says how far the phone's been tipped, to light
+  things by. iPhones have to be asked, which the room screen offers to do.
 
 ## Deployment
 

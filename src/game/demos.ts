@@ -40,7 +40,9 @@ export const demonstrate = (
     const hand = document.createElement('div')
     hand.className = 'hand'
     hand.innerHTML = HAND
-    cell.append(copy, hand)
+    cell.append(copy)
+    // Outside the cell, so that it can be over the 3D parts too.
+    ;(cell.closest('#game') ?? cell).append(hand)
     cell.classList.add('showing')
     setMuted(true)
     run.signal.addEventListener('abort', () => {
@@ -58,8 +60,7 @@ export const demonstrate = (
     let at: Point | null = null
     const put = (point: Point) => {
       at = point
-      const box = cell.getBoundingClientRect()
-      hand.style.transform = `translate(${point.x - box.left}px, ${point.y - box.top}px)`
+      hand.style.transform = `translate(${point.x}px, ${point.y}px)`
     }
     /** Glides there, telling whatever is held about each step of the way. */
     const glide = async (to: Point, speed: number, moved?: (point: Point) => void) => {
