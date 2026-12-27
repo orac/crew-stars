@@ -1840,6 +1840,10 @@ svg .bug { font-size: 27px; }
   width: 100%;
 }
 
+#motion {
+  margin-bottom: 0.9rem;
+}
+
 #install-ios {
   font-size: 1.15rem;
   text-align: center;
