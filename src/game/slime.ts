@@ -153,14 +153,19 @@ export const wipe = (film: Film, from: Point, to: Point, radius: number) => {
 export const creep = (film: Film, source: Film, {x, y}: Point, radius: number, full: number) => {
   const {width, height, thick, smear} = film
   const reach = radius * 1.2
+  // The furthest that the outline below ever gets.
+  const furthest = (radius * 1.06) ** 2
   for (let py = Math.max(0, Math.floor(y - reach)); py <= Math.min(height - 1, y + reach); py++) {
     for (let px = Math.max(0, Math.floor(x - reach)); px <= Math.min(width - 1, x + reach); px++) {
+      const i = py * width + px
+      // Most of it is soon as deep as it'll get, and the sums below aren't cheap.
+      if ((px - x) ** 2 + (py - y) ** 2 >= furthest) continue
+      if (source.thick[i] * full <= thick[i] && smear[i] < 0.01) continue
       // A lumpy outline, the same each time for any one point.
       const angle = Math.atan2(py - y, px - x)
       const edge = radius * (0.88 + 0.12 * Math.sin(3 * angle + x) + 0.06 * Math.sin(5 * angle + y))
       const inside = Math.min(1, (edge - Math.hypot(px - x, py - y)) / (radius * 0.35 + 1))
       if (inside <= 0) continue
-      const i = py * width + px
       thick[i] = Math.max(thick[i], source.thick[i] * full * Math.sqrt(inside))
       smear[i] *= 1 - inside * full
     }
@@ -169,12 +174,13 @@ export const creep = (film: Film, source: Film, {x, y}: Point, radius: number, f
 
 /**
  * The slime, and the shadow it casts. `uFilm` holds `thick` and `smear`, and
- * `uBubbles` what's drawn behind the glass, which the slime bends. All in the
+ * `uBubbles` what's drawn behind the glass, which the slime bends. It holds
+ * still unless it's redrawn, so as to be easy on the battery. All in the
  * porthole's own coordinates, 120 by 72 with y down, unless it says otherwise.
  */
 export const SLIME_SHADER = `
 uniform sampler2D uFilm;
-uniform vec3 uBubbles[24];
+uniform sampler2D uBubbles;
 
 const vec2 SIZE = vec2(120.0, 72.0);
 
@@ -190,9 +196,9 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
-/* It's never quite still: it heaves a little, and sags. */
+/* Sagged and heaved out of shape. */
 vec2 ooze(vec2 q) {
-  return q + 1.5 * vec2(noise(q * 0.21 + vec2(0.0, uTime * 0.13)), noise(q * 0.21 + vec2(7.3, -uTime * 0.17))) - 0.75
+  return q + 1.5 * vec2(noise(q * 0.21), noise(q * 0.21 + vec2(7.3, 0.0))) - 0.75
     + 0.8 * (vec2(noise(q * 0.7), noise(q * 0.7 + 3.1)) - 0.5);
 }
 
@@ -208,7 +214,7 @@ float depth(vec2 q) {
 /* How high it stands: the depth, with lumps in wherever there's enough of it. */
 float relief(vec2 q) {
   float h = depth(q);
-  float lumps = noise(q * 0.17 + vec2(0.0, -uTime * 0.09)) * 0.3 + noise(q * 0.45 + 11.0) * 0.06;
+  float lumps = noise(q * 0.17) * 0.3 + noise(q * 0.45 + 11.0) * 0.06;
   return min(h, 1.0) + 0.3 * max(h - 1.0, 0.0) + lumps * smoothstep(0.1, 0.7, h);
 }
 
@@ -228,11 +234,7 @@ vec3 behind(vec2 q) {
   vec2 corner = abs(q - vec2(60.0, 36.0)) - (vec2(53.0, 29.0) - 11.0);
   float outside = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - 11.0;
   vec3 sea = mix(vec3(0.106, 0.498, 0.627), vec3(0.024, 0.125, 0.247), clamp((q.y - 7.0) / 58.0, 0.0, 1.0));
-  for (int i = 0; i < 24; i++) {
-    float away = distance(q, uBubbles[i].xy) - uBubbles[i].z;
-    float mark = 0.3 * (1.0 - smoothstep(-0.2, 0.2, away)) + 0.3 * (1.0 - smoothstep(0.1, 0.4, abs(away)));
-    sea = mix(sea, vec3(0.875, 0.973, 1.0), mark);
-  }
+  sea = mix(sea, vec3(0.875, 0.973, 1.0), texture2D(uBubbles, q / SIZE).r);
   float along = (q.x / SIZE.x + q.y / SIZE.y) * 0.5;
   vec3 brass = mix(vec3(0.97, 0.89, 0.63), vec3(0.73, 0.54, 0.21), clamp(along / 0.45, 0.0, 1.0));
   brass = mix(brass, vec3(0.54, 0.38, 0.13), clamp((along - 0.45) / 0.15, 0.0, 1.0));
@@ -246,9 +248,8 @@ void main() {
   float thick = depth(at);
   float cover = smoothstep(0.09, 0.17, thick);
 
-  // The lamp stays put as the phone turns. Without one to turn, it drifts a bit.
-  vec2 sway = 0.07 * vec2(sin(uTime * 0.7), cos(uTime * 0.53));
-  vec3 lamp = normalize(vec3(-0.5 - 1.1 * uTilt.x + sway.x, 0.6 - 1.1 * uTilt.y + sway.y, 0.65));
+  // The lamp stays put as the phone turns.
+  vec3 lamp = normalize(vec3(-0.5 - 1.1 * uTilt.x, 0.6 - 1.1 * uTilt.y, 0.65));
 
   vec4 under = vec4(0.0);
   if (cover < 1.0) {
@@ -280,7 +281,7 @@ void main() {
     relief(at + vec2(STEP, 0.0)) - relief(at - vec2(STEP, 0.0)),
     relief(at - vec2(0.0, STEP)) - relief(at + vec2(0.0, STEP))
   ) / (2.0 * STEP);
-  vec3 bubble = trapped(at + vec2(0.0, -uTime * 0.25));
+  vec3 bubble = trapped(at);
   float inBubble = bubble.z * smoothstep(0.35, 0.8, thick);
   vec3 normal = normalize(vec3(-slope * 4.6 + vec2(bubble.x, -bubble.y) * inBubble * 0.8, 1.0));
 
@@ -304,7 +305,7 @@ void main() {
   float facing = max(0.0, dot(normal, halfway));
   float gloss = 0.95 * pow(facing, 140.0) + 0.16 * pow(facing, 18.0);
   vec3 mirrored = reflect(vec3(0.0, 0.0, -1.0), normal);
-  vec2 sky = mirrored.xy + 0.6 * uTilt + sway * 0.5;
+  vec2 sky = mirrored.xy + 0.6 * uTilt;
   float window = smoothstep(0.2, 0.0, abs(sky.x + 0.42)) * smoothstep(0.4, 0.15, abs(sky.y - 0.4))
     + 0.6 * smoothstep(0.14, 0.0, abs(sky.x - 0.55)) * smoothstep(0.35, 0.1, abs(sky.y + 0.45));
   float fresnel = pow(1.0 - normal.z, 2.0);

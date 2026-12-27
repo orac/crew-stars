@@ -124,7 +124,7 @@ address before making or joining a room.
 - **3D:** [three.js](https://threejs.org). A widget's `mount` is given a stage
   (`src/gfx/stage.ts`), where it can put meshes over one of its drawings. There's
   one scene and one camera for the whole screen, so everything shares a point of
-  view.
+  view. [models.md](models.md) lists the models wanted.
 - **Shaders:** `createSurface` (`src/gfx/surface.ts`) paints a canvas anywhere
   in the page with a fragment shader.
 - **Tilting:** `src/motion.ts` says how far the phone's been tipped, to light

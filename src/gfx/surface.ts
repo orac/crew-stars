@@ -16,6 +16,10 @@ export type SurfaceOptions = {
   uniforms?: Record<string, IUniform>
   /** Redraw every frame. Otherwise only on `changed`, resizing, or tilting. */
   animate?: boolean
+  /** The most device pixels to each CSS one, for what's soft enough to do with fewer. */
+  sharpness?: number
+  /** Called before a redraw, to do what's only worth doing once a frame. */
+  prepare?: () => void
 }
 
 export type Surface = {
@@ -31,7 +35,10 @@ type Painting = {
   material: ShaderMaterial
   animate: boolean
   dirty: boolean
-  tilted: string
+  sharpness: number
+  prepare?: () => void
+  /** How it was tilted, and when, last time it was drawn. */
+  drawn: {x: number; y: number; time: number}
 }
 
 const VERTEX = `
@@ -43,6 +50,11 @@ void main() {
 
 /** Beyond this, the extra pixels cost more than they show. */
 const SHARPEST = 2
+/**
+ * A hand is never quite still, so a redraw for tilting alone waits for a change
+ * that would show, and then no more than 30 times a second.
+ */
+const [TILT_STEP, TILT_MS] = [0.025, 1000 / 30]
 
 const paintings = new Set<Painting>()
 const scene = new Scene()
@@ -55,15 +67,17 @@ let frame = 0
 
 const paint = (painting: Painting, time: number) => {
   const {canvas, material} = painting
-  const scale = Math.min(SHARPEST, devicePixelRatio)
+  const scale = Math.min(painting.sharpness, devicePixelRatio)
   const [width, height] = [Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale)]
   if (!width || !height) return
-  const tilted = `${tilt.x.toFixed(3)} ${tilt.y.toFixed(3)}`
+  const {drawn} = painting
+  const tilted = time - drawn.time >= TILT_MS && Math.hypot(tilt.x - drawn.x, tilt.y - drawn.y) >= TILT_STEP
   const resized = canvas.width !== width || canvas.height !== height
-  if (!painting.animate && !painting.dirty && !resized && painting.tilted === tilted) return
+  if (!painting.animate && !painting.dirty && !resized && !tilted) return
   if (resized) Object.assign(canvas, {width, height})
   painting.dirty = false
-  painting.tilted = tilted
+  painting.drawn = {x: tilt.x, y: tilt.y, time}
+  painting.prepare?.()
 
   renderer ??= new WebGLRenderer({alpha: true, premultipliedAlpha: true})
   const gl = renderer.domElement
@@ -115,7 +129,10 @@ export const createSurface = (canvas: HTMLCanvasElement, options: SurfaceOptions
     transparent: true,
     premultipliedAlpha: true
   })
-  const painting: Painting = {canvas, material, animate: !!options.animate, dirty: true, tilted: ''}
+  const painting: Painting = {
+    canvas, material, animate: !!options.animate, dirty: true,
+    sharpness: options.sharpness ?? SHARPEST, prepare: options.prepare, drawn: {x: 0, y: 0, time: 0}
+  }
   paintings.add(painting)
   frame ||= requestAnimationFrame(tick)
   return {

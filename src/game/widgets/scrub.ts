@@ -1,4 +1,4 @@
-import {DataTexture, DataUtils, HalfFloatType, LinearFilter, RGFormat, Vector3} from 'three'
+import {CanvasTexture, DataTexture, DataUtils, HalfFloatType, LinearFilter, RGFormat} from 'three'
 import {createSurface} from '../../gfx/surface.ts'
 import {distance, walk, type Point} from '../geometry.ts'
 import {blankFilm, creep, paintSlime, SLIME_SHADER, wipe} from '../slime.ts'
@@ -27,13 +27,26 @@ export const scrub = control({
     // A porthole onto clear water, with bubbles.
     draw(svg, 'rect', {x: 1, y: 1, width: 118, height: 70, rx: 16, fill: 'url(#brass)', class: 'edge'})
     draw(svg, 'rect', {x: 7, y: 7, width: 106, height: 58, rx: 11, fill: 'url(#sea)', class: 'edge'})
-    const bubbles = Array.from({length: 24}, () => {
+    // Drawn again in white on black, for the slime to bend.
+    const behind = document.createElement('canvas')
+    Object.assign(behind, {width: WIDTH * 2, height: HEIGHT * 2})
+    const brush = behind.getContext('2d')!
+    brush.scale(2, 2)
+    brush.fillStyle = brush.strokeStyle = 'rgb(255 255 255 / 0.3)'
+    brush.lineWidth = 0.4
+    for (let i = 0; i < 24; i++) {
       const [cx, cy, r] = [12 + 96 * Math.random(), 12 + 48 * Math.random(), 0.5 + 1.8 * Math.random() ** 2]
       draw(svg, 'circle', {
         cx, cy, r, fill: '#dff8ff', 'fill-opacity': 0.3, stroke: '#dff8ff', 'stroke-width': 0.4
       })
-      return new Vector3(cx, cy, r)
-    })
+      brush.beginPath()
+      brush.arc(cx, cy, r, 0, 7)
+      brush.fill()
+      brush.stroke()
+    }
+    const bubbles = new CanvasTexture(behind)
+    // The same way up as the film.
+    bubbles.flipY = false
     const slime = document.createElement('canvas')
     /** How finely the slime is kept track of, for looks. */
     const SCALE = 2
@@ -48,18 +61,27 @@ export const scrub = control({
     const texels = new Uint16Array(film.thick.length * 2)
     const texture = new DataTexture(texels, film.width, film.height, RGFormat, HalfFloatType)
     texture.magFilter = texture.minFilter = LinearFilter
-    const surface = createSurface(slime, {
-      fragment: SLIME_SHADER,
-      uniforms: {uFilm: {value: texture}, uBubbles: {value: bubbles}},
-      animate: true
-    })
-    /** To be called after changing the film. */
-    const repaint = () => {
+    /** Whether the film has changed since it was last copied to the texture. */
+    let stale = true
+    const upload = () => {
+      if (!stale) return
+      stale = false
       for (let i = 0; i < film.thick.length; i++) {
         texels[2 * i] = DataUtils.toHalfFloat(film.thick[i])
         texels[2 * i + 1] = DataUtils.toHalfFloat(film.smear[i])
       }
       texture.needsUpdate = true
+    }
+    const surface = createSurface(slime, {
+      fragment: SLIME_SHADER,
+      uniforms: {uFilm: {value: texture}, uBubbles: {value: bubbles}},
+      // Slime has no fine detail to lose.
+      sharpness: 1.25,
+      prepare: upload
+    })
+    /** To be called after changing the film. */
+    const repaint = () => {
+      stale = true
       surface.changed()
     }
     const clear = () => {
@@ -76,6 +98,7 @@ export const scrub = control({
     signal.addEventListener('abort', () => {
       surface.dispose()
       texture.dispose()
+      bubbles.dispose()
     })
 
     /** How far the slime has grown back at each spot, from 0 to 1, and how soon it starts. */
@@ -100,7 +123,6 @@ export const scrub = control({
         clear()
         repaint()
         slime.classList.remove('clean')
-        surface.animate(true)
       }
       for (const spot of spots) {
         if (spot.grown === 1) continue
@@ -156,7 +178,6 @@ export const scrub = control({
           wiped = 0
           for (const spot of spots) if (spot.grown) Object.assign(spot, {grown: 0, wait: WAIT_MS * Math.random()})
           slime.classList.add('clean')
-          surface.animate(false)
           tone(1200, 0.2)
           resume = false
           clearInterval(growth)
