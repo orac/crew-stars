@@ -1,5 +1,6 @@
 import {createFlood} from '../gfx/flood.ts'
 import {createBeacon} from '../gfx/beacon.ts'
+import {brush} from '../gfx/brushed.ts'
 import {createStage} from '../gfx/stage.ts'
 import {listNames} from '../readiness.ts'
 import {demonstrate} from './demos.ts'
@@ -194,10 +195,12 @@ export const createView = (
     overlay.hidden = false
   }
 
-  const plaques = ({awards}: Report) =>
-    awards.map(({title, who, why}) =>
-      el('section', 'award', el('h3', '', title), el('strong', '', who), el('p', '', why))
-    )
+  const plaques = ({awards}: Report, glint = true) =>
+    awards.map(({title, who, why}) => {
+      const plaque = el('section', 'award', el('h3', '', title), el('strong', '', who), el('p', '', why))
+      brush(plaque, {glint})
+      return plaque
+    })
 
   /**
    * Says how the last level went, if there was one, and has the player try each
@@ -208,7 +211,8 @@ export const createView = (
     const heading = el(
       'h2', report ? 'debrief' : '', report ? `✓ ${depthOf(report.level).name}` : `▼ ${depthOf(level).name}`
     )
-    const citations = el('div', 'citations', ...(report ? plaques(report) : []))
+    // Only shown off the first time, rather than after every drill.
+    const citations = el('div', 'citations', ...(report ? plaques(report, done === 0) : []))
     const open = (...children: Node[]) => {
       openOverlay('drill', heading, citations, ...children)
       trim()
