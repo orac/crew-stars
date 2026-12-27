@@ -1,4 +1,5 @@
 import {createFlood} from '../gfx/flood.ts'
+import {createBeacon} from '../gfx/beacon.ts'
 import {createStage} from '../gfx/stage.ts'
 import {listNames} from '../readiness.ts'
 import {demonstrate} from './demos.ts'
@@ -49,7 +50,7 @@ export const createView = (
   const notice = el('p', 'lost notice')
   notice.hidden = true
   const overlay = el('div', 'overlay')
-  const beacon = el('div', 'beacon')
+  const beacon = createBeacon()
   const stage = createStage(root)
   root.replaceChildren(
     el(
@@ -58,7 +59,7 @@ export const createView = (
       el('div', 'bar progress', el('span', '', 'Dive'), el('div', 'track', progressBar)),
       quit
     ),
-    order, instruments, deck, lost, away, notice, beacon, overlay, stage.canvas
+    order, instruments, deck, lost, away, notice, beacon.element, overlay, stage.canvas
   )
 
   let cells = new Map<string, HTMLElement>()
@@ -155,7 +156,7 @@ export const createView = (
     }))
 
     instruments.replaceChildren()
-    beacon.classList.remove('on')
+    beacon.show(null)
     showGauge = null
     const {gauge, nudger} = layout
     if (gauge) {
@@ -165,7 +166,7 @@ export const createView = (
       let lastAlarm = 0
       showGauge = value => {
         const {danger, urgency} = show(value)
-        beacon.classList.toggle('on', danger)
+        beacon.show(danger ? urgency : null)
         if (danger && performance.now() - lastAlarm > 800 - 450 * urgency) {
           lastAlarm = performance.now()
           klaxon(urgency)
@@ -298,7 +299,7 @@ export const createView = (
     showGauge = null
     showAway([])
     overlay.hidden = true
-    beacon.classList.add('on')
+    beacon.show(1)
     collapse = new AbortController()
     const {signal} = collapse
     const later = (ms: number, act: () => void) => {
@@ -324,7 +325,7 @@ export const createView = (
       root.classList.remove('doomed')
       root.querySelectorAll('.blast').forEach(blast => blast.remove())
       animations.forEach(animation => animation.cancel())
-      beacon.classList.remove('on')
+      beacon.show(null)
     })
     root.classList.add('doomed')
 
@@ -377,7 +378,7 @@ export const createView = (
     })
     later(COLLAPSE_MS - 1100, () => blast(panel, 1))
     later(COLLAPSE_MS, () => {
-      beacon.classList.remove('on')
+      beacon.show(null)
       showWreck(report, voyage)
     })
     // The wreck fades in over the flood, so clear up afterwards.
