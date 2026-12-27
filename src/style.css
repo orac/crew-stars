@@ -1475,11 +1475,15 @@ svg .bug { font-size: 27px; }
 
 .flood {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: 2;
+  /* Painted at two fifths of the size, to spare the phone, and stretched. */
+  width: 40%;
+  height: 40%;
+  transform: scale(2.5);
+  transform-origin: top left;
   pointer-events: none;
-  border-top: 5px solid rgb(200 245 255 / 0.8);
-  background: linear-gradient(rgb(40 150 170 / 0.55), rgb(3 25 35 / 0.97) 75%);
 }
 
 .overlay .cap {

@@ -1,3 +1,4 @@
+import {createFlood} from '../gfx/flood.ts'
 import {createStage} from '../gfx/stage.ts'
 import {listNames} from '../readiness.ts'
 import {demonstrate} from './demos.ts'
@@ -314,11 +315,8 @@ export const createView = (
     groan(1.9)
     navigator.vibrate?.([300, 150, 200, 250, 500, 300, 900])
 
-    const flood = el('div', 'flood')
+    const flood = createFlood(900, COLLAPSE_MS - 900, calm)
     root.append(flood)
-    flood.animate([{transform: 'translateY(100%)'}, {transform: 'translateY(0)'}], {
-      duration: COLLAPSE_MS - 900, delay: 900, fill: 'both', easing: 'ease-in'
-    })
     const wreckage = [...panel.children, ...deck.querySelectorAll('.sides'), ...instruments.children, order] as HTMLElement[]
     const animations: Animation[] = []
     signal.addEventListener('abort', () => {
