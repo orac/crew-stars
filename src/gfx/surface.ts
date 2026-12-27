@@ -31,7 +31,6 @@ type Painting = {
   material: ShaderMaterial
   animate: boolean
   dirty: boolean
-  seen: boolean
   tilted: string
 }
 
@@ -89,16 +88,17 @@ const drop = (painting: Painting) => {
 
 const tick = (time: number) => {
   for (const painting of paintings) {
-    const {isConnected} = painting.canvas
-    painting.seen ||= isConnected
-    // Taken off the page, it's finished with.
-    if (painting.seen && !isConnected) drop(painting)
-    else if (isConnected) paint(painting, time)
+    // Taken off the page, or never put on it, it's finished with.
+    if (painting.canvas.isConnected) paint(painting, time)
+    else drop(painting)
   }
   frame = paintings.size ? requestAnimationFrame(tick) : 0
 }
 
-/** Has `canvas` painted by a shader for as long as it's on the page. */
+/**
+ * Has `canvas` painted by a shader for as long as it's on the page, which it has
+ * to be by the next frame.
+ */
 export const createSurface = (canvas: HTMLCanvasElement, options: SurfaceOptions): Surface => {
   const uniforms: Record<string, IUniform> = {
     uResolution: {value: new Vector2()},
@@ -115,7 +115,7 @@ export const createSurface = (canvas: HTMLCanvasElement, options: SurfaceOptions
     transparent: true,
     premultipliedAlpha: true
   })
-  const painting: Painting = {canvas, material, animate: !!options.animate, dirty: true, seen: false, tilted: ''}
+  const painting: Painting = {canvas, material, animate: !!options.animate, dirty: true, tilted: ''}
   paintings.add(painting)
   frame ||= requestAnimationFrame(tick)
   return {

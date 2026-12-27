@@ -21,11 +21,14 @@ export type Placement = {
 }
 
 export type Stage = {
-  /** Puts parts over `svg`, which needs a viewBox, until it's taken off the page. */
+  /**
+   * Puts parts over `svg`, which needs a viewBox, until it's taken off the page.
+   * It has to be on the page by the next frame.
+   */
   place: (svg: SVGSVGElement) => Placement
 }
 
-type Part = {svg: SVGSVGElement; group: Group; seen: boolean; size: {width: number; height: number}}
+type Part = {svg: SVGSVGElement; group: Group; size: {width: number; height: number}}
 
 /** The camera's distance, in screen heights: far enough that nothing looks bent. */
 const DISTANCE = 2.5
@@ -100,9 +103,7 @@ export const createStage = (root: HTMLElement) => {
     const overlay = root.querySelector<HTMLElement>(':scope > .overlay')
     let places = ''
     for (const part of parts) {
-      const {isConnected} = part.svg
-      part.seen ||= isConnected
-      if (part.seen && !isConnected) {
+      if (!part.svg.isConnected) {
         scene.remove(part.group)
         dispose(part.group)
         parts.delete(part)
@@ -134,7 +135,7 @@ export const createStage = (root: HTMLElement) => {
   const stage: Stage = {
     place(svg) {
       const group = new Group()
-      const part = {svg, group, seen: false, size: {width: 0, height: 0}}
+      const part = {svg, group, size: {width: 0, height: 0}}
       parts.add(part)
       scene.add(group)
       dirty = true
