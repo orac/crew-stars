@@ -1,5 +1,7 @@
+import {DataTexture, DataUtils, HalfFloatType, LinearFilter, RGFormat, Vector3} from 'three'
+import {createSurface} from '../../gfx/surface.ts'
 import {distance, walk, type Point} from '../geometry.ts'
-import {creep, paintSlime, wipe} from '../slime.ts'
+import {blankFilm, creep, paintSlime, SLIME_SHADER, wipe} from '../slime.ts'
 import {tone} from '../sound.ts'
 import {canvas, drag, draw, idler} from './parts.ts'
 import {control, fixed} from './widget.ts'
@@ -25,26 +27,56 @@ export const scrub = control({
     // A porthole onto clear water, with bubbles.
     draw(svg, 'rect', {x: 1, y: 1, width: 118, height: 70, rx: 16, fill: 'url(#brass)', class: 'edge'})
     draw(svg, 'rect', {x: 7, y: 7, width: 106, height: 58, rx: 11, fill: 'url(#sea)', class: 'edge'})
-    for (let i = 0; i < 24; i++) {
+    const bubbles = Array.from({length: 24}, () => {
+      const [cx, cy, r] = [12 + 96 * Math.random(), 12 + 48 * Math.random(), 0.5 + 1.8 * Math.random() ** 2]
       draw(svg, 'circle', {
-        cx: 12 + 96 * Math.random(), cy: 12 + 48 * Math.random(), r: 0.5 + 1.8 * Math.random() ** 2,
-        fill: '#dff8ff', 'fill-opacity': 0.3, stroke: '#dff8ff', 'stroke-width': 0.4
+        cx, cy, r, fill: '#dff8ff', 'fill-opacity': 0.3, stroke: '#dff8ff', 'stroke-width': 0.4
       })
-    }
+      return new Vector3(cx, cy, r)
+    })
     const slime = document.createElement('canvas')
-    const SCALE = 3
+    /** How finely the slime is kept track of, for looks. */
+    const SCALE = 2
     const WIPER = 9
-    slime.width = WIDTH * SCALE
-    slime.height = HEIGHT * SCALE
     frame.append(slime)
 
+    const film = blankFilm(WIDTH * SCALE, HEIGHT * SCALE)
     /** The whole splat, to grow back from. */
-    const splat = document.createElement('canvas')
-    splat.width = slime.width
-    splat.height = slime.height
+    const splat = blankFilm(film.width, film.height)
     paintSlime(splat)
-    const paper = slime.getContext('2d')!
-    paper.drawImage(splat, 0, 0)
+
+    const texels = new Uint16Array(film.thick.length * 2)
+    const texture = new DataTexture(texels, film.width, film.height, RGFormat, HalfFloatType)
+    texture.magFilter = texture.minFilter = LinearFilter
+    const surface = createSurface(slime, {
+      fragment: SLIME_SHADER,
+      uniforms: {uFilm: {value: texture}, uBubbles: {value: bubbles}},
+      animate: true
+    })
+    /** To be called after changing the film. */
+    const repaint = () => {
+      for (let i = 0; i < film.thick.length; i++) {
+        texels[2 * i] = DataUtils.toHalfFloat(film.thick[i])
+        texels[2 * i + 1] = DataUtils.toHalfFloat(film.smear[i])
+      }
+      texture.needsUpdate = true
+      surface.changed()
+    }
+    const clear = () => {
+      film.thick.fill(0)
+      film.smear.fill(0)
+    }
+    const restore = () => {
+      clear()
+      film.thick.set(splat.thick)
+      repaint()
+    }
+    restore()
+    // The canvas keeps its last picture, so it can still be seen as the sub sinks.
+    signal.addEventListener('abort', () => {
+      surface.dispose()
+      texture.dispose()
+    })
 
     /** How far the slime has grown back at each spot, from 0 to 1, and how soon it starts. */
     type Spot = Point & {grown: number; wait: number}
@@ -65,21 +97,22 @@ export const scrub = control({
     let growth = 0
     const grow = () => {
       if (slime.classList.contains('clean')) {
-        paper.clearRect(0, 0, slime.width, slime.height)
+        clear()
+        repaint()
         slime.classList.remove('clean')
+        surface.animate(true)
       }
       for (const spot of spots) {
         if (spot.grown === 1) continue
         spot.wait -= GROW_MS
         if (spot.wait > 0) continue
         spot.grown = Math.min(1, spot.grown + GROW_MS / REGROWTH_MS)
-        creep(slime, splat, {x: spot.x * SCALE, y: spot.y * SCALE}, 13 * SCALE * spot.grown)
+        creep(film, splat, {x: spot.x * SCALE, y: spot.y * SCALE}, 13 * SCALE * spot.grown, 0.4 + 0.6 * spot.grown)
       }
       if (spots.every(({grown}) => grown === 1)) {
-        paper.clearRect(0, 0, slime.width, slime.height)
-        paper.drawImage(splat, 0, 0)
+        restore()
         clearInterval(growth)
-      }
+      } else repaint()
     }
     signal.addEventListener('abort', () => clearInterval(growth))
     const regrow = idler(CLEAN_MS, signal, () => {
@@ -104,11 +137,12 @@ export const scrub = control({
         last = at
         if (slime.classList.contains('clean')) return
         wipe(
-          slime,
+          film,
           {x: from.x * SCALE, y: from.y * SCALE},
           {x: at.x * SCALE, y: at.y * SCALE},
           WIPER * SCALE
         )
+        repaint()
         for (const hand of [from, ...walk(from, at, 4)]) {
           for (const spot of spots) {
             if (!spot.grown || distance(spot, hand) > WIPER + 2) continue
@@ -122,6 +156,7 @@ export const scrub = control({
           wiped = 0
           for (const spot of spots) if (spot.grown) Object.assign(spot, {grown: 0, wait: WAIT_MS * Math.random()})
           slime.classList.add('clean')
+          surface.animate(false)
           tone(1200, 0.2)
           resume = false
           clearInterval(growth)

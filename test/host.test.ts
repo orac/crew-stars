@@ -11,7 +11,7 @@ import {SHAPES} from '../src/game/widgets/trace.ts'
 import {ask, cellsFor, deal, secondsFor} from '../src/game/widgets/widget.ts'
 import type {Control, Down, Move, NudgerInfo, Panel} from '../src/game/protocol.ts'
 import {createIcons, ICONS} from '../src/game/icons.ts'
-import {wipe} from '../src/game/slime.ts'
+import {blankFilm, creep, wipe} from '../src/game/slime.ts'
 import {createRope} from '../src/game/rope.ts'
 import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
 import {blueskyLink, summarise} from '../src/game/share.ts'
@@ -321,14 +321,18 @@ test('nobody is asked to wipe a porthole before its slime is back, even if it wa
   assert.ok(asked > 5, `${asked} orders`)
 })
 
-test('wiping slime leaves the canvas ready to have more painted on it', () => {
-  const stack: string[] = []
-  const context = {
-    globalCompositeOperation: 'source-over', beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
-    save() { stack.push(this.globalCompositeOperation) }, restore() { this.globalCompositeOperation = stack.pop()! }
-  }
-  wipe({getContext: () => context} as unknown as HTMLCanvasElement, {x: 0, y: 0}, {x: 9, y: 9}, 5)
-  assert.equal(context.globalCompositeOperation, 'source-over')
+test('wiping slime clears a streak and piles it up beside it, and it can creep back', () => {
+  const film = blankFilm(100, 60)
+  film.thick.fill(0.5)
+  const splat = blankFilm(100, 60)
+  splat.thick.fill(0.5)
+  const at = (x: number, y: number) => film.thick[y * film.width + x]
+  wipe(film, {x: 20, y: 30}, {x: 80, y: 30}, 10)
+  assert.ok(at(50, 30) < 0.1)
+  assert.ok(Math.max(...Array.from({length: 8}, (_, i) => at(50, 39 + i))) > 0.7, 'no ridge')
+  assert.equal(at(50, 5), 0.5)
+  creep(film, splat, {x: 50, y: 30}, 14, 1)
+  assert.equal(at(50, 30), 0.5)
 })
 
 test('each player learns one new thing a level, or two at first, once, and only for what they have', () => {
