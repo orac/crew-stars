@@ -18,7 +18,7 @@ from level 5 a gauge that one player watches and another adjusts (a heading and
 the helm, a velocity and the throttle, a pressure and its valve), or from level 7
 a dive key that two players must turn together. Players try out what's new to
 them before the dive carries on, on the same screen that cites crew members who
-stood out, for better or worse.
+stood out, for better or worse, or the whole crew if they all did well.
 
 When the submarine is finally lost, each player can share a summary of the voyage on
 Bluesky. It has no names or room code in it, and nothing is posted until they

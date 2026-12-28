@@ -20,7 +20,7 @@ const STATUS_INTERVAL = 0.2
 type Outcome = Extract<Down, {t: 'result'}>['outcome']
 
 const newCareer = (): Career => ({
-  seats: [], timesDealt: {}, gaugesDealt: {}, hulls: [], lastReport: null, record: emptyRecord()
+  seats: [], timesDealt: {}, gaugesDealt: {}, hulls: [], lastReport: null, citations: [], record: emptyRecord()
 })
 
 /**
@@ -194,7 +194,7 @@ export const createHost = (
       gauge.outFor = share < 0 ? gauge.outFor + dt : 0
       // For a moment, being outside does no good but no harm either.
       total += gauge.outFor > TUNING.gaugeGrace ? share : Math.max(0, share)
-      note(record => record.gauge(gauge.watcher, gauge.nudger, share, dt))
+      note(record => record.gauge(gauge.style, gauge.watcher, gauge.nudger, share, dt))
     }
     level.boost = level.gauges.length ? total / level.gauges.length : 0
     level.progress = Math.max(0, level.progress + level.boost * TUNING.gaugeBoost(level.crew.length) * dt)
@@ -210,7 +210,7 @@ export const createHost = (
   const desync = () => {
     const {players, turning} = game!.level.keys!
     turning!.first = null
-    note(record => record.keys(players, false))
+    note(record => record.keys(players, 'failed'))
     players.forEach(seat => tell(seat, {t: 'desync'}))
   }
 
@@ -236,7 +236,10 @@ export const createHost = (
       const {turning} = keys
       turning.elapsed += dt
       if (turning.first && turning.elapsed - turning.first.at > TUNING.keyWindow) desync()
-      if (expired(turning)) endKeys('missed')
+      if (expired(turning)) {
+        note(record => record.keys(keys.players, 'missed'))
+        endKeys('missed')
+      }
     }
   }
 
@@ -312,6 +315,8 @@ export const createHost = (
         other.spare = true
         // It was the same person in both, so they've done the lessons of each.
         seat.learnt = {...other.learnt, ...seat.learnt}
+        // Nor should they get the same award again.
+        for (const past of game.citations) past.ids = past.ids.map(id => (id === other.id ? seat.id : id))
       }
       seat.occupant = now
       // The next setPresent() will see them as a new arrival, and bring them up to date.
@@ -384,7 +389,7 @@ export const createHost = (
         } else if (turning.first.seat !== seat) {
           // A late second turn can arrive just before the tick that would catch it.
           if (turning.elapsed - turning.first.at > TUNING.keyWindow) return desync()
-          note(record => record.keys(keys.players, true))
+          note(record => record.keys(keys.players, 'done'))
           endKeys('done')
         }
       } else if (message.t === 'act' && (level.phase === 'play' || level.phase === 'intro')) {
@@ -500,7 +505,7 @@ export const createHost = (
           }
         } else if (level.progress >= level.goal) {
           game.hulls.push(Math.round(level.hull))
-          game.lastReport = {level: level.number, awards: giveAwards(createRecord(level.record), nameAt, random)}
+          game.lastReport = {level: level.number, awards: giveAwards(createRecord(level.record), nameAt, random, game.citations)}
           startLevel(game, level.number + 1, level.crew)
         }
       }

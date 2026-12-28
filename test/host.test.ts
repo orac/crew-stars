@@ -5,7 +5,7 @@ import {plan} from '../src/game/deal.ts'
 import type {Career} from '../src/game/state.ts'
 import {createHost, TUNING} from '../src/game/host.ts'
 import {POINTS} from '../src/game/widgets/compass.ts'
-import {CONTROLS, GAUGES} from '../src/game/widgets/index.ts'
+import {CONTROLS, GAUGE_STYLES, GAUGES, type GaugeStyle} from '../src/game/widgets/index.ts'
 import {DATES} from '../src/game/widgets/calendar.ts'
 import {SHAPES} from '../src/game/widgets/trace.ts'
 import {ask, cellsFor, deal, secondsFor} from '../src/game/widgets/widget.ts'
@@ -13,7 +13,7 @@ import type {Control, Down, Move, NudgerInfo, Panel} from '../src/game/protocol.
 import {createIcons, ICONS} from '../src/game/icons.ts'
 import {wipe} from '../src/game/slime.ts'
 import {createRope} from '../src/game/rope.ts'
-import {createRecord, giveAwards, giveHonours} from '../src/game/awards.ts'
+import {createRecord, giveAwards, giveHonours, type Citation, type CrewRecord} from '../src/game/awards.ts'
 import {blueskyLink, summarise} from '../src/game/share.ts'
 import {depthOf} from '../src/game/depths.ts'
 import {controlNames, objectNames} from '../src/game/words.ts'
@@ -503,6 +503,102 @@ test('awards go to those who stand out, and to nobody for a fluke', () => {
   const awards = giveAwards(record, nameOf, seeded(1))
   assert.equal(new Set(awards.map(({who}) => who)).size, 2)
   assert.ok(awards.some(({why}) => why.includes('Moist Bagpipe') || why.includes('4 orders')))
+})
+
+/** An order for `giveAwards` to go by, done or missed. */
+const job = (holder: string, owner: string, elapsed: number) =>
+  ({holder, owner, elapsed, allowed: 20, control: {name: 'Moist Bagpipe'}})
+
+test('nobody gets the same award twice, nor any couple, whatever it is called', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    const random = seeded(seed)
+    const past: Citation[] = []
+    const whys: string[] = []
+    for (let level = 0; level < 12; level++) {
+      const record = createRecord()
+      for (let i = 0; i < 4; i++) record.done(job('a', 'b', 2))
+      record.missed(job('b', 'a', 20))
+      // The same couple, but swapping places.
+      const [watcher, nudger] = level % 2 ? ['a', 'b'] : ['b', 'a']
+      record.gauge('wheel', watcher, nudger, 0.9, 20)
+      record.gauge('wheel', watcher, nudger, -0.1, 1)
+      record.keys([nudger, watcher], 'done')
+      for (const {ids, why} of giveAwards(record, nameOf, random, past)) whys.push(`${[...ids].sort()}: ${why}`)
+    }
+    // One each for shouting and pressing, and two that they share.
+    assert.deepEqual(whys.sort(), [
+      'a,b: Kept the needle right where the engineers like it.',
+      'a,b: Turned their keys as one, first time.',
+      'a: 4 orders shouted, 4 obeyed at once. Passing whales have complained.',
+      'b: Never missed, and dealt with the Moist Bagpipe in 2.0 seconds.'
+    ])
+  }
+})
+
+test('an award that someone has had can go to the next most deserving', () => {
+  const past: Citation[] = []
+  const cited = () => {
+    const record = createRecord()
+    for (let i = 0; i < 9; i++) record.stray('a')
+    for (let i = 0; i < 7; i++) record.stray('b')
+    return giveAwards(record, nameOf, seeded(1), past).map(({who}) => who)
+  }
+  assert.deepEqual([cited(), cited(), cited()], [['Name of a'], ['Name of b'], []])
+})
+
+test('the whole crew is rewarded for making no mistakes, and otherwise for missing nothing', () => {
+  const given = (spoil?: (record: CrewRecord) => void) => {
+    const record = createRecord()
+    // Too slow to be worth an award, but not slow enough either.
+    for (let i = 0; i < 4; i++) record.done(job('a', 'b', 11))
+    record.keys(['a', 'b'], 'done')
+    spoil?.(record)
+    return giveAwards(record, nameOf, seeded(1)).filter(({ids}) => !ids.length)
+  }
+  const [flawless, ...more] = given()
+  assert.equal(flawless.who, 'The whole crew')
+  assert.ok(flawless.why.includes('not one mistake') && !more.length)
+  for (const spoil of [
+    (record: CrewRecord) => record.stray('a'),
+    (record: CrewRecord) => record.keys(['a', 'b'], 'failed')
+  ]) assert.deepEqual(given(spoil).map(({why}) => why.startsWith('All 4 orders')), [true])
+  assert.deepEqual(given(record => record.missed(job('a', 'b', 20))), [])
+  assert.deepEqual(given(record => record.keys(['a', 'b'], 'missed')), [])
+  assert.deepEqual(giveAwards(createRecord(), nameOf, seeded(1)), [], 'for doing nothing')
+})
+
+test('each style of gauge has its own award for the whole crew, for never leaving the green', () => {
+  const past: Citation[] = []
+  const given = (style: GaugeStyle, out: number, citations: Citation[] = []) => {
+    const record = createRecord()
+    record.missed(job('a', 'b', 20))
+    record.gauge(style, 'a', 'b', 0.2, 30)
+    // Another pair's gauge of the same style counts just as much.
+    record.gauge(style, 'c', 'd', 0.2, 30)
+    if (out) record.gauge(style, 'c', 'd', -0.1, out)
+    return giveAwards(record, nameOf, seeded(1), citations).filter(({ids}) => !ids.length).map(({why}) => why)
+  }
+  const whys = GAUGE_STYLES.flatMap(style => {
+    assert.deepEqual(given(style, 0.1), [])
+    return given(style, 0, past)
+  })
+  assert.equal(new Set(whys).size, GAUGE_STYLES.length)
+  for (const style of GAUGE_STYLES) assert.deepEqual(given(style, 0, past), [], 'only once a game')
+})
+
+test('awards given are remembered over a whole game, even by a new host', () => {
+  let team = 0
+  for (const migrate of [undefined, 20]) {
+    for (let seed = 0; seed < 4; seed++) {
+      const {host} = play(['a', 'b', 'c'], seed, {react: () => 3, nudge: true, migrate}, 12)
+      const {citations} = host.save()
+      const keys = citations.map(({award, ids}) => `${award} ${[...ids].sort()}`)
+      assert.ok(keys.length > 3)
+      assert.equal(new Set(keys).size, keys.length)
+      team += citations.filter(({ids}) => !ids.length).length
+    }
+  }
+  assert.ok(team > 0)
 })
 
 test('a crew meets gauges one pair at a time, however big it is', () => {
@@ -1273,7 +1369,12 @@ test('reloading with two seats to your name leaves nothing to learn again', () =
 
   dealtAfresh('b', 'x')
   host.setPresent(['b', 'x', 'again'])
+  // Whatever they were given in the newer seat was theirs too.
+  const {seats} = host.save()
+  const [old, newer] = ['a', 'again'].map(id => seats.find(({occupant}) => occupant === id)!.id)
+  host.takeOver({...host.save(), citations: [{award: 'x', ids: [newer]}]}, ['b', 'x', 'again'])
   host.rejoin('a', 'again')
+  assert.deepEqual(host.save().citations, [{award: 'x', ids: [old]}])
   const lessons = [...new Set(['actions', ...first, ...second])].sort()
   assert.deepEqual(Object.keys(learntBy(host, 'again')!).sort(), lessons)
   dealtAfresh('again', 'x')

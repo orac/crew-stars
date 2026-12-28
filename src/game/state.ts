@@ -1,6 +1,6 @@
 // The whole of a game, as plain data: a copy of it is all another phone needs to
 // carry on. So nothing in it is shared, or matters for being the same object.
-import type {Award, RecordData} from './awards.ts'
+import type {Award, Citation, RecordData} from './awards.ts'
 import type {GaugeInfo, Panel} from './protocol.ts'
 import {TUNING} from './tuning.ts'
 import type {GaugeStyle, Kind, Topic} from './widgets/index.ts'
@@ -112,6 +112,8 @@ export type Career = {
   hulls: number[]
   /** On the level before this one. */
   lastReport: {level: number; awards: Award<SeatId>[]} | null
+  /** Every award given between levels so far, so that nobody gets the same one twice. */
+  citations: Citation<SeatId>[]
   /** Who did what over the whole game. This level's is with the level. */
   record: RecordData<SeatId>
 }

@@ -124,7 +124,12 @@ differ, or where it helps to know what to search for.
 ## Awards
 
 - **Report**: how a level, or the whole voyage, went: its depth and awards.
-- **Citation**: an award given between levels, for that level.
+- **Citation**: an award given between levels, for that level. It's for a person, a
+  couple or the whole crew, and none of them gets the same one twice in a game, even
+  under another of its titles.
+- **Whole-crew award**: a citation for everyone at once, such as for making no mistakes
+  or for never letting a gauge out of the green, with a different one for each gauge
+  style. There's one at most after each level, as well as any for those who stood out.
 - **Honour**: an award given at the end, for the whole voyage. The screen calls them
   "Posthumous honours".
 
