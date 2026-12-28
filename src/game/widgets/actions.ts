@@ -1,3 +1,4 @@
+import {tap} from '../haptics.ts'
 import {list} from '../list.ts'
 import {sample} from '../random.ts'
 import {clunk} from '../sound.ts'
@@ -22,6 +23,7 @@ export const actions = control({
     options.forEach((verb, i) =>
       cap(root, verb, ['bone', 'amber', 'red', 'bone'][i % 4], () => {
         clunk()
+        tap()
         emit(verb)
       })
     )

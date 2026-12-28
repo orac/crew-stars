@@ -84,7 +84,8 @@ differ, or where it helps to know what to search for.
 - **Stray**: operating a control in a way that no current order asks for. It does no
   damage, but can win an unflattering award. Putting one back where it was isn't one.
 - **Mishap**: what a player sees when something's gone wrong on their phone: smoke out
-  of whatever's to blame, and a **splash** from the top of the screen. For a stray or a
+  of whatever's to blame, a **splash** from the top of the screen, and a buzz if the
+  phone allows it. For a stray or a
   desync it's the control, and for a missed order it's the holder's screen with the order on.
 - **Flood**: the water on one player's screen (`src/gfx/flood.ts`). Splashes add to it,
   and it seeps away. It gets in nobody's way but their view's, and says nothing about

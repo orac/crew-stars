@@ -1,4 +1,5 @@
 import {clamp} from '../geometry.ts'
+import {createDetents} from '../haptics.ts'
 import {tick} from '../sound.ts'
 import {canvas, drag, draw} from './parts.ts'
 import {control, fixed} from './widget.ts'
@@ -25,7 +26,11 @@ export const slider = control({
     draw(handle, 'rect', {x: -9, y: 14, width: 24, height: 50, rx: 3, fill: '#000', opacity: 0.35})
     draw(handle, 'rect', {x: -12, y: 10, width: 24, height: 50, rx: 3, fill: 'url(#fader)', class: 'edge'})
     draw(handle, 'path', {d: 'M0 11V59', stroke: '#fff', 'stroke-width': 2.5})
-    const show = () => handle.setAttribute('transform', `translate(${x} 0)`)
+    const slidTo = createDetents(options.indexOf(state))
+    const show = () => {
+      handle.setAttribute('transform', `translate(${x} 0)`)
+      slidTo((x - left) / gap)
+    }
     show()
     drag(svg, {
       move: at => {

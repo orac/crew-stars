@@ -5,6 +5,7 @@ let muted = false
  * playing carry on, as they're real.
  */
 export const setMuted = (value: boolean) => void (muted = value)
+export const isMuted = () => muted
 
 /** Half a second of nothing, as a WAV file. */
 const silentFile = () => {

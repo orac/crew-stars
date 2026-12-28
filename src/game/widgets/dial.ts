@@ -1,4 +1,5 @@
 import {arc, clamp, distance, turnBetween} from '../geometry.ts'
+import {createDetents} from '../haptics.ts'
 import {tick} from '../sound.ts'
 import {canvas, dragRound, draw} from './parts.ts'
 import {control, fixed} from './widget.ts'
@@ -36,7 +37,11 @@ export const dial = control({
     const knob = draw(svg, 'g', {class: 'knob'})
     draw(knob, 'path', {d: 'M41 74L43 22Q50 17 57 22L59 74Q50 80 41 74Z', fill: 'url(#fader)', class: 'edge'})
     draw(knob, 'path', {d: 'M50 42V22', stroke: '#fff', 'stroke-width': 3.5, 'stroke-linecap': 'round'})
-    const show = () => knob.setAttribute('transform', `rotate(${angle} 50 50)`)
+    const turnedTo = createDetents(options.indexOf(state))
+    const show = () => {
+      knob.setAttribute('transform', `rotate(${angle} 50 50)`)
+      turnedTo((angle + REACH) / step)
+    }
     show()
     dragRound(svg, CENTRE, {
       // Touching a number turns straight to it; grabbing the knob doesn't jump.

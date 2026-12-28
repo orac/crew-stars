@@ -1,3 +1,4 @@
+import {tap} from '../haptics.ts'
 import {tone} from '../sound.ts'
 import {anyDigits, codeDisplay, codeEntry, codeLength} from './code.ts'
 import {button, idler, pressing} from './parts.ts'
@@ -32,6 +33,7 @@ export const keypad = control({
     KEYPAD.forEach((row, y) => [...row].forEach((key, x) => {
       button(keys, key, () => {
         for (const pitch of [ROW_TONES[y], COLUMN_TONES[x]]) tone(pitch, 0.14, 'sine')
+        tap()
         // Nobody has ever known what these are for.
         if (key === '*' || key === '#') return
         // First, as entering the last digit may take the keypad away, and its timer with it.

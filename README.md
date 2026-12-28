@@ -134,6 +134,8 @@ address before making or joining a room.
 - **Smoke and water:** for mistakes, and for the end. `src/gfx/smoke.ts` and
   `src/gfx/flood.ts` draw them, and `src/gfx/slosh.ts` works out how the water moves.
   How much a splash adds and how fast it drains are at the top of `flood.ts`.
+- **Vibration:** `src/game/haptics.ts` buzzes for trouble, and ticks for some
+  controls as they're pressed or click into place. iPhones don't allow it.
 - **Tilting:** `src/motion.ts` says how far the phone's been tipped, to light
   things by, and which way things would fall in it, for the water. iPhones have to
   be asked, which the room screen offers to do.

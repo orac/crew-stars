@@ -9,6 +9,7 @@ import {blueskyLink, summarise} from './share.ts'
 import {depthOf} from './depths.ts'
 import {createDrill} from './drill.ts'
 import type {Control, Down, Report, Up, Voyage} from './protocol.ts'
+import {buzz} from './haptics.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
 import {createGauge, createNudger} from './widgets/gauge.ts'
 import {CONTROLS, GAUGES} from './widgets/index.ts'
@@ -98,8 +99,9 @@ export const createView = (
     }
   }
 
-  /** Something's gone wrong here: smoke comes out of it, and water in from above. */
-  const mishap = (at: HTMLElement) => {
+  /** Something's gone wrong here: smoke comes out of it, water in from above, and the phone shakes for `ms`. */
+  const mishap = (at: HTMLElement, ms: number) => {
+    buzz(ms)
     // What's down both sides has nothing in the middle to smoke.
     const sources = at.classList.contains('sides') ? at.querySelectorAll<HTMLElement>('.rail') : [at]
     for (const source of sources) puff(root, source)
@@ -173,7 +175,7 @@ export const createView = (
         if (danger && performance.now() - lastAlarm > 800 - 450 * urgency) {
           lastAlarm = performance.now()
           klaxon(urgency)
-          navigator.vibrate?.(120)
+          buzz(120)
         }
       }
     }
@@ -304,7 +306,7 @@ export const createView = (
     failure()
     groan(0.2)
     groan(1.9)
-    navigator.vibrate?.([300, 150, 200, 250, 500, 300, 900])
+    buzz([300, 150, 200, 250, 500, 300, 900])
 
     flood.sink(900, COLLAPSE_MS - 900)
     const wreckage = [...panel.children, ...deck.querySelectorAll('.sides'), ...instruments.children, order] as HTMLElement[]
@@ -412,10 +414,10 @@ export const createView = (
         const cell = keyDrill?.cell ?? cells.get(keyId ?? '')
         if (cell) showDesync(cell)
         // Drills are for getting it wrong in.
-        if (cell && !keyDrill) mishap(cell)
+        if (cell && !keyDrill) mishap(cell, 80)
       } else if (message.t === 'stray') {
         const cell = cells.get(message.control)
-        if (cell) mishap(cell)
+        if (cell) mishap(cell, 80)
       } else if (message.t === 'result') {
         setOrder({done: 'Nice!', missed: 'Too slow!', void: 'Never mind…'}[message.outcome])
         if (message.outcome === 'done') {
@@ -424,8 +426,7 @@ export const createView = (
         } else if (message.outcome === 'missed') {
           flash(order, 'bad')
           failure()
-          mishap(order)
-          navigator.vibrate?.(200)
+          mishap(order, 200)
         }
       } else if (message.t === 'nice') {
         const cell = cells.get(message.control)

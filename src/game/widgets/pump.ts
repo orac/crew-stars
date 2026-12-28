@@ -1,4 +1,5 @@
 import {pointAt} from '../geometry.ts'
+import {tap} from '../haptics.ts'
 import {clunk, tone} from '../sound.ts'
 import {button, canvas, draw, idler, set} from './parts.ts'
 import {control, fixed} from './widget.ts'
@@ -24,6 +25,7 @@ export const pump = control({
       count++
       stroke()
       clunk()
+      tap()
       tone(120 + count * 40, 0.12, 'sine')
       idle.restart()
     })

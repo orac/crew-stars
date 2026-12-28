@@ -1,4 +1,5 @@
 import {arc, clamp, distance, minBy, pointAt, turnBetween} from '../geometry.ts'
+import {createDetents} from '../haptics.ts'
 import {clunk, tick} from '../sound.ts'
 import {turnArrow} from './arrow.ts'
 import {anyDigits, codeDisplayWithCap, codeEntry, codeLength} from './code.ts'
@@ -63,8 +64,11 @@ export const phone = control({
     let held: (typeof holes)[number] | null = null
     let frame = 0
     signal.addEventListener('abort', () => cancelAnimationFrame(frame))
+    // Every number passed is felt, either way, and so are the stop and getting back to where it started.
+    const turnedTo = createDetents(0)
     const turn = (to: number) => {
       turned = to
+      turnedTo(turned / GAP)
       wheel.setAttribute('transform', `rotate(${turned} ${CX} ${CY})`)
     }
     /** The spring takes it back, clicking once for each number it passes. */
