@@ -194,31 +194,21 @@ def export(name, *things):
 
 
 def shift_stick():
-    collar = Shape()
-    collar.lathe([(8, 0), (7.9, 1), (7, 1.7), (6.3, 1.8), (6.1, 2.6), (5.3, 3.1)], RUBBER, 24, squash=11 / 16)
-    collar.lathe([(5.3, 3.1), (4.9, 3.8), (4.4, 4), (0, 4)], CHROME, 24, squash=11 / 16)
-
-    # Code stretches this, so nothing on it can mind.
+    # Code stretches this, so nothing on it can mind. It starts a little way behind the panel, where the drawing takes over.
     rod = Shape()
-    rod.lathe([(2.6, 0), (2.3, 30)], CHROME, 20)
+    rod.lathe([(2.8, -3), (2.3, 40)], CHROME, 20)
 
-    RADIUS = 13
+    RADIUS = 12
     knob = Shape()
+    knob.lathe([(2.4, -22), (3.8, -21.4), (4.4, -20), (4.4, -15), (6.2, -13), (6.2, -9)], CHROME, 24)
     knob.lathe([(RADIUS * sin(pi * i / 16), -RADIUS * cos(pi * i / 16)) for i in range(17)], BAKELITE, 32)
-
-    # Clear of the ball, which is made of flat faces and so isn't quite round.
-    paint = lambda x, z: sqrt((RADIUS + 0.15) ** 2 - x * x - z * z)
-    gears = Shape()
-    for x in (-5, 0, 5):
-        gears.stroke((x, -5), (x, 5), 1.5, WHITE, paint, 6)
-    gears.stroke((-5, 0), (5, 0), 1.5, WHITE, paint, 6)
 
     button = Shape()
     base = sqrt(RADIUS ** 2 - 16) - 0.2
     button.lathe([(4, base), (4, base + 1.2), (3.6, base + 1.7), (2.4, base + 2.1), (0, base + 2.3)], BUTTON, 24)
 
-    parts = [collar.make('collar'), rod.make('rod'), knob.make('knob')]
-    return [*parts, gears.make('cap_gears', parts[2]), button.make('cap_auto', parts[2], crease=50)]
+    made = knob.make('knob')
+    return [rod.make('rod'), made, button.make('button', made, crease=50)]
 
 
 def toggle():
@@ -409,8 +399,61 @@ def bilge_pump():
     return [barrel.make('body'), handle.make('handle'), rod.make('rod')]
 
 
+def winch():
+    """As on a racing yacht. It stands on the panel and turns about `out`, for code to tip towards the player. The handle points straight up."""
+    base = Shape()
+    # The bottom is well behind the panel, for when it's tipped.
+    base.lathe([(20.5, -17), (20.5, 0.8), (19.6, 1.6), (17, 1.6)], BAKELITE, 32)
+    # The arm that lifts the tail out of the jaws, at about four o'clock.
+    aside = radians(-28)
+    base.plate([
+        (along * cos(aside) - across * sin(aside), along * sin(aside) + across * cos(aside))
+        for along, across in ((10, -4.5), (24.5, -2.6), (26, 0), (24.5, 2.6), (10, 4.5))
+    ], BAKELITE, 37.2, 39.6)
+
+    drum = Shape()
+    ROPE, WAIST = 2.2, 16.3
+    drum.lathe([(19.6, 1.6), (19.6, 3), (18, 4.6), (WAIST, 7), (WAIST, 24), (17.6, 27), (19, 28.4)], CHROME, 32)
+    # Only the outside of each turn of rope, with a fleck that spirals round it.
+    STEPS, SIDES = 36, 3
+    for turn in range(4):
+        middle = 8 + turn * 2 * ROPE
+        def rope(step, side):
+            angle, round_it = 2 * pi * step / STEPS, -pi / 2 + pi * side / SIDES
+            radius = WAIST + ROPE + ROPE * cos(round_it)
+            return radius * cos(angle), radius * sin(angle), middle + ROPE * sin(round_it)
+        for step in range(STEPS):
+            for side in range(SIDES):
+                drum.face([rope(step, side), rope(step + 1, side), rope(step + 1, side + 1), rope(step, side + 1)], GUARD if (step + side * 2 + turn * 4) % 9 == 0 else WHITE)
+
+    # The jaws that grip the tail: two discs, with a groove between. The top one is ribbed.
+    drum.lathe([(19, 28.4), (21, 29), (21, 30), (18, 31)], STEEL, 32)
+    drum.lathe([(18, 31), (18, 32)], RUBBER, 32)
+    RIBS = 24
+    ribbed = lambda radius, out: lambda angle: (radius, out + (0.9 if round(angle / (2 * pi) * RIBS * 2) % 2 else 0))
+    drum.lathe([(18, 32), (21, 33), (21, 34), ribbed(20, 34.6), ribbed(13.5, 36)], STEEL, RIBS * 2)
+    drum.lathe([(13.5, 35.8), (13.5, 37.6), (12.6, 38.3), (0, 38.8)], BAKELITE, 32)
+
+    # The handle's boss drops into the socket in the top.
+    ARM, UNDER, OVER = 36, 41, 46
+    handle = Shape()
+    handle.lathe([(6, 38), (6, 41), (8, 41.5), (8, 47), (7, 48), (3.4, 48.4), (3.4, 49.6), (2.6, 50.2), (0, 50.4)], CHROME, 16)
+    handle.loft([
+        (3, 0, 43.5, 43.5), (3, 11, UNDER, OVER), (12, 8, UNDER, OVER), (24, 6.4, UNDER, OVER), (ARM - 5, 7, UNDER, OVER),
+        (ARM, 9.4, UNDER, OVER), (ARM + 3.4, 7.2, UNDER, OVER), (ARM + 4.7, 0, 43.5, 43.5)
+    ], CHROME, 16, squareness=2.4)
+    # Lathes turn about the origin, so the grip's made there and moved.
+    grip = Shape()
+    grip.lathe([(3.4, 45), (3.4, 48), (6, 48.4), (6.6, 49.6), (5.4, 53), (5.8, 59), (6.6, 65)], RUBBER, 16)
+    grip.lathe([(6.6, 65), (7, 65.4), (7, 67.6), (6.6, 68)], BUTTON, 16)
+    grip.lathe([(6.6, 68), (6.8, 70), (5.6, 71.6), (3, 72.4), (0, 72.6)], RUBBER, 16)
+    for face, paint in zip(grip.faces, grip.used):
+        handle.face([(grip.points[i][0], grip.points[i][2] + ARM, -grip.points[i][1]) for i in face], grip.materials[paint])
+    return [base.make('base'), drum.make('drum'), handle.make('handle')]
+
+
 for name, build in (
     ('shift-stick', shift_stick), ('toggle', toggle), ('guard', guard), ('isolator', isolator),
-    ('throw-lever', throw_lever), ('bilge-pump', bilge_pump)
+    ('throw-lever', throw_lever), ('bilge-pump', bilge_pump), ('winch', winch)
 ):
     export(name, *build())

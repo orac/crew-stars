@@ -1376,8 +1376,16 @@ svg .ink { fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; st
 svg .missed { stroke: #fff; stroke-width: 4; stroke-linecap: round; }
 svg .dust { stroke: #9d9274; stroke-width: 2; stroke-linecap: round; }
 svg .sight { fill: none; stroke: #c4200f; stroke-width: 1.6; stroke-linecap: round; opacity: 0.8; }
-svg .gate { fill: none; stroke: #0d0d0b; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
-svg .gate.rim { stroke: #f3f3ee; stroke-width: 16; }
+svg .gate { fill: none; stroke: #0d0d0b; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+/* A cut edge: the light catches the lip below it, and the thickness of the panel. */
+svg .gate.lip { stroke: #fff; stroke-width: 11; opacity: 0.45; }
+svg .gate.wall { stroke: #4b4e49; }
+svg .gate.hole { stroke: #fff; }
+svg .cast { stroke: #000; stroke-linecap: round; }
+svg .sheet { fill: none; stroke: #e9e6da; stroke-width: 4.4; }
+svg .sheet.edging { stroke: #1d1e1a; stroke-width: 5.6; }
+svg .sheet.fleck { stroke: #b81f14; stroke-width: 1.8; stroke-dasharray: 1.8 4.6; }
+svg .sheet.shade { stroke: #000; opacity: 0.35; }
 svg text { font: 700 14px var(--label); }
 svg .engraved { fill: #1d1e1a; }
 svg .dial-number { fill: #f4eede; font-size: 13px; }

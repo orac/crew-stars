@@ -11,6 +11,12 @@ The models are in `src/game/models/`, all made by `build.py` there. To add one:
    import runpy; runpy.run_path(r'C:\path\to\src\game\models\build.py')
    ```
 
+   It needs no window, so this does the same:
+
+   ```sh
+   blender --background --factory-startup --python src/game/models/build.py
+   ```
+
 3. List the new file in `src/gfx/models.ts`, importing it with `?url` so that the build and the offline copy include it.
 4. Place its parts in the control's `mount`.
 
@@ -19,7 +25,7 @@ The models are in `src/game/models/`, all made by `build.py` there. To add one:
 - **Units:** one Blender unit is one unit of the control's SVG `viewBox`.
 - **Axes:** as seen in Blender's front view, +X is right, +Z is up, and −Y comes out of the panel towards the player.
 - **Parts:** one object for each thing that moves separately, named for the code to find. Its origin is its pivot, and it has no transforms of its own.
-- **Depth:** nothing can be recessed into the panel, as models are drawn over the page and anything behind its face still shows. A dark disc just above the face makes a convincing hole, and hides whatever's behind it.
+- **Depth:** nothing can be recessed into the panel, as models are drawn over the page and anything behind its face still shows. A dark disc just above the face makes a convincing hole, and hides whatever's behind it. For something that sticks through a slot, start the model at the face, and draw the rest in the SVG with the slot as its mask, as `stick.ts` does.
 - **Clearance:** check moving parts at both ends of their travel. A lever pivoting inside a nut needs the nut's mouth splayed.
 - **Markings:** thin shapes about 0.15 above the surface, or they'll flicker into it.
 - **Materials:** `build.py` has a set to share, in colours that match the gradients in `index.html`. Only base colour, metallic and roughness are sure to survive export. The surroundings that metal reflects are bright, so large painted areas need a roughness of 0.6 or more to keep their colour. Metal facing the player should be slightly domed, as a flat face bounces the lamp straight at them.
@@ -38,5 +44,6 @@ The models are in `src/game/models/`, all made by `build.py` there. To add one:
 ## How it looks on the panel
 
 - **Depth becomes height** when a part swings out to face the player. Something deep can end up covering the control's name, or its neighbour. As nobody can see how long a thing is when it points straight at them, code can shrink it on the way.
+- **Tipping** something up the panel by 30 degrees or so shows its side, if that's what makes it recognisable. Circles round it become ellipses, which dragging and demonstrations have to allow for.
 - **Perspective** is slight, but shifts whatever stands far out of the panel, away from the middle of the screen. Try a control in the top and bottom rows, and in its drill, where it's biggest.
 - **Shadows** are drawn in the SVG. The light comes from the upper left, so a shadow falls about 0.4 units right and 0.6 down for each unit that a thing stands out.

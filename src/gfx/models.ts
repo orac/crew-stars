@@ -7,8 +7,9 @@ import isolator from '../game/models/isolator.glb?url'
 import shiftStick from '../game/models/shift-stick.glb?url'
 import throwLever from '../game/models/throw-lever.glb?url'
 import toggle from '../game/models/toggle.glb?url'
+import winch from '../game/models/winch.glb?url'
 
-const FILES = {'bilge-pump': bilgePump, guard, isolator, 'shift-stick': shiftStick, 'throw-lever': throwLever, toggle}
+const FILES = {'bilge-pump': bilgePump, guard, isolator, 'shift-stick': shiftStick, 'throw-lever': throwLever, toggle, winch}
 
 export type Model = keyof typeof FILES
 
