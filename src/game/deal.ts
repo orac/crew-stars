@@ -7,7 +7,7 @@ import {has, takeSeat, rest, type Career, type Gauge, type Level, type PlayerId,
 import {TUNING} from './tuning.ts'
 import {CONTROLS, GAUGE_STYLES, GAUGES, KIND_LIST, type Kind, type Topic} from './widgets/index.ts'
 import {cellsFor, deal, fits} from './widgets/widget.ts'
-import {chooseGauges, controlNames, objectNames} from './words.ts'
+import {chooseGauges, controlNames} from './words.ts'
 import {placeZone} from './zone.ts'
 
 const isNewcomer = (seat: Seat) => !has(seat, 'actions')
@@ -152,8 +152,6 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
 export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: number, random: Random): Level => {
   const {gauges, panels} = plan(career, players, number, random)
   const names = controlNames(panels.reduce((sum, {kinds}) => sum + kinds.length, 0), random)
-  const boards = panels.flatMap(({kinds}) => kinds).filter(kind => kind === 'actions')
-  const objects = objectNames(boards.length, random)
   const takeIcons = createIcons(random)
   let nextId = 0
 
@@ -163,7 +161,7 @@ export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: n
       rows,
       controls: kinds.map(kind => {
         const practice = number - (seat.learnt[kind] ?? number)
-        const name = CONTROLS[kind].name ?? (kind === 'actions' ? objects : names).pop()!
+        const name = CONTROLS[kind].name ?? names.pop()!
         return {id: `c${nextId++}`, kind, name, ...deal(CONTROLS[kind], practice, random, takeIcons)}
       }),
       gauge: gauge ? {id: gauge.id, name: gauge.name, style: gauge.style, low: gauge.low, high: gauge.high} : null,

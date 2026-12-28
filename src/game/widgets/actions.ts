@@ -1,5 +1,5 @@
 import {list} from '../list.ts'
-import {shuffle} from '../random.ts'
+import {sample} from '../random.ts'
 import {clunk} from '../sound.ts'
 import verbs from '../words/verbs.txt?raw'
 import {cap, pressing} from './parts.ts'
@@ -12,7 +12,7 @@ const verbsPerPanel = (practice: number) => practice < 5 ? 2 : 4
 
 export const actions = control({
   label: 'Buttons', level: 1, size: 'half', seconds: 13,
-  options: (random, practice) => shuffle(VERBS, random).slice(0, verbsPerPanel(practice)),
+  options: (random, practice) => sample(VERBS, verbsPerPanel(practice), random),
   order: (name, value) => `${value} the ${name}`,
 
   mount(root, {options}, emit) {

@@ -1,32 +1,33 @@
 Airlock
 Android
 Autopilot
-Ballast Tanks
-Bilge
+Ballast Tank
 Black Box
 Boilers
+Cabin Boy
 Cargo Bay
+Cipher Machine
+Coffee Machine
+Conning Tower
+Developer
 Diving Bell
-Drum Machine
-Engines
 Escape Pods
 Fuel Rods
 Greenhouse
 Hot Tub
-Kraken Alarm
 Life Support
 Mainframe
+Mascot
 Mirror Ball
 Moon Pool
-Periscope
 Propellers
-Radiators
+Ship's Cat
 Sick Bay
 Smoke Machine
-Sonar
 Squid Cannon
 Stabilisers
 Subwoofers
 Tea Urn
-Torpedoes
+Tide Tables
+Trouser Press
 Wind Chimes

@@ -1,6 +1,12 @@
 Admiral
 Bosun
 Captain
+Commodore
 Doctor
 Engineer
 Ensign
+Lieutenant
+Navigator
+Pilot
+Steward
+Stoker

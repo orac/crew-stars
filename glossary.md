@@ -49,8 +49,9 @@ differ, or where it helps to know what to search for.
 - **Holder** and **owner**: the player whose screen shows an order, and the player
   whose panel has the control for it. Now and then they're the same person.
 - **Panel**: the set of controls one player has for one level.
-- **Control**: one thing on a panel to operate, with a silly name of its own. Gauges,
-  nudgers and dive keys aren't controls.
+- **Control**: one thing on a panel to operate, with a silly name of its own: a pair of
+  words, as in "Haunted Kettle", or an **object**, as in "Tea Urn". Gauges, nudgers and
+  dive keys aren't controls.
 - **Kind**: a type of control, such as `keypad` or `compass`. A panel's "Haunted
   Kettle" is a control; `keypad` is its kind.
 - **Widget**: anything that players operate: a kind of control, a gauge style

@@ -1,5 +1,5 @@
 import {list} from './list.ts'
-import {pick, shuffle, type Random} from './random.ts'
+import {pick, sample, shuffle, type Random} from './random.ts'
 import {GAUGES, type GaugeStyle} from './widgets/index.ts'
 import controlFirst from './words/control-first.txt?raw'
 import controlSecond from './words/control-second.txt?raw'
@@ -7,11 +7,11 @@ import objects from './words/objects.txt?raw'
 import ranks from './words/ranks.txt?raw'
 import surnames from './words/surnames.txt?raw'
 
-// Within a level no first word or second word is ever reused, so half-hearing
-// a name is still enough to find the control.
+// A control's name is either a pair of words (Haunted Kettle) or an object (Tea Urn).
+// Within a level no first word, second word or object is ever reused, so
+// half-hearing a name is still enough to find the control.
 const FIRST = list(controlFirst)
 const SECOND = list(controlSecond)
-// For panels of action buttons: PRIME the Engines, FLATTER the Torpedoes.
 const OBJECTS = list(objects)
 // For players who haven't named themselves: Captain Halibut, Ensign Kelp.
 const RANKS = list(ranks)
@@ -20,23 +20,25 @@ const SURNAMES = list(surnames)
 export const crewName = (random: Random) => `${pick(RANKS, random)} ${pick(SURNAMES, random)}`
 
 export const controlNames = (count: number, random: Random): string[] => {
-  const first = shuffle(FIRST, random)
-  const second = shuffle(SECOND, random)
-  // With more controls than words, the words repeat but the pairings stay
-  // unique: each lap of the first words is one further along the second.
-  return Array.from({length: count}, (_, i) => {
-    const lap = Math.floor(i / first.length)
-    const place = i % first.length
-    return `${first[place]} ${second[(place + lap) % second.length]}`
+  // Every second word and object is as likely as any other, so the longer list is used more.
+  const drawn = sample([
+    ...SECOND.map(word => ({word, needsFirst: true})),
+    ...OBJECTS.map(word => ({word, needsFirst: false}))
+  ], count, random)
+  const wordsOf = (paired: boolean) => drawn.filter(({needsFirst}) => needsFirst === paired).map(({word}) => word)
+  const second = wordsOf(true)
+  const objects = wordsOf(false)
+  // Enough for them all, even if few need one, so that a seed plays the same game
+  // whatever the lists' lengths.
+  const first = sample(FIRST, count, random)
+  // Once everything's been drawn, second words repeat but the pairings stay
+  // unique: each lap of the second words is one further along the first.
+  const pairs = Array.from({length: count - objects.length}, (_, i) => {
+    const lap = Math.floor(i / second.length)
+    const place = i % second.length
+    return `${first[(place + lap) % first.length]} ${second[place]}`
   })
-}
-
-export const objectNames = (count: number, random: Random): string[] => {
-  const names = shuffle(OBJECTS, random)
-  return Array.from({length: count}, (_, i) => {
-    const lap = Math.floor(i / names.length)
-    return names[i % names.length] + (lap ? ` ${lap + 1}` : '')
-  })
+  return shuffle([...objects, ...pairs], random)
 }
 
 /** Gauges for a level, going round the styles in the order given. */

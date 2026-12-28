@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createMatcher, OUTLINES} from '../src/game/shapes.ts'
-import {plan} from '../src/game/deal.ts'
+import {dealLevel, plan} from '../src/game/deal.ts'
 import type {Career} from '../src/game/state.ts'
 import {createHost, TUNING} from '../src/game/host.ts'
 import {POINTS} from '../src/game/widgets/compass.ts'
@@ -16,7 +16,9 @@ import {createRope} from '../src/game/rope.ts'
 import {createRecord, giveAwards, giveHonours, type Citation, type CrewRecord} from '../src/game/awards.ts'
 import {blueskyLink, summarise} from '../src/game/share.ts'
 import {depthOf} from '../src/game/depths.ts'
-import {controlNames, objectNames} from '../src/game/words.ts'
+import {list} from '../src/game/list.ts'
+import {controlNames} from '../src/game/words.ts'
+import objects from '../src/game/words/objects.txt?raw'
 
 const seeded = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -188,7 +190,7 @@ test('orders never ask for a setting the control already has', () => {
 test('losing a player voids orders for their controls, and play goes on', () => {
   const sent: {to: string; message: Down}[] = []
   // One where somebody has an order for c's controls by then.
-  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(2))
+  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(1))
   host.setPresent(['a', 'b', 'c'])
   host.start()
   for (const id of ['a', 'b', 'c']) host.receive(id, {t: 'drilled', level: 1})
@@ -744,9 +746,22 @@ test('scribbling is not tracing', () => {
 })
 
 test('control names are unique, even for a huge crew', () => {
-  const names = controlNames(100, seeded(3))
-  assert.equal(new Set(names).size, 100)
-  assert.equal(new Set(objectNames(70, seeded(3))).size, 70)
+  assert.equal(new Set(controlNames(300, seeded(3))).size, 300)
+})
+
+test('action buttons and other controls alike can be named after an object or with a pair of words', () => {
+  const names = {actions: new Set<string>(), others: new Set<string>()}
+  for (let seed = 0; seed < 20; seed++) {
+    const career = {seats: [], timesDealt: {}, gaugesDealt: {}} as unknown as Career
+    for (const {panel} of dealLevel(career, ['a', 'b', 'c'], 1, seeded(seed)).crew) {
+      for (const {kind, name} of panel.controls) names[kind === 'actions' ? 'actions' : 'others'].add(name)
+    }
+  }
+  const isObject = (name: string) => list(objects).includes(name)
+  for (const given of Object.values(names)) {
+    assert.ok([...given].some(isObject))
+    assert.ok(![...given].every(isObject))
+  }
 })
 
 test('icons are single pictures, and not repeated within a level', () => {
@@ -1357,7 +1372,7 @@ test('reloading keeps your awards tally and your gauge', () => {
 })
 
 test('reloading with two seats to your name leaves nothing to learn again', () => {
-  const {host, wait, levels} = session(2)
+  const {host, wait, levels} = session(1)
   const dealtAfresh = (...crew: string[]) => {
     host.setPresent(crew)
     wait(TUNING.abandonedAfter + 1)
