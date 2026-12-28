@@ -43,7 +43,7 @@ export const helm = gaugeStyle({
     let timer = 0
     const show = () => ((yoke as SVGElement).style.transform = `rotate(${angle}deg)`)
     const steer = () => {
-      if (Math.abs(angle) > 5) emit({by: (0.034 * angle) / LOCK})
+      if (Math.abs(angle) > 5) emit({by: (0.041 * angle) / LOCK})
     }
     // It may be taken away while someone is holding it.
     signal.addEventListener('abort', () => clearInterval(timer))
