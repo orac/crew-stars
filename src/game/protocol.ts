@@ -55,6 +55,8 @@ export type Down =
   /** Everyone has practised, so the level starts after a short introduction. */
   | {t: 'dive'; introMs: number}
   | {t: 'order'; text: string; ms: number}
+  /** This control of yours did something that nobody was asking for. */
+  | {t: 'stray'; control: string}
   /** You and your partner turned your dive keys too far apart. */
   | {t: 'desync'}
   | {t: 'result'; outcome: 'done' | 'missed' | 'void'}

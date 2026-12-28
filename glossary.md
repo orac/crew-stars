@@ -64,8 +64,12 @@ differ, or where it helps to know what to search for.
   has its own rule for what an order would `change`.
 - **Recovery**: how long after it's been worked a kind needs before anyone's asked for
   it again, as when a porthole's slime has to grow back.
-- **Gradual**: said of a kind that reports steps along the way, so doing something
-  that wasn't asked for doesn't count as a stray.
+- **Gradual**: said of a kind, such as the clock, that can only get to the right setting
+  by way of wrong ones, so those don't count as strays.
+- **Steps**: what an order comes to for a kind that's done a bit at a time and judged on
+  every bit, as a tune is on every note. Each has to be the next one wanted. If it isn't,
+  it's a **slip**, which is a stray, and the order has to be done from the beginning. A slip
+  that was itself the first step can count as that beginning, or be followed by another.
 - **Size**: how much of a panel a kind takes: `half` a row, a whole `row`, or a
   `block`, which is two rows if there are three, else one. `sides` takes up none of
   it, going down both edges of the screen as well as whatever fills the panel. A
@@ -78,7 +82,13 @@ differ, or where it helps to know what to search for.
 - **Deal**: what a control is given besides its name: the values it offers, its
   number of digits if it takes a code, and where it starts.
 - **Stray**: operating a control in a way that no current order asks for. It does no
-  damage, but can win an unflattering award.
+  damage, but can win an unflattering award. Putting one back where it was isn't one.
+- **Mishap**: what a player sees when something's gone wrong on their phone: smoke out
+  of whatever's to blame, and a **splash** from the top of the screen. For a stray or a
+  desync it's the control, and for a missed order it's the holder's screen with the order on.
+- **Flood**: the water on one player's screen (`src/gfx/flood.ts`). Splashes add to it,
+  and it seeps away. It gets in nobody's way but their view's, and says nothing about
+  the hull, until the submarine is lost and it fills the screen.
 
 ## Jobs for two
 

@@ -1,6 +1,7 @@
 import {createFlood} from '../gfx/flood.ts'
 import {createBeacon} from '../gfx/beacon.ts'
 import {brush} from '../gfx/brushed.ts'
+import {puff} from '../gfx/smoke.ts'
 import {createStage} from '../gfx/stage.ts'
 import {listNames} from '../readiness.ts'
 import {mountWreck} from './wreck.ts'
@@ -48,6 +49,7 @@ export const createView = (
   notice.hidden = true
   const overlay = el('div', 'overlay')
   const beacon = createBeacon()
+  const flood = createFlood()
   const stage = createStage(root)
   root.replaceChildren(
     el(
@@ -56,7 +58,7 @@ export const createView = (
       el('div', 'bar progress', el('span', '', 'Dive'), el('div', 'track', progressBar)),
       quit
     ),
-    order, instruments, deck, lost, away, notice, beacon.element, overlay, stage.canvas
+    order, instruments, deck, lost, away, notice, beacon.element, overlay, stage.canvas, flood.element
   )
 
   let cells = new Map<string, HTMLElement>()
@@ -96,10 +98,19 @@ export const createView = (
     }
   }
 
+  /** Something's gone wrong here: smoke comes out of it, and water in from above. */
+  const mishap = (at: HTMLElement) => {
+    // What's down both sides has nothing in the middle to smoke.
+    const sources = at.classList.contains('sides') ? at.querySelectorAll<HTMLElement>('.rail') : [at]
+    for (const source of sources) puff(root, source)
+    flood.splash()
+  }
+
   const showLevel = (message: Extract<Down, {t: 'level'}>) => {
     const {panel: layout} = message
     level = message.level
     collapse?.abort()
+    flood.drain()
     mounted.abort()
     mounted = new AbortController()
     const {signal} = mounted
@@ -295,12 +306,11 @@ export const createView = (
     groan(1.9)
     navigator.vibrate?.([300, 150, 200, 250, 500, 300, 900])
 
-    const flood = createFlood(900, COLLAPSE_MS - 900, calm)
-    root.append(flood)
+    flood.sink(900, COLLAPSE_MS - 900)
     const wreckage = [...panel.children, ...deck.querySelectorAll('.sides'), ...instruments.children, order] as HTMLElement[]
     const animations: Animation[] = []
     signal.addEventListener('abort', () => {
-      flood.remove()
+      flood.dry()
       root.classList.remove('doomed')
       root.querySelectorAll('.blast').forEach(blast => blast.remove())
       animations.forEach(animation => animation.cancel())
@@ -401,6 +411,11 @@ export const createView = (
       } else if (message.t === 'desync') {
         const cell = keyDrill?.cell ?? cells.get(keyId ?? '')
         if (cell) showDesync(cell)
+        // Drills are for getting it wrong in.
+        if (cell && !keyDrill) mishap(cell)
+      } else if (message.t === 'stray') {
+        const cell = cells.get(message.control)
+        if (cell) mishap(cell)
       } else if (message.t === 'result') {
         setOrder({done: 'Nice!', missed: 'Too slow!', void: 'Never mind…'}[message.outcome])
         if (message.outcome === 'done') {
@@ -409,6 +424,7 @@ export const createView = (
         } else if (message.outcome === 'missed') {
           flash(order, 'bad')
           failure()
+          mishap(order)
           navigator.vibrate?.(200)
         }
       } else if (message.t === 'nice') {

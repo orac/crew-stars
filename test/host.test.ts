@@ -8,8 +8,8 @@ import {POINTS} from '../src/game/widgets/compass.ts'
 import {CONTROLS, GAUGE_STYLES, GAUGES, type GaugeStyle} from '../src/game/widgets/index.ts'
 import {DATES} from '../src/game/widgets/calendar.ts'
 import {SHAPES} from '../src/game/widgets/trace.ts'
-import {ask, cellsFor, deal, secondsFor} from '../src/game/widgets/widget.ts'
-import type {Control, Down, Move, NudgerInfo, Panel} from '../src/game/protocol.ts'
+import {ask, cellsFor, deal, secondsFor, stepsFor} from '../src/game/widgets/widget.ts'
+import type {Control, Down, Move, NudgerInfo, Panel, Up} from '../src/game/protocol.ts'
 import {createIcons, ICONS} from '../src/game/icons.ts'
 import {blankFilm, creep, wipe} from '../src/game/slime.ts'
 import {createRope} from '../src/game/rope.ts'
@@ -41,6 +41,10 @@ const valueFor = ({kind, name, options}: Control, text: string) => {
     : options.find(option => order(name, option) === text)
   return value !== undefined && order(name, value) === text ? value : undefined
 }
+
+/** What a phone sends as its player does that, which for a tune is a note at a time. */
+const actsFor = ({id, kind}: Control, value: string): Up[] =>
+  stepsFor(CONTROLS[kind], value).map(step => ({t: 'act', control: id, value: step}))
 
 /** The one order that takes two: it's for both dive keys, and says who has the other. */
 const wantsKeys = (message: Down) => message.t === 'order' && message.text.startsWith('Turn keys with ')
@@ -89,7 +93,7 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
           }
           const value = valueFor(control, message.text)
           if (value === undefined) continue
-          pending.push({at: now + wait, run: () => host.receive(player, {t: 'act', control: control.id, value})})
+          for (const act of actsFor(control, value)) pending.push({at: now + wait, run: () => host.receive(player, act)})
         }
       }
     } else if (message.t === 'status' && message.gauge !== null && bots.nudge) {
@@ -401,6 +405,109 @@ test('nobody is stuck in the drill for a dive key without the other', () => {
   assert.ok(!alone.got(alone.one, 'nice') && !alone.got(alone.one, 'desync'))
 })
 
+test('whoever does something nobody asked for is told, but not for putting a control back where it was', () => {
+  const {host, sent, levels, wait} = session(4)
+  host.setPresent(['a', 'b'])
+  host.start(1)
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 1})
+  wait(1)
+  const {controls} = levels('a')[0].panel
+  const strays = () => sent.flatMap(({to, message}) => (message.t === 'stray' ? [{to, control: message.control}] : []))
+  const {id: buttons, options: [verb]} = controls.find(({kind}) => kind === 'actions')!
+  host.receive('a', {t: 'act', control: buttons, value: verb})
+  assert.deepEqual(strays(), [{to: 'a', control: buttons}])
+
+  const {id, options, state} = controls.find(({kind}) => CONTROLS[kind].stateful && !CONTROLS[kind].gradual)!
+  host.receive('a', {t: 'act', control: id, value: state})
+  assert.equal(strays().length, 1)
+  host.receive('a', {t: 'act', control: id, value: options.find(option => option !== state)!})
+  assert.deepEqual(strays()[1], {to: 'a', control: id})
+})
+
+test('getting an order wrong is a mistake, and it can still be done right', () => {
+  /** Too many, a digit out, or simply another. */
+  const wrongly = ({kind, options, state}: Control, value: string) =>
+    kind === 'pump' || kind === 'crank' ? `${Number(value) + 1}`
+    : CONTROLS[kind].digits ? value.slice(0, -1) + (Number(value.at(-1)) + 1) % 10
+    : options.find(option => option !== value && option !== state)!
+  const wanted = new Set(['pump', 'crank', 'keypad', 'phone', 'safe', 'gearstick', 'automatic', 'actions', 'clock', 'compass'])
+  for (let seed = 0; seed < 300 && wanted.size; seed++) {
+    const {host, sent, levels, wait} = session(seed)
+    host.setPresent(['a', 'b'])
+    host.start(16)
+    for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 16})
+    wait(TUNING.introSeconds + 0.5)
+    const orders = sent.flatMap(({message}) => (message.t === 'order' ? [message.text] : []))
+    const dealt = ['a', 'b'].flatMap(owner => levels(owner)[0].panel.controls.map(control => ({owner, control})))
+    for (const text of orders) for (const {owner, control} of dealt) {
+      const value = valueFor(control, text)
+      if (value === undefined || !wanted.delete(control.kind)) continue
+      sent.length = 0
+      host.receive(owner, {t: 'act', control: control.id, value: wrongly(control, value)})
+      // Those that have to go by way of wrong settings are let off.
+      const isLetOff = control.kind === 'clock' || control.kind === 'compass'
+      assert.deepEqual(sent, isLetOff ? [] : [{to: owner, message: {t: 'stray', control: control.id}}], control.kind)
+      host.receive(owner, {t: 'act', control: control.id, value})
+      assert.deepEqual(sent.at(-1), {to: owner, message: {t: 'nice', control: control.id}}, control.kind)
+    }
+  }
+  assert.deepEqual([...wanted], [])
+})
+
+test('a tune is judged on every note', () => {
+  /** An order for a tune, and what comes of each note played: right so far, wrong, or done. */
+  const recital = () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const {host, sent, levels, wait} = session(seed)
+      host.setPresent(['a', 'b'])
+      host.start(8)
+      for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 8})
+      wait(TUNING.introSeconds + 0.5)
+      const orders = sent.flatMap(({message}) => (message.t === 'order' ? [message.text] : []))
+      for (const owner of ['a', 'b']) {
+        const control = levels(owner)[0].panel.controls.find(({kind}) => kind === 'notes')
+        const tune = control && orders.map(text => valueFor(control, text)).find(value => value !== undefined)
+        if (!tune) continue
+        const play = (notes: string) => [...notes].map(value => {
+          const before = sent.length
+          host.receive(owner, {t: 'act', control: control.id, value})
+          const news = sent.slice(before).filter(({to}) => to === owner).map(({message}) => message.t)
+          return news.includes('stray') ? '✗' : news.includes('nice') ? '✓' : '·'
+        }).join('')
+        const wrong = [...'CDEFG'].find(note => !tune.includes(note))!
+        return {play, wait, one: tune[0], two: tune[1], three: tune[2], wrong}
+      }
+    }
+    throw new Error('Nobody was asked for a tune')
+  }
+  const hear = (notes: (tune: ReturnType<typeof recital>) => string) => {
+    const tune = recital()
+    return tune.play(notes(tune))
+  }
+  // Done on the third note, after which there's nothing left to play.
+  assert.equal(hear(({one, two, three, wrong}) => one + two + three + wrong), '··✓✗')
+  assert.equal(hear(({wrong}) => wrong + wrong + wrong), '✗✗✗')
+  // A slip costs one, whether it's before, between or after, and then it's from the top.
+  assert.equal(hear(({one, two, three, wrong}) => wrong + one + two + three), '✗··✓')
+  assert.equal(hear(({one, two, three, wrong}) => one + wrong + one + two + three), '·✗··✓')
+  assert.equal(hear(({one, two, three, wrong}) => one + two + wrong + one + two + three), '··✗··✓')
+  assert.equal(hear(({one, two, three, wrong}) => one + wrong + two + three), '·✗✗✗')
+  // One too many is a mistake even if it's a right note, though it may do as a fresh start.
+  assert.equal(hear(({one, two, three}) => one + one + two + three), '·✗·✓')
+  assert.equal(hear(({one, two, three}) => one + two + one + two + three), '··✗·✓')
+  assert.equal(hear(({one, two, three}) => one + two + two + three), '··✗✗')
+  // Or they can start afresh after it, which costs nothing more, but only the once.
+  assert.equal(hear(({one, two, three}) => one + two + one + one + two + three), '··✗··✓')
+  assert.equal(hear(({one, two, three}) => one + one + one + two + three), '·✗··✓')
+  assert.equal(hear(({one, two, three}) => one + two + one + one + one + two + three), '··✗·✗·✓')
+  assert.equal(hear(({one, two, three, wrong}) => one + wrong + one + one + two + three), '·✗·✗·✓')
+  // However long it takes.
+  const {play, wait, one, two, three} = recital()
+  assert.equal(play(one), '·')
+  wait(5)
+  assert.equal(play(two + three), '·✓')
+})
+
 test('nobody is asked to wipe a porthole before its slime is back, even if it was wiped for fun', () => {
   const kind = CONTROLS.scrub
   let asked = 0
@@ -517,7 +624,7 @@ test('someone who joins late is drilled on their own panel', () => {
     host.tick(0.1)
     for (const text of orders.splice(0)) for (const {to, message} of levels.slice()) for (const control of message.panel.controls) {
       const value = valueFor(control, text)
-      if (value !== undefined) host.receive(to, {t: 'act', control: control.id, value})
+      if (value !== undefined) for (const act of actsFor(control, value)) host.receive(to, act)
     }
   }
   const late = levels.find(({to}) => to === 'c')!

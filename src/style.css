@@ -1454,6 +1454,13 @@ svg .bug { font-size: 27px; }
   pointer-events: none;
 }
 
+/* From whatever's just gone wrong. The script says where. */
+.smoke {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+
 /* Fire, then water. */
 .blast {
   position: absolute;

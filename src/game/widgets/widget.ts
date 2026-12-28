@@ -94,8 +94,10 @@ export type Rules = {
   change?: (state: string, value: string) => string | null
   /** Seconds after it's been worked before it's fit to be asked for again. */
   recovery?: number
-  /** Reports steps along the way (each key of a tune, say), so extras aren't mistakes. */
+  /** Can only get to the right setting by way of wrong ones (one hand of a clock, then the other), so they aren't mistakes. */
   gradual?: boolean
+  /** For one that's done a step at a time, and reports each as it's done: the steps of an order for `value`, all different. Any other step is a mistake. */
+  steps?: (value: string) => string[]
   /** Draws up a control's options: see `Deal`. */
   options: (random: Random, practice: number, takeIcons: TakeIcons) => string[]
   /** Picks a value to ask for; defaults to any option. */
@@ -112,13 +114,19 @@ export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidg
   lesson(random) {
     const dealt = deal(spec, 0, random)
     const goal = ask(spec, dealt, random)
+    const steps = stepsFor(spec, goal)
     return {
       label: spec.label,
       order: spec.order(spec.label, goal),
       hint: spec.hint,
       mount(root, done, signal, stage) {
-        const mounted = spec.mount(
-          root, {...dealt, preview: goal}, value => value === goal && done(), signal, stage)
+        let progress = unstarted
+        const mounted = spec.mount(root, {...dealt, preview: goal}, value => {
+          progress = follow(steps, progress, value)
+          if (progress.reached < steps.length) return
+          progress = unstarted
+          done()
+        }, signal, stage)
         return {demo: () => mounted.demo(goal)}
       }
     }
@@ -139,6 +147,19 @@ export const ask = ({stateful, target}: Rules, dealt: Deal, random: Random) =>
   target
     ? target(random, dealt)
     : pick(dealt.options.filter(option => !stateful || option !== dealt.state), random)
+
+/** What has to be done, in order, to carry out an order. For most controls it's just the one thing. */
+export const stepsFor = ({steps}: Rules, value: string) => steps?.(value) ?? [value]
+
+/** How many of an order's steps have been done, and whether the last thing done was a mistake instead. */
+export type Progress = {reached: number; slipped: boolean}
+export const unstarted: Progress = {reached: 0, slipped: false}
+
+/** How it's going once `step` has been done. A slip means starting again. If it was the first step, done at the wrong time, it can be that start or they can do it afresh, as nobody can tell which they have in mind until the next one. */
+export const follow = (steps: string[], {reached, slipped}: Progress, step: string): Progress =>
+  step === steps[reached] ? {reached: reached + 1, slipped: false}
+  : step === steps[0] ? {reached: 1, slipped: !slipped}
+  : {reached: 0, slipped: true}
 
 /** How long everyone's codes are to begin with. */
 export const FEWEST_DIGITS = 3

@@ -4,6 +4,7 @@ import type {Award, Citation, RecordData} from './awards.ts'
 import type {GaugeInfo, Panel} from './protocol.ts'
 import {TUNING} from './tuning.ts'
 import type {GaugeStyle, Kind, Topic} from './widgets/index.ts'
+import type {Progress} from './widgets/widget.ts'
 
 /** A phone, as the network knows it. Reloading the page gives it a new one. */
 export type PlayerId = string
@@ -35,6 +36,7 @@ export type OrderTask = Countdown & {
   /** Its ID, on that panel. */
   control: string
   value: string
+  progress: Progress
   /** Counts the level's orders, so that they're dealt with in the order they were given. */
   nth: number
 }

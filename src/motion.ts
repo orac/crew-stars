@@ -35,19 +35,47 @@ export const follow = (usual: Up | null, up: Up, seconds: number) => {
 /** Where it's tipped to now. Stays at nothing without sensors or permission. */
 export const tilt = {x: 0, y: 0}
 
+/** Earth's gravity, in m/s². */
+const G = 9.81
+
+/** Turns what an accelerometer felt into `gravity`. Lying still it feels itself pushed up at 1 g, but iPhones have the sign the other way round from everyone else. `sign` is what it was last found to be, and is only looked at again when the phone's nearly still, as a good shake can outdo gravity. */
+export const feel = (up: Up, felt: Up, sign: number) => {
+  const still = Math.abs(Math.hypot(felt.x, felt.y, felt.z) - G) < 1
+  if (still) sign = up.x * felt.x + up.y * felt.y + up.z * felt.z < 0 ? -1 : 1
+  return {sign, gravity: {x: (-sign * felt.x) / G, y: (-sign * felt.y) / G}}
+}
+
+/** Which way things fall across the screen, and how hard, in g. Being moved counts as much as being tipped: Einstein couldn't tell them apart, and nor can water. Stays straight down without sensors or permission. */
+export const gravity = {x: 0, y: -1}
+
 let listening = false
 const listen = () => {
   if (listening) return
   listening = true
+  let up: Up | null = null
   let usual: Up | null = null
   let last = performance.now()
+  let sign = 1
+  /** Not every device with one sensor has the other. */
+  let feels = false
   addEventListener('deviceorientation', ({beta, gamma}) => {
     if (beta === null || gamma === null) return
+    up = upFrom(beta, gamma)
     const now = performance.now()
-    const next = follow(usual, upFrom(beta, gamma), (now - last) / 1000)
+    const next = follow(usual, up, (now - last) / 1000)
     last = now
     usual = next.usual
     Object.assign(tilt, next.tilt)
+    if (!feels) Object.assign(gravity, {x: -up.x, y: -up.y})
+  })
+  addEventListener('devicemotion', ({accelerationIncludingGravity: felt}) => {
+    if (!up || !felt) return
+    const {x, y, z} = felt
+    if (x === null || y === null || z === null) return
+    feels = true
+    const next = feel(up, {x, y, z}, sign)
+    sign = next.sign
+    Object.assign(gravity, next.gravity)
   })
 }
 

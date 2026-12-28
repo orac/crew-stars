@@ -9,7 +9,7 @@ import {
 } from './state.ts'
 import {TUNING} from './tuning.ts'
 import {CONTROLS, GAUGES} from './widgets/index.ts'
-import {ask, secondsFor} from './widgets/widget.ts'
+import {ask, follow, secondsFor, stepsFor, unstarted} from './widgets/widget.ts'
 import {qualityOf} from './zone.ts'
 
 export {TUNING}
@@ -162,7 +162,10 @@ export const createHost = (
     const rules = CONTROLS[control.kind]
     const value = ask(rules, control, random)
     const allowed = secondsFor(rules, control.digits) * TUNING.pace(level.number)
-    holder.task = {t: 'order', owner: owner.seat, control: control.id, value, nth: level.given++, ...countdown(allowed)}
+    holder.task = {
+      t: 'order', owner: owner.seat, control: control.id, value, progress: {...unstarted}, nth: level.given++,
+      ...countdown(allowed)
+    }
     tellTask(holder)
   }
 
@@ -245,6 +248,12 @@ export const createHost = (
     players.forEach(seat => tell(seat, {t: 'desync'}))
   }
 
+  /** Someone operated a control of theirs in a way that no order asked for. */
+  const stray = (seat: SeatId, {id}: Control) => {
+    note(record => record.stray(seat))
+    tell(seat, {t: 'stray', control: id})
+  }
+
   /** Someone turned their dive key, on their panel or in its drill. */
   const turnKey = ({seat, ready}: Dealt) => {
     const {phase, keys} = game!.level
@@ -253,7 +262,7 @@ export const createHost = (
     const drilling = phase === 'drill'
     if (drilling && ready) return
     const holder = keyHolder()
-    if (!drilling && !holder) return note(record => record.stray(seat))
+    if (!drilling && !holder) return stray(seat, keyOf(seat))
 
     // Nobody should be stuck in a drill because the other has gone, or done it before a reload.
     const alone = drilling && (!isHere(partner) || dealtIn(partner).ready)
@@ -413,22 +422,30 @@ export const createHost = (
         if (!control) return
         if (control.kind === 'key') return turnKey(dealt)
         if (level.phase === 'drill') return
-        const {stateful, change, recovery} = CONTROLS[control.kind]
+        const rules = CONTROLS[control.kind]
+        const {stateful, change, recovery, gradual} = rules
         if (recovery) level.recovering[control.id] = recovery
         if (stateful || change) {
           if (!control.options.includes(message.value)) return
           const state = change ? change(control.state, message.value) : message.value
           if (state === null) return
+          // Let go of where it was, it's done nothing.
+          if (stateful && state === control.state) return
           control.state = state
         }
-        const holder = holding().find(({task}) => task.control === control.id && task.value === message.value)
-        if (!holder) {
-          // Fiddling while waiting for the others is nobody's business.
-          if (!CONTROLS[control.kind].gradual && !stalled()) note(record => record.stray(seat))
-          return
+        const holder = holding().find(({task}) => task.control === control.id)
+        if (holder) {
+          const {task} = holder
+          const steps = stepsFor(rules, task.value)
+          task.progress = follow(steps, task.progress, message.value)
+          if (task.progress.reached === steps.length) {
+            conclude(holder, 'done')
+            return send(player, {t: 'nice', control: control.id})
+          }
+          if (!task.progress.slipped) return
         }
-        conclude(holder, 'done')
-        send(player, {t: 'nice', control: control.id})
+        // Fiddling while waiting for the others is nobody's business.
+        if (!gradual && !stalled()) stray(seat, control)
       }
     },
 
