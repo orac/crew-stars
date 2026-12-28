@@ -15,6 +15,8 @@ export const wheel = gaugeStyle({
 
   mount(root, {name}, emit) {
     const [WIDTH, HEIGHT, NOTCH, RIBS] = [200, 46, 8, 30]
+    /** Notches to a tick, so that each tick is worth about as much as one of the valve's. One for every notch sounds like more than it does. */
+    const TICK = 3
     const holder = el('div', 'thumbwheel')
     const svg = canvas(holder, WIDTH, HEIGHT)
     draw(svg, 'rect', {x: 1, y: 1, width: WIDTH - 2, height: HEIGHT - 2, rx: 7, class: 'well'})
@@ -35,6 +37,8 @@ export const wheel = gaugeStyle({
     show()
     let last = 0
     let moved = 0
+    /** Notches since the last tick. */
+    let unheard = 0
     drag(svg, {
       down: at => (last = at.x),
       move: at => {
@@ -45,7 +49,11 @@ export const wheel = gaugeStyle({
         const notches = Math.trunc(moved / NOTCH)
         if (!notches) return
         moved -= notches * NOTCH
-        tick()
+        unheard += notches
+        if (Math.abs(unheard) >= TICK) {
+          unheard %= TICK
+          tick()
+        }
         emit({by: notches * 0.01})
       }
     })
