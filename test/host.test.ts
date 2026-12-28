@@ -42,6 +42,10 @@ const valueFor = ({kind, name, options}: Control, text: string) => {
   return value !== undefined && order(name, value) === text ? value : undefined
 }
 
+/** The one order that takes two: it's for both dive keys, and says who has the other. */
+const wantsKeys = (message: Down) => message.t === 'order' && message.text.startsWith('Turn keys with ')
+const keyIn = ({controls}: Panel) => controls.find(({kind}) => kind === 'key')?.id
+
 type Level = Extract<Down, {t: 'level'}>
 type Bots = {
   /** Seconds to carry out an order, or null to ignore it. */
@@ -76,8 +80,13 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
     } else if (message.t === 'order') {
       const wait = bots.react(level)
       if (wait === null) return
+      let turns = 0
       for (const [player, {controls}] of panels) {
         for (const control of controls) {
+          if (wantsKeys(message) && control.kind === 'key') {
+            const at = now + wait + turns++ * (bots.keyGap ?? 0)
+            pending.push({at, run: () => host.receive(player, {t: 'act', control: control.id, value: 'TURNED'})})
+          }
           const value = valueFor(control, message.text)
           if (value === undefined) continue
           pending.push({at: now + wait, run: () => host.receive(player, {t: 'act', control: control.id, value})})
@@ -94,9 +103,6 @@ const play = (crew: string[], seed: number, bots: Bots, maxLevel: number, first 
         if ('to' in move) lever.at = Math.min(1, Math.max(0, move.to))
         pending.push({at: now, run: () => host.receive(nudger, {t: 'nudge', gauge: gauge!.id, ...move})})
       }
-    } else if (message.t === 'key') {
-      const second = log.at(-2)?.message.t === 'key'
-      pending.push({at: now + 2 + (second ? bots.keyGap ?? 0 : 0), run: () => host.receive(to, {t: 'key'})})
     }
   }
   let host = createHost(receive, nameOf, random)
@@ -267,37 +273,138 @@ test('gauges and dive keys come in when they should', () => {
     for (let seed = 0; seed < 5; seed++) {
       const {log} = play(crew, seed, {react: () => 1, nudge: true, keyGap: 0.3}, 7)
       const taught = log.flatMap(({to, message}) =>
-        message.t === 'level' && message.level === 7 && message.drills.includes('keys') ? [to] : [])
-      assert.ok(new Set(taught).size >= 2, `${crew.length} players: ${taught}`)
-      assert.ok(!log.some(({message}) => message.t === 'level' && message.level < 7 && message.drills.includes('keys')))
+        message.t === 'level' && message.level === 7 && message.drills.includes('key') ? [to] : [])
+      assert.equal(new Set(taught).size, 2, `${crew.length} players: ${taught}`)
+      assert.ok(!log.some(({message}) => message.t === 'level' && message.level < 7 && keyIn(message.panel)))
     }
   }
 })
 
-test('dive keys work together, and only together', () => {
-  const together = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 0.3}, 10, 9)
-  const apart = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 1.5}, 9, 9)
-  const count = ({log}: typeof apart, t: Down['t']) => log.filter(({message}) => message.t === t).length
-  assert.ok(count(together, 'key') >= 2)
-  assert.equal(count(together, 'desync'), 0)
-  assert.ok(count(apart, 'desync') >= 2)
-
-  // Nobody with a key also has an order to shout.
-  const occupied = new Set<string>()
-  for (const {to, message} of together.log) {
-    if (message.t === 'key') {
-      assert.match(message.partner, /^Name of/)
-      occupied.add(to)
+test('dive keys are dealt and drilled in pairs, until everyone has met them, and now and then after that', () => {
+  for (const size of [2, 3, 5, 8]) {
+    const crew = Array.from({length: size}, (_, i) => `p${i}`)
+    const learnt = new Set<string>()
+    let [withKeys, without] = [0, 0]
+    for (let seed = 0; seed < 3; seed++) {
+      learnt.clear()
+      const {log} = play(crew, seed, {react: () => 3, nudge: true}, 25)
+      const levels = Map.groupBy(
+        log.flatMap(({to, message}) => (message.t === 'level' ? [{to, message}] : [])), ({message}) => message.level)
+      for (const [level, dealt] of levels) {
+        const pair = dealt.filter(({message}) => keyIn(message.panel))
+        assert.ok(pair.length === 0 || pair.length === 2, `${pair.length} keys`)
+        for (const {to, message} of dealt) {
+          const other = pair.find(({to: other}) => other !== to)
+          assert.equal(message.partner, pair.some(({to: one}) => one === to) ? `Name of ${other!.to}` : null)
+        }
+        // If it's new to either then both practise, as nobody can by themselves.
+        const isNew = pair.some(({to}) => !learnt.has(to))
+        for (const {message} of pair) assert.equal(message.drills.includes('key'), isNew)
+        pair.forEach(({to}) => learnt.add(to))
+        if (level > 15) pair.length ? withKeys++ : without++
+      }
+      assert.equal(learnt.size, size)
     }
-    if (message.t === 'result' || message.t === 'level') occupied.delete(to)
-    if (message.t === 'order') assert.ok(!occupied.has(to))
+    assert.ok(withKeys && without, `${withKeys} levels with keys and ${without} without`)
   }
+})
+
+test('dive keys work together, and only together', () => {
+  const together = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 0.3}, 14, 9)
+  const apart = play(['a', 'b', 'c'], 3, {react: () => 3, nudge: true, keyGap: 1.5}, 14, 9)
+  const count = ({log}: typeof apart, matches: (message: Down) => boolean) => log.filter(({message}) => matches(message)).length
+  const isDesync = ({t}: Down) => t === 'desync'
+  assert.ok(count(together, wantsKeys) >= 2)
+  assert.equal(count(together, isDesync), 0)
+  // Each time, both hear of it.
+  assert.ok(count(apart, isDesync) >= 2 && count(apart, isDesync) % 2 === 0)
+})
+
+test('only one of the pair is told to turn their dive keys, and the other gets orders as usual', () => {
+  let [asked, meanwhile] = [0, 0]
+  for (let seed = 0; seed < 5; seed++) {
+    const {log} = play(['a', 'b', 'c'], seed, {react: () => 6, nudge: true}, 14, 9)
+    const partners = new Map<string, string | null>()
+    let holder: string | null = null
+    for (const {to, message} of log) {
+      if (message.t === 'level') {
+        partners.set(to, message.partner)
+        holder = null
+      } else if (wantsKeys(message)) {
+        assert.equal(holder, null, 'never two at once')
+        assert.ok(message.t === 'order' && message.text === `Turn keys with ${partners.get(to)}!`)
+        holder = to
+        asked++
+      } else if (message.t === 'result' && to === holder) holder = null
+      else if (message.t === 'order' && holder && partners.get(holder) === nameOf(to)) meanwhile++
+    }
+  }
+  assert.ok(asked > 5 && meanwhile > 0, `${asked} orders for the keys, and ${meanwhile} meanwhile`)
+})
+
+/** At level 7, where `one` and `other` have the dive key to learn, and anybody else is ready. */
+const keyDrill = (crew: string[]) => {
+  const game = session(3)
+  const {host, sent, levels} = game
+  host.setPresent(crew)
+  host.start(7)
+  const [one, other, ...rest] = crew.toSorted(
+    (a, b) => Number(levels(b)[0].drills.includes('key')) - Number(levels(a)[0].drills.includes('key')))
+  for (const player of rest) host.receive(player, {t: 'drilled', level: 7})
+  sent.length = 0
+  const turn = (player: string) => {
+    const {seats, level} = host.save()
+    const {panel} = level.crew.find(({seat}) => seats[seat].occupant === player)!
+    host.receive(player, {t: 'act', control: keyIn(panel)!, value: 'TURNED'})
+  }
+  return {...game, one, other, turn}
+}
+
+test('the drill for a dive key takes two, at once', () => {
+  const {host, wait, got, sent, one, other, turn} = keyDrill(['a', 'b'])
+  // Twice over by one person doesn't count.
+  turn(one)
+  turn(one)
+  wait(TUNING.keyWindow + 0.2)
+  assert.ok(got(one, 'desync') && got(other, 'desync'))
+  assert.ok(!got(one, 'nice') && !got(other, 'nice'))
+  turn(other)
+  wait(TUNING.keyWindow - 0.2)
+  turn(one)
+  assert.ok(got(one, 'nice') && got(other, 'nice'))
+  // It was only practice.
+  const {level} = host.save()
+  assert.deepEqual([level.record.keyPairs, level.record.people, level.progress], [[], [], 0])
+  for (const player of [one, other]) host.receive(player, {t: 'drilled', level: 7})
+  wait(0.1)
+  assert.ok(sent.some(({message}) => message.t === 'dive'))
+})
+
+test('nobody is stuck in the drill for a dive key without the other', () => {
+  // Gone, with enough others for the level to carry on.
+  const left = keyDrill(['a', 'b', 'c'])
+  left.host.setPresent(['a', 'b', 'c'].filter(id => id !== left.other))
+  left.turn(left.one)
+  assert.ok(left.got(left.one, 'nice'))
+
+  // Already done, as when a reload loses track of it.
+  const done = keyDrill(['a', 'b'])
+  done.host.receive(done.other, {t: 'drilled', level: 7})
+  done.turn(done.one)
+  assert.ok(done.got(done.one, 'nice'))
+
+  // But with nobody else here, the level is at a standstill, and there's no skipping it.
+  const alone = keyDrill(['a', 'b'])
+  alone.host.setPresent([alone.one])
+  alone.turn(alone.one)
+  alone.wait(2)
+  assert.ok(!alone.got(alone.one, 'nice') && !alone.got(alone.one, 'desync'))
 })
 
 test('nobody is asked to wipe a porthole before its slime is back, even if it was wiped for fun', () => {
   const kind = CONTROLS.scrub
   let asked = 0
-  for (let seed = 0; seed < 400; seed++) {
+  for (let seed = 0; seed < 800; seed++) {
     const portholes = new Map<string, {owner: string; name: string; wiped: number}>()
     let now = 0
     const host = createHost((to, message) => {
@@ -348,19 +455,19 @@ test('each player learns one new thing a level, or two at first, once, and only 
       const {log} = play(crew, seed, {react: () => 3, nudge: true}, 15)
       const learnt = new Map(crew.map(id => [id, new Set<string>(['actions'])]))
       for (const {to, message} of log) {
-        if (message.t === 'key') assert.ok(learnt.get(to)!.has('keys'))
         if (message.t !== 'level') continue
         const known = learnt.get(to)!
         const {drills, panel, level} = message
         // Buttons need no drill, so the very first panel has two things besides.
         assert.equal(drills.length, level === 1 ? 2 : 1, `${size} at level ${level}: ${drills}`)
         const duties = [panel.gauge, panel.nudger].flatMap(duty => duty ? [duty.style] : [])
-        const own = new Set<string>([...panel.controls.map(({kind}) => kind), ...duties, 'keys'])
+        const own = new Set<string>([...panel.controls.map(({kind}) => kind), ...duties])
         for (const topic of drills) {
-          assert.ok(!known.has(topic) && own.has(topic), topic)
+          // Someone who knows the dive key may have to help someone who doesn't.
+          assert.ok((!known.has(topic) || topic === 'key') && own.has(topic), topic)
           known.add(topic)
         }
-        for (const topic of own) if (topic !== 'keys') assert.ok(known.has(topic), `${topic} without a drill`)
+        for (const topic of own) assert.ok(known.has(topic), `${topic} without a drill`)
         // The easier relative comes first.
         for (const topic of known) {
           const after = topic in CONTROLS && CONTROLS[topic as keyof typeof CONTROLS].after
@@ -671,8 +778,10 @@ test('two people are never told to use the same control at once', () => {
           message.panel.controls.forEach(control => controls.set(control.id, control))
         } else if (message.t === 'result') live.delete(to)
         else if (message.t === 'order') {
-          const those = [...controls.values()].filter(control => valueFor(control, message.text) !== undefined)
-          assert.equal(those.length, 1, message.text)
+          const isKeys = wantsKeys(message)
+          const those = [...controls.values()].filter(control =>
+            isKeys ? control.kind === 'key' : valueFor(control, message.text) !== undefined)
+          assert.equal(those.length, isKeys ? 2 : 1, message.text)
           const [{id, name}] = those
           assert.ok(![...live.values()].includes(id), `${name} twice`)
           live.set(to, id)
@@ -1303,15 +1412,13 @@ const busy = () => {
   const {host, sent, wait} = game
   const crew = ['a', 'b', 'c', 'd']
   host.setPresent(crew)
-  host.start(9)
-  // Everyone has met the dive key before, so it comes round early.
-  const saved = host.save()
-  for (const {learnt} of saved.seats) learnt.keys = 1
-  host.takeOver(saved, crew)
-  for (const id of crew) host.receive(id, {t: 'drilled', level: 9})
-  for (let i = 0; i < 40 && !sent.some(({message}) => message.t === 'key'); i++) wait(1)
-  assert.ok(host.save().level.keys?.turning)
-  assert.ok(host.save().level.crew.some(({task}) => task.t === 'order'))
+  // Only two learn about the dive key on the level before, so there's sure to be a pair of them on this one.
+  host.start(8)
+  for (const id of crew) host.receive(id, {t: 'drilled', level: 8})
+  for (let i = 0; i < 40 && !sent.some(({message}) => wantsKeys(message)); i++) wait(1)
+  const {keys, gauges, crew: dealt} = host.save().level
+  assert.ok(keys && gauges.length)
+  assert.ok(dealt.filter(({task}) => task.t === 'order').length > 1)
   return game
 }
 
@@ -1405,15 +1512,12 @@ test('reloading with two seats to your name leaves nothing to learn again', () =
   assert.deepEqual(third.filter(topic => lessons.includes(topic)), [])
 })
 
-/** `a` and `b` at level 9, in the phase asked for, both knowing the dive key. */
+/** `a` and `b` at level 9, in the phase asked for. */
 const couple = (seed: number, phase: 'drill' | 'intro' | 'play') => {
   const game = session(seed)
   const {host, sent, wait} = game
   host.setPresent(['a', 'b'])
   host.start(9)
-  const saved = host.save()
-  for (const {learnt} of saved.seats) learnt.keys = 1
-  host.takeOver(saved, ['a', 'b'])
   if (phase !== 'drill') {
     for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level: 9})
     wait(phase === 'intro' ? 1 : TUNING.introSeconds + 3)
@@ -1424,8 +1528,8 @@ const couple = (seed: number, phase: 'drill' | 'intro' | 'play') => {
 
 /** What mustn't change while a level stands still. */
 const stakes = (host: ReturnType<typeof createHost>) => {
-  const {level: {number, phase, hull, progress, gauges, introLeft, keysIn}, record, hulls} = host.save()
-  return {number, phase, hull, progress, gauges, introLeft, keysIn, record, hulls}
+  const {level: {number, phase, hull, progress, gauges, introLeft, keys}, record, hulls} = host.save()
+  return {number, phase, hull, progress, gauges, introLeft, keys, record, hulls}
 }
 
 const awayFor = (sent: {to: string; message: Down}[], player: string) => {
@@ -1443,7 +1547,7 @@ for (const phase of ['drill', 'intro', 'play'] as const) {
     wait(300)
     assert.deepEqual(stakes(host), before)
     assert.deepEqual(tasks(host), ['rest', 'rest'])
-    assert.ok(!['order', 'key', 'dive', 'level'].some(t => got('a', t as Down['t'])))
+    assert.ok(!['order', 'dive', 'level'].some(t => got('a', t as Down['t'])))
     assert.deepEqual(awayFor(sent, 'a'), ['Name of b'])
 
     sent.length = 0
@@ -1466,10 +1570,17 @@ for (const phase of ['drill', 'intro', 'play'] as const) {
 }
 
 test('keys and orders for your own panel are called off with nobody at fault', () => {
-  // A dive key under way.
-  const keys = couple(3, 'play')
-  for (let i = 0; i < 40 && !keys.got('a', 'key'); i++) keys.wait(1)
-  assert.deepEqual(tasks(keys.host), ['key', 'key'])
+  // An order for the dive keys, in a game where `a` gets it.
+  const wanted = ({sent}: ReturnType<typeof couple>) => sent.some(({message}) => wantsKeys(message))
+  const findKeys = () => {
+    for (let seed = 0; seed < 100; seed++) {
+      const game = couple(seed, 'play')
+      for (let i = 0; i < 40 && !wanted(game); i++) game.wait(0.5)
+      if (game.sent.some(({to, message}) => to === 'a' && wantsKeys(message))) return game
+    }
+    throw new Error('Nobody was asked to turn their dive key')
+  }
+  const keys = findKeys()
   const {hull} = stakes(keys.host)
   keys.sent.length = 0
   keys.host.setPresent(['a'])
@@ -1478,8 +1589,8 @@ test('keys and orders for your own panel are called off with nobody at fault', (
   assert.equal(stakes(keys.host).hull, hull)
   keys.host.setPresent(['a', 'b'])
   keys.sent.length = 0
-  for (let i = 0; i < 60 && !keys.got('a', 'key'); i++) keys.wait(1)
-  assert.ok(keys.got('a', 'key'))
+  for (let i = 0; i < 60 && !wanted(keys); i++) keys.wait(1)
+  assert.ok(wanted(keys))
 
   // An order for a control on the holder's own panel, which doesn't need anyone else.
   // They're rare, so look for a game that has one.
@@ -1536,7 +1647,7 @@ test('a reload gets its own place back, however long the old ID takes to go', ()
     wait(TUNING.abandonedAfter + 1)
     assert.equal(levels(a).length, 0, 'not dealt again')
     assert.deepEqual(levels('again').at(-1)!.panel, panel)
-    assert.ok(sent.some(({to, message}) => to === 'again' && (message.t === 'order' || message.t === 'key')))
+    assert.ok(sent.some(({to, message}) => to === 'again' && message.t === 'order'))
   }
 })
 

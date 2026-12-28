@@ -637,8 +637,8 @@ body.playing main {
 .order {
   display: grid;
   flex: none;
-  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
-  gap: 0.3rem 0.5rem;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  gap: 0.3rem;
   height: 6.6rem;
   padding: 0.45rem;
   border-radius: 8px;
@@ -671,39 +671,9 @@ body.playing main {
   text-align: center;
 }
 
-.order .key {
-  display: none;
-}
-
-.order.keyed .key {
-  display: block;
-  width: 5.6rem;
-  grid-row: span 2;
-}
-
-.order.keyed p {
-  font-size: 1.45rem;
-}
-
-.key svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-}
-
 .timer {
-  grid-column: 1;
   width: 100%;
   height: 0.7rem;
-}
-
-.order:not(.keyed) .timer {
-  grid-column: span 2;
-}
-
-.order:not(.keyed) .screen {
-  grid-column: span 2;
 }
 
 .timer i {
@@ -1932,6 +1902,13 @@ a.cap {
 .good { animation: good 0.8s; }
 .bad { animation: bad 0.8s; }
 
+/* Turning the hue of a teal plate would make it a congratulatory green. */
+@keyframes bad-plate {
+  0%, 80% { --plate: #d5331f; }
+}
+
+.cell.bad { animation: bad-plate 0.8s; }
+
 @media (prefers-reduced-motion: reduce) {
   .fish,
   .bubbles,
@@ -2069,14 +2046,6 @@ a.cap {
 
   .order p {
     font-size: 1.55rem;
-  }
-
-  .order.keyed p {
-    font-size: 1.25rem;
-  }
-
-  .order.keyed .key {
-    width: 4.5rem;
   }
 
   .drill {

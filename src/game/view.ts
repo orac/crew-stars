@@ -11,7 +11,7 @@ import type {Control, Down, Report, Up, Voyage} from './protocol.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
 import {createGauge, createNudger} from './widgets/gauge.ts'
 import {CONTROLS, GAUGES} from './widgets/index.ts'
-import {key} from './widgets/key.ts'
+import {showDesync} from './widgets/key.ts'
 import {el, flash} from './widgets/parts.ts'
 
 const percent = (share: number) => `${Math.round(share * 100)}%`
@@ -34,11 +34,7 @@ export const createView = (
   quit.addEventListener('click', onQuit)
   const orderText = el('p')
   const orderTimer = el('i')
-  const keySlot = el('div', 'key')
-  const order = el(
-    'div', 'order',
-    el('div', 'screen', orderText), keySlot, el('div', 'timer', orderTimer)
-  )
+  const order = el('div', 'order', el('div', 'screen', orderText), el('div', 'timer', orderTimer))
   order.setAttribute('aria-live', 'assertive')
   const instruments = el('div', 'instruments')
   const panel = el('div', 'panel')
@@ -64,13 +60,16 @@ export const createView = (
   )
 
   let cells = new Map<string, HTMLElement>()
+  /** The ID of our dive key, if we have one. */
+  let keyId: string | undefined
   let mounted = new AbortController()
   let showGauge: ((value: number) => void) | null = null
   let overlayTimer = 0
   let noticeTimer = 0
   let collapse: AbortController | null = null
   let drill = new AbortController()
-  let turning = new AbortController()
+  /** The drill for our dive key, while it's on the screen. The host says how it's going, as it takes two. */
+  let keyDrill: ReturnType<typeof createDrill> | null = null
   let level = 1
   /** Where to say how many others we're waiting for, once we are. */
   let waiting: HTMLElement | null = null
@@ -86,9 +85,6 @@ export const createView = (
   }
 
   const setOrder = (text: string, ms = 0) => {
-    turning.abort()
-    keySlot.replaceChildren()
-    order.classList.remove('keyed')
     orderText.textContent = text
     orderTimer.getAnimations().forEach(animation => animation.cancel())
     orderTimer.hidden = !ms
@@ -110,6 +106,7 @@ export const createView = (
     setOrder('Stand by…')
     order.classList.remove('good', 'bad')
 
+    keyId = layout.controls.find(({kind}) => kind === 'key')?.id
     cells = new Map()
     // With only two rows, a tall control gets a bit more. The grid is dense,
     // so a wide one is in the first row only if it comes first.
@@ -182,6 +179,7 @@ export const createView = (
   const openOverlay = (className: string, ...children: Node[]) => {
     clearTimeout(overlayTimer)
     drill.abort()
+    keyDrill = null
     waiting = null
     overlay.className = `overlay ${className}`
     overlay.replaceChildren(...children)
@@ -236,15 +234,21 @@ export const createView = (
       return open(button)
     }
 
-    const {elements, start} = createDrill(topics[done])
+    const topic = topics[done]
+    const {partner} = message
+    const control = keyId
+    const isShared = topic === 'key' && partner !== null && control !== undefined
+    const current = createDrill(
+      topic, isShared ? {partner, attempt: () => send({t: 'act', control, value: 'TURNED'})} : undefined)
     open(
       ...(topics.length > 1
         ? [el('p', 'pips', ...topics.map((_, i) => el('i', i < done ? 'done' : i === done ? 'now' : '')))]
         : []),
-      ...elements
+      ...current.elements
     )
     drill = new AbortController()
-    start(stage, drill.signal, () => {
+    if (isShared) keyDrill = current
+    current.start(stage, drill.signal, () => {
       overlayTimer = window.setTimeout(() => runDrills(message, done + 1), 900)
     })
     trim()
@@ -269,7 +273,6 @@ export const createView = (
   /** Blows the panel to bits, floods what's left, then shows the wreck. */
   const showOver = (report: Report, voyage: Voyage) => {
     mounted.abort()
-    turning.abort()
     drill.abort()
     clearTimeout(overlayTimer)
     showGauge = null
@@ -395,17 +398,9 @@ export const createView = (
       else if (message.t === 'order') {
         order.classList.remove('good', 'bad')
         setOrder(message.text, message.ms)
-      } else if (message.t === 'key') {
-        order.classList.remove('good', 'bad')
-        setOrder(`Turn keys with ${message.partner}!`, message.ms)
-        order.classList.add('keyed')
-        turning = new AbortController()
-        key.mount(keySlot, null, () => send({t: 'key'}), turning.signal, stage)
-        klaxon(0)
       } else if (message.t === 'desync') {
-        orderText.textContent = 'Not together! 3… 2… 1…'
-        flash(order, 'bad')
-        failure()
+        const cell = keyDrill?.cell ?? cells.get(keyId ?? '')
+        if (cell) showDesync(cell)
       } else if (message.t === 'result') {
         setOrder({done: 'Nice!', missed: 'Too slow!', void: 'Never mind…'}[message.outcome])
         if (message.outcome === 'done') {
@@ -418,7 +413,8 @@ export const createView = (
         }
       } else if (message.t === 'nice') {
         const cell = cells.get(message.control)
-        if (cell) flash(cell, 'good')
+        if (keyDrill && message.control === keyId) keyDrill.finish()
+        else if (cell) flash(cell, 'good')
       } else if (message.t === 'status') {
         showAway(message.away)
         hullBar.style.width = percent(message.hull / 100)
@@ -449,7 +445,6 @@ export const createView = (
       stage.destroy()
       collapse?.abort()
       mounted.abort()
-      turning.abort()
       drill.abort()
       clearTimeout(overlayTimer)
       root.classList.remove('stalled')

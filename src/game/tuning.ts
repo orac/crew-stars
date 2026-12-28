@@ -49,12 +49,11 @@ export const TUNING = {
   gaugeGrace: 2,
   /** The worst a gauge can do, as a multiple of the best. */
   worstBoost: -1.5,
-  /** Dive keys: first level, and seconds between goes. */
-  keysFrom: 7,
+  /** Chance of a level having a pair of dive keys, when nobody needs to learn about them. */
+  keys: 0.6,
+  /** Seconds into a level before the dive keys can be asked for, and between one order for them and the next. */
+  firstKeys: 6,
   keysEvery: 18,
-  keySeconds: 22,
   /** How far apart, in seconds, two turns can be and still count as together. */
-  keyWindow: 0.8,
-  /** Worth two ordinary orders, as it occupies two people. */
-  keyProgress: 2
+  keyWindow: 0.8
 }

@@ -44,8 +44,6 @@ export type Task =
   /** `wait` is how many seconds until their next order. */
   | {t: 'rest'; wait: number}
   | OrderTask
-  /** Turning their dive key: see `Level.keys`. */
-  | {t: 'key'}
 
 export const rest = (wait: number): Task => ({t: 'rest', wait})
 
@@ -70,14 +68,14 @@ export type Gauge = GaugeInfo & {
   /** Seconds since the needle left the safe zone, or 0 if it's inside. */
   outFor: number
 }
-/** A go at the dive keys, which takes two. */
+/** A level's two dive keys. */
 export type Keys = {
+  /** Who has one on their panel. */
   players: [SeatId, SeatId]
-  /**
-   * Null while they finish what they're doing, getting nothing new. Once both
-   * are free, their task is the key and they share this.
-   */
-  turning: (Countdown & {first: {seat: SeatId; at: number} | null}) | null
+  /** Whose has been turned, and how many seconds ago, while there's still time for the other. */
+  first: {seat: SeatId; ago: number} | null
+  /** Seconds until they can be asked for again, which don't run down while they're being asked for. */
+  dueIn: number
 }
 
 /** The level under way. A new one is a new object, so nothing is left over from the last. */
@@ -97,8 +95,8 @@ export type Level = {
   /** Seconds until each control that needs to recover can be asked for again, by its ID. */
   recovering: Record<string, number>
   gauges: Gauge[]
+  /** Null if nobody has one. */
   keys: Keys | null
-  keysIn: number
   record: RecordData<SeatId>
 }
 

@@ -1,10 +1,18 @@
-// A dive key. It springs back when released, and fires once per turn.
+// A dive key. There are two in a level, on different panels, and turning one is
+// no use without the other. It springs back when released, and fires once per turn.
 import {arc, clamp} from '../geometry.ts'
-import {clunk} from '../sound.ts'
-import {canvas, dragRound, draw} from './parts.ts'
-import type {Widget} from './widget.ts'
+import {clunk, failure} from '../sound.ts'
+import {canvas, dragRound, draw, flash} from './parts.ts'
+import {control, fixed, type ControlWidget} from './widget.ts'
 
-export const key: Widget<null, void> = {
+const NAME = 'Dive Key'
+
+const spec = control({
+  label: NAME, name: NAME, level: 7, size: 'half', seconds: 22,
+  options: fixed('TURNED'),
+  // Unlike any other order, this is for the one who has it as well, so it says who else.
+  order: partner => `Turn keys with ${partner}!`,
+
   mount(root, _, emit) {
     const CENTRE = {x: 50, y: 50}
     const svg = canvas(root, 100, 100)
@@ -25,7 +33,7 @@ export const key: Widget<null, void> = {
         if (angle > 75 && !fired) {
           fired = true
           clunk()
-          emit()
+          emit('TURNED')
         }
       },
       up: () => {
@@ -38,17 +46,24 @@ export const key: Widget<null, void> = {
         yield {on: svg, path: arc(CENTRE, 28, 0, 100)}
       }
     }
-  },
-
-  lesson() {
-    return {
-      label: 'Dive Key',
-      order: 'Turn your key',
-      hint: 'Two of you each get a key, and must turn them together. Count down out loud!',
-      mount: (root, done, signal, stage) => {
-        const mounted = key.mount(root, null, done, signal, stage)
-        return {demo: () => mounted.demo()}
-      }
-    }
   }
+})
+
+export const key: ControlWidget = {
+  ...spec,
+  lesson: (random, partner = 'somebody') => ({
+    ...spec.lesson(random),
+    order: spec.order(partner, 'TURNED'),
+    hint: `You and ${partner} have a key each. Turn them at the same moment: count down out loud!`
+  })
+}
+
+/** Says, on the key's own nameplate, that the other one wasn't turned with it. */
+export const showDesync = (cell: HTMLElement) => {
+  const plate = cell.querySelector('h3')!
+  plate.textContent = 'Not together!'
+  // Not for so long that it's still there when they get it right.
+  setTimeout(() => (plate.textContent = NAME), 1200)
+  flash(cell, 'bad')
+  failure()
 }

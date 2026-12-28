@@ -29,8 +29,8 @@ export interface Widget<Setup, Action, Goal = Action> {
   mount: (
     root: HTMLElement, setup: Setup, emit: (action: Action) => void, signal: AbortSignal, stage: Stage
   ) => Mounted<Goal>
-  /** Draws up a drill for someone new to it. */
-  lesson: (random: Random) => Lesson
+  /** Draws up a drill for someone new to it. `partner` is who they do it with, for one that takes two. */
+  lesson: (random: Random, partner?: string) => Lesson
 }
 
 /** All that the drill screen needs. It never asks what kind of thing it is teaching. */

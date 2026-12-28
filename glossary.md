@@ -35,14 +35,13 @@ differ, or where it helps to know what to search for.
 - **Hull**: the crew's shared health. Missed orders damage it, successes repair it
   a little, and each level starts with it whole. At nothing, the voyage is over.
 - **Progress** (shown as "Dive"): how close the crew is to clearing the level.
-  Orders, gauges and dive keys all move it.
+  Orders and gauges both move it.
 
 ## Orders and controls
 
-- **Task**: what someone in the crew is doing: resting before the next order, holding
-  an order, or turning their dive key. Never two at once. Orders and dive keys run
-  against a **countdown**, and end `done`, `missed` or `void`, the last being
-  nobody's fault.
+- **Task**: what someone in the crew is doing: resting before the next order, or
+  holding one. Orders run against a **countdown**, and end `done`, `missed` or
+  `void`, the last being nobody's fault.
 - **Order**: an instruction on one player's screen, such as "Turn the Moist
   Trousers to 4". It's for them to shout, as the control is usually on someone
   else's panel.
@@ -50,12 +49,12 @@ differ, or where it helps to know what to search for.
   whose panel has the control for it. Now and then they're the same person.
 - **Panel**: the set of controls one player has for one level.
 - **Control**: one thing on a panel to operate, with a silly name of its own: a pair of
-  words, as in "Haunted Kettle", or an **object**, as in "Tea Urn". Gauges, nudgers and
-  dive keys aren't controls.
+  words, as in "Haunted Kettle", or an **object**, as in "Tea Urn". Gauges and nudgers
+  aren't controls.
 - **Kind**: a type of control, such as `keypad` or `compass`. A panel's "Haunted
   Kettle" is a control; `keypad` is its kind.
-- **Widget**: anything that players operate: a kind of control, a gauge style
-  (whose nudger is what's operated) or the dive key. Each can be **mounted** on
+- **Widget**: anything that players operate: a kind of control, or a gauge style
+  (whose nudger is what's operated). Each can be **mounted** on
   the screen, and draws up its own **lesson**. They live in
   `src/game/widgets/`, one to a file, with their rules.
 - **Actions**: the kind with buttons labelled with verbs, as in "DEFROST the
@@ -99,9 +98,12 @@ differ, or where it helps to know what to search for.
 - **Boost**: what a gauge does to progress. It's greatest with the needle in the
   middle of the safe zone, and nothing outside it. After a couple of seconds outside
   (`gaugeGrace`), it turns negative.
-- **Dive key** (`keys`): a key that briefly takes the place of two players' orders,
-  which they must turn at the same moment. Not a key on a keyboard or keypad. The
-  two are picked first, and get nothing new while each finishes their order.
+- **Dive key** (`key`): the one kind of control that's only dealt in pairs, to two
+  players, who must turn theirs at the same moment. Not a key on a keyboard or keypad.
+  The order for them goes to one of the two, and names the other, their **partner**, who
+  gets orders as usual meanwhile.
+- **Desync**: the dive keys being turned too far apart, or only one of them at all. It
+  does no damage, and they can try again until the order runs out of time.
 
 ## Learning
 
@@ -110,17 +112,19 @@ differ, or where it helps to know what to search for.
   code, `hint` is only the line of text under those drills that need explaining.
 - **Lesson**: all that the drill screen needs for one drill: what it's called,
   the order, and how to mount it and tell when it's done.
+- **Shared drill**: one that takes two at once, as the dive key's does. The host says when
+  they've managed it. Both of a pair do it if it's new to either, so it's the only drill
+  that anyone can be given again.
 - **Demo**: the ghostly hand that shows how to work a widget in a drill, to a
   player who hasn't touched it for ten seconds. A mounted widget says which
   **strokes** to make (press that, or follow this path), and `src/game/demos.ts`
   makes them.
-- **Topic**: anything that has a drill: a kind, a gauge style, or `keys`, for dive
-  keys.
+- **Topic**: anything that has a drill: a kind or a gauge style.
 - **Learnt** and **practice**: which topics a player has done the drill for, and how
   many levels ago. Each player's panels are built from what they've learnt, and
   codes get longer with practice.
-- **Seasoned**: said of a player who has learnt enough to be given a gauge or dive
-  key as well as controls.
+- **Seasoned**: said of a player who has learnt enough other controls to be given a
+  gauge or a dive key.
 
 ## Awards
 

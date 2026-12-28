@@ -5,27 +5,44 @@ import {success} from './sound.ts'
 import {TOPICS, type Topic} from './widgets/index.ts'
 import {el, flash} from './widgets/parts.ts'
 
+/** For a drill done with somebody else, at the same time. */
+export type Shared = {
+  /** Their name. */
+  partner: string
+  /** This player has done their part. Whether that was any good is for `finish` to say. */
+  attempt: () => void
+}
+
 /** A drill, set up afresh each time. Its `elements` have to be on the page before it's started. */
-export const createDrill = (topic: Topic) => {
-  const {label, order, hint, mount} = TOPICS[topic].lesson(Math.random)
+export const createDrill = (topic: Topic, shared?: Shared) => {
+  const {label, order, hint, mount} = TOPICS[topic].lesson(Math.random, shared?.partner)
   const body = el('div', 'body')
   const cell = el('section', `cell ${topic}-cell`, el('h3', '', label), body)
   const praise = el('p', '', order)
   const screen = el('div', 'screen', praise)
+  let finish = () => {}
   return {
     screen,
+    cell,
     elements: [screen, cell, ...(hint ? [el('p', 'hint', hint)] : [])],
+    /** Ends a shared drill that's been started, once both have managed it. Any other ends itself. */
+    finish: () => finish(),
     /** `onDone` is called once, when they've managed it. `patience` is how long until it's demonstrated, or Infinity for never. */
     start(stage: Stage, signal: AbortSignal, onDone: () => void, patience?: number) {
       const over = new AbortController()
       signal.addEventListener('abort', () => over.abort())
-      mount(body, () => {
-        if (over.signal.aborted) return true
+      finish = () => {
+        if (over.signal.aborted) return
         over.abort()
         flash(cell, 'good')
         success()
         praise.textContent = '✓'
         onDone()
+      }
+      mount(body, () => {
+        if (over.signal.aborted) return true
+        if (shared) return shared.attempt()
+        finish()
         return true
       }, signal, stage)
       if (patience === Infinity) return

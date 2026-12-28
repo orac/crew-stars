@@ -7,7 +7,6 @@ import home from '../index.html?raw'
 import {createDrill} from './game/drill.ts'
 import {createGauge, createNudger} from './game/widgets/gauge.ts'
 import {CONTROLS, GAUGE_STYLES, GAUGES, KIND_LIST, type GaugeStyle, type Kind, type Topic} from './game/widgets/index.ts'
-import {key} from './game/widgets/key.ts'
 import {el} from './game/widgets/parts.ts'
 import {deal} from './game/widgets/widget.ts'
 import {createStage} from './gfx/stage.ts'
@@ -65,12 +64,6 @@ const placeGauge = (style: GaugeStyle, report: (value: string) => void) => {
   return el('div', 'instruments', gauge.element, nudger.element)
 }
 
-const placeKey = (report: (value: string) => void) => {
-  const slot = el('div', 'key')
-  key.mount(slot, null, () => report('turned'), forever, stage)
-  return el('div', 'order keyed', el('div', 'screen', el('p', '', 'Turn your key')), slot, el('div', 'timer', el('i')))
-}
-
 /** One drill after another, for as long as anyone likes. */
 const placeDrill = (topic: Topic) => {
   const holder = el('div', 'drill')
@@ -99,4 +92,3 @@ const show = (topic: Topic, place: (report: (value: string) => void) => HTMLElem
 
 for (const kind of KIND_LIST) show(kind, report => placeControl(kind, report))
 for (const style of GAUGE_STYLES) show(style, report => placeGauge(style, report))
-show('keys', placeKey)

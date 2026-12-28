@@ -1,10 +1,10 @@
 import {clamp} from './geometry.ts'
 import {pick, shuffle, type Random} from './random.ts'
-import type {Down, Report, Up} from './protocol.ts'
+import type {Control, Down, Report, Up} from './protocol.ts'
 import {createRecord, emptyRecord, giveAwards, giveHonours, type CrewRecord, type Job} from './awards.ts'
 import {dealLevel, plan} from './deal.ts'
 import {
-  countdown, expired, has, isHolding, learn, msLeft, rest, seatOf,
+  countdown, expired, isHolding, learn, msLeft, rest, seatOf,
   type Career, type Dealt, type Game, type Holding, type OrderTask, type PlayerId, type SeatId
 } from './state.ts'
 import {TUNING} from './tuning.ts'
@@ -76,23 +76,28 @@ export const createHost = (
     holder: seat, owner: task.owner, control: controlOf(task), allowed: task.allowed, elapsed: task.elapsed
   })
 
+  const keyOf = (seat: SeatId) => dealtIn(seat).panel.controls.find(({kind}) => kind === 'key')!
+  /** Whoever has the other dive key, if this one has one. */
+  const partnerOf = (seat: SeatId) => {
+    const players = game!.level.keys?.players
+    return players?.includes(seat) ? players.find(other => other !== seat) : undefined
+  }
+  /** Whoever has the order for the dive keys, if they're wanted. */
+  const keyHolder = () => holding().find(({task}) => controlOf(task).kind === 'key')
+
   /** Tells someone what they're to do, if anything. Also for when they may have missed it. */
   const tellTask = ({seat, task}: Dealt) => {
-    if (task.t === 'order') {
-      const control = controlOf(task)
-      tell(seat, {t: 'order', text: CONTROLS[control.kind].order(control.name, task.value), ms: msLeft(task)})
-    } else if (task.t === 'key') {
-      const {players, turning} = game!.level.keys!
-      const partner = players.find(other => other !== seat)!
-      tell(seat, {t: 'key', partner: nameAt(partner), ms: msLeft(turning!)})
-    }
+    if (task.t !== 'order') return
+    const {kind, name} = controlOf(task)
+    const text = CONTROLS[kind].order(kind === 'key' ? nameAt(task.owner) : name, task.value)
+    tell(seat, {t: 'order', text, ms: msLeft(task)})
   }
 
   /** Ends a task: what that does for the crew, then a rest for those who had it. */
-  const finish = (those: Dealt[], outcome: Outcome, worth = 1) => {
+  const finish = (those: Dealt[], outcome: Outcome) => {
     const {level} = game!
     if (outcome === 'done') {
-      level.progress += worth
+      level.progress++
       level.hull = Math.min(100, level.hull + TUNING.doneRepair)
     } else if (outcome === 'missed') {
       level.hull -= TUNING.missDamage(level.crew.length)
@@ -101,6 +106,15 @@ export const createHost = (
       dealt.task = rest(outcome === 'done' ? TUNING.niceBreather : TUNING.breather)
       tell(dealt.seat, {t: 'result', outcome})
     }
+  }
+
+  /** Ends an order that was somebody's doing, and writes it down. The dive keys have a tally of their own. */
+  const conclude = (holder: Holding, outcome: 'done' | 'missed') => {
+    const {keys} = game!.level
+    const job = jobOf(holder)
+    const isKey = controlOf(holder.task).kind === 'key'
+    note(record => isKey ? record.keys(keys!.players, outcome) : record[outcome](job))
+    finish([holder], outcome)
   }
 
   /** Calls off a task without a word. */
@@ -119,6 +133,15 @@ export const createHost = (
     }
   }
 
+  /** Shows someone their part in the level, and what they have to do before it. */
+  const tellLevel = ({seat, panel, lessons}: Dealt, report: Report | null, ready: boolean) => {
+    const partner = partnerOf(seat)
+    tell(seat, {
+      t: 'level', level: game!.level.number, panel, partner: partner === undefined ? null : nameAt(partner),
+      drills: ready ? [] : lessons, report, ready
+    })
+  }
+
   /** Deals a level, the next or the same again, and tells its crew. */
   const startLevel = (career: Career, number: number, veterans: Dealt[] = []) => {
     const level = dealLevel(career, present, number, random)
@@ -130,11 +153,31 @@ export const createHost = (
       const report = veterans.some(({seat}) => seat === dealt.seat) ? lastReport : null
       // With nothing to learn, there's still the report to read.
       if (!dealt.lessons.length && !report) dealt.ready = true
-      tell(dealt.seat, {t: 'level', level: number, panel: dealt.panel, drills: dealt.lessons, report, ready: dealt.ready})
+      tellLevel(dealt, report, dealt.ready)
     }
   }
 
+  const giveOrder = (holder: Dealt, owner: Dealt, control: Control) => {
+    const {level} = game!
+    const rules = CONTROLS[control.kind]
+    const value = ask(rules, control, random)
+    const allowed = secondsFor(rules, control.digits) * TUNING.pace(level.number)
+    holder.task = {t: 'order', owner: owner.seat, control: control.id, value, nth: level.given++, ...countdown(allowed)}
+    tellTask(holder)
+  }
+
+  /** Asks for the dive keys, if they're due and this is one of the two who have them. */
+  const issueKeys = (holder: Dealt) => {
+    const {keys} = game!.level
+    const partner = partnerOf(holder.seat)
+    if (!keys || keys.dueIn > 0 || partner === undefined || !isHere(partner)) return false
+    keys.dueIn = TUNING.keysEvery
+    giveOrder(holder, dealtIn(partner), keyOf(partner))
+    return true
+  }
+
   const issueOrder = (holder: Dealt) => {
+    if (issueKeys(holder)) return
     const {level} = game!
     const orders = holding().map(({task}) => task)
     const busy = new Set(orders.map(({control}) => control))
@@ -150,20 +193,13 @@ export const createHost = (
 
     for (const allowRecent of [false, true]) {
       for (const owner of owners) {
-        const choices = owner.panel.controls
-          .filter(({id}) => !busy.has(id) && !level.recovering[id] && (allowRecent || !level.recent.includes(id)))
+        const choices = owner.panel.controls.filter(({id, kind}) =>
+          kind !== 'key' && !busy.has(id) && !level.recovering[id] && (allowRecent || !level.recent.includes(id)))
         if (!choices.length) continue
 
         const control = pick(choices, random)
-        const value = ask(CONTROLS[control.kind], control, random)
-        const allowed = secondsFor(CONTROLS[control.kind], control.digits) * TUNING.pace(level.number)
-
         level.recent = [control.id, ...level.recent].slice(0, everyone.length)
-        holder.task = {
-          t: 'order', owner: owner.seat, control: control.id, value, nth: level.given++, ...countdown(allowed)
-        }
-        tellTask(holder)
-        return
+        return giveOrder(holder, owner, control)
       }
     }
     holder.task = rest(0.5)
@@ -200,47 +236,48 @@ export const createHost = (
     level.progress = Math.max(0, level.progress + level.boost * TUNING.gaugeBoost(level.crew.length) * dt)
   }
 
-  const endKeys = (outcome: Outcome) => {
-    const {level} = game!
-    finish(level.keys!.players.map(dealtIn), outcome, TUNING.keyProgress)
-    level.keys = null
-    level.keysIn = TUNING.keysEvery
-  }
-
   const desync = () => {
-    const {players, turning} = game!.level.keys!
-    turning!.first = null
-    note(record => record.keys(players, 'failed'))
+    const {phase, keys} = game!.level
+    const {players} = keys!
+    keys!.first = null
+    // Drills are for getting it wrong in.
+    if (phase === 'play') note(record => record.keys(players, 'failed'))
     players.forEach(seat => tell(seat, {t: 'desync'}))
   }
 
-  const runKeys = (dt: number) => {
-    const {level} = game!
-    const {keys} = level
-    if (!keys) {
-      const holders = active().filter(({seat}) => has(game!.seats[seat], 'keys')).map(({seat}) => seat)
-      if (holders.length < 2) return
-      level.keysIn -= dt
-      if (level.keysIn > 0) return
-      level.keys = {players: shuffle(holders, random).slice(0, 2) as [SeatId, SeatId], turning: null}
-    } else if (!keys.turning) {
-      const pair = keys.players.map(dealtIn)
-      // Let both finish their current orders first.
-      if (pair.some(isHolding)) return
-      keys.turning = {...countdown(TUNING.keySeconds * TUNING.pace(level.number)), first: null}
-      for (const dealt of pair) {
-        dealt.task = {t: 'key'}
-        tellTask(dealt)
-      }
-    } else {
-      const {turning} = keys
-      turning.elapsed += dt
-      if (turning.first && turning.elapsed - turning.first.at > TUNING.keyWindow) desync()
-      if (expired(turning)) {
-        note(record => record.keys(keys.players, 'missed'))
-        endKeys('missed')
-      }
+  /** Someone turned their dive key, on their panel or in its drill. */
+  const turnKey = ({seat, ready}: Dealt) => {
+    const {phase, keys} = game!.level
+    const partner = partnerOf(seat)
+    if (stalled() || !keys || partner === undefined) return
+    const drilling = phase === 'drill'
+    if (drilling && ready) return
+    const holder = keyHolder()
+    if (!drilling && !holder) return note(record => record.stray(seat))
+
+    // Nobody should be stuck in a drill because the other has gone, or done it before a reload.
+    const alone = drilling && (!isHere(partner) || dealtIn(partner).ready)
+    if (!alone) {
+      keys.first ??= {seat, ago: 0}
+      if (keys.first.seat === seat) return
+      // A late second turn can arrive just before the tick that would catch it.
+      if (keys.first.ago > TUNING.keyWindow) return desync()
     }
+    keys.first = null
+    if (holder) conclude(holder, 'done')
+    for (const player of alone ? [seat] : keys.players) tell(player, {t: 'nice', control: keyOf(player).id})
+  }
+
+  const runKeys = (dt: number) => {
+    const {phase, keys} = game!.level
+    if (!keys) return
+    const wanted = phase === 'drill' || keyHolder()
+    if (!wanted) keys.first = null
+    if (keys.first) {
+      keys.first.ago += dt
+      if (keys.first.ago > TUNING.keyWindow) desync()
+    }
+    if (phase === 'play' && !wanted) keys.dueIn = Math.max(0, keys.dueIn - dt)
   }
 
   /** Brings someone up to date on the level, whatever they missed. Their task is another matter. */
@@ -249,13 +286,7 @@ export const createHost = (
     if (!dealt) return send(player, {t: 'busy'})
     const {level, lastReport} = game!
     const drilling = level.phase === 'drill'
-    const learning = drilling && !dealt.ready
-    send(player, {
-      t: 'level', level: level.number, panel: dealt.panel,
-      drills: learning ? dealt.lessons : [],
-      report: drilling ? toReport(lastReport) : null,
-      ready: !learning
-    })
+    tellLevel(dealt, drilling ? toReport(lastReport) : null, !drilling || dealt.ready)
     if (!drilling) {
       send(player, {t: 'dive', introMs: level.phase === 'intro' ? Math.max(0, level.introLeft * 1000) : 0})
     }
@@ -287,8 +318,7 @@ export const createHost = (
       // The copy may be a moment old, so call off anything in progress and send
       // everyone a fresh start on the same panels.
       level.crew.forEach((dealt, i) => (dealt.task = rest(1.5 + i * 0.7)))
-      level.keys = null
-      level.keysIn = Math.max(level.keysIn, 6)
+      if (level.keys) level.keys = {...level.keys, first: null, dueIn: Math.max(level.keys.dueIn, TUNING.firstKeys)}
       for (const player of present) {
         resync(player)
         send(player, {t: 'host'})
@@ -343,10 +373,7 @@ export const createHost = (
         if (!isHere(holder.seat)) drop(holder)
         else if (!isHere(holder.task.owner)) finish([holder], 'void')
       }
-      if (level.keys?.players.some(seat => !isHere(seat))) {
-        if (level.keys.turning) endKeys('void')
-        else level.keys = null
-      }
+      if (level.keys?.players.some(seat => !isHere(seat))) level.keys.first = null
       // Anything left is one person's own, and mustn't run down while they wait.
       if (stalled()) finish(holding(), 'void')
       else if (wasStalled) resume(before)
@@ -381,20 +408,11 @@ export const createHost = (
         gauge.value = clamp(gauge.value + amount, 0, 1)
         // A firm push also takes the wind out of the drift, but no more than half of it.
         gauge.speed *= 1 - 0.5 * Math.min(1, Math.abs(amount / TUNING.maxNudge))
-      } else if (message.t === 'key' && dealt.task.t === 'key' && level.phase === 'play') {
-        const keys = level.keys!
-        const turning = keys.turning!
-        if (!turning.first) {
-          turning.first = {seat, at: turning.elapsed}
-        } else if (turning.first.seat !== seat) {
-          // A late second turn can arrive just before the tick that would catch it.
-          if (turning.elapsed - turning.first.at > TUNING.keyWindow) return desync()
-          note(record => record.keys(keys.players, 'done'))
-          endKeys('done')
-        }
-      } else if (message.t === 'act' && (level.phase === 'play' || level.phase === 'intro')) {
+      } else if (message.t === 'act' && level.phase !== 'over') {
         const control = panel.controls.find(({id}) => id === message.control)
         if (!control) return
+        if (control.kind === 'key') return turnKey(dealt)
+        if (level.phase === 'drill') return
         const {stateful, change, recovery} = CONTROLS[control.kind]
         if (recovery) level.recovering[control.id] = recovery
         if (stateful || change) {
@@ -409,9 +427,7 @@ export const createHost = (
           if (!CONTROLS[control.kind].gradual && !stalled()) note(record => record.stray(seat))
           return
         }
-        const job = jobOf(holder)
-        note(record => record.done(job))
-        finish([holder], 'done')
+        conclude(holder, 'done')
         send(player, {t: 'nice', control: control.id})
       }
     },
@@ -432,6 +448,7 @@ export const createHost = (
         for (const [id, left] of Object.entries(level.recovering)) {
           level.recovering[id] = Math.max(0, left - dt)
         }
+        runKeys(dt)
 
         if (level.phase === 'drill') {
           if (!waitingFor().length) {
@@ -445,18 +462,13 @@ export const createHost = (
         } else if (level.phase === 'play') {
           for (const holder of holding()) {
             holder.task.elapsed += dt
-            if (!expired(holder.task)) continue
-            const job = jobOf(holder)
-            note(record => record.missed(job))
-            finish([holder], 'missed')
+            if (expired(holder.task)) conclude(holder, 'missed')
           }
           for (const dealt of active()) {
-            // Those picked for the keys get nothing new.
-            if (dealt.task.t !== 'rest' || level.keys?.players.includes(dealt.seat)) continue
+            if (dealt.task.t !== 'rest') continue
             dealt.task.wait -= dt
             if (dealt.task.wait <= 0) issueOrder(dealt)
           }
-          runKeys(dt)
           moveGauges(dt)
         }
       }

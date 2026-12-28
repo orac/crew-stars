@@ -46,16 +46,19 @@ export type Down =
   /**
    * The next level's panel, what to practise before it can begin, and how the
    * last one went. `ready` is for someone who has already done all that.
+   * `partner` is the name of whoever has the other dive key, if you have one.
    */
-  | {t: 'level'; level: number; panel: Panel; drills: Topic[]; report: Report | null; ready: boolean}
+  | {
+      t: 'level'; level: number; panel: Panel; partner: string | null
+      drills: Topic[]; report: Report | null; ready: boolean
+    }
   /** Everyone has practised, so the level starts after a short introduction. */
   | {t: 'dive'; introMs: number}
   | {t: 'order'; text: string; ms: number}
-  /** Turn your dive key at the same moment as `partner`. */
-  | {t: 'key'; partner: string; ms: number}
-  /** You and your partner turned your keys too far apart. */
+  /** You and your partner turned your dive keys too far apart. */
   | {t: 'desync'}
   | {t: 'result'; outcome: 'done' | 'missed' | 'void'}
+  /** This control of yours did what was wanted. In a drill, it's that your dive key and your partner's were turned together. */
   | {t: 'nice'; control: string}
   /**
    * `waiting` counts those still at their drills, and is 0 once the level starts.
@@ -90,8 +93,8 @@ export type Move = {by: number} | {to: number}
 
 /** Player → host. */
 export type Up =
+  /** Also sent from a drill for the dive key, as that has to be done with somebody else. */
   | {t: 'act'; control: string; value: string}
   | ({t: 'nudge'; gauge: string} & Move)
-  | {t: 'key'}
   /** Finished this level's drills, and with the report on the last. */
   | {t: 'drilled'; level: number}

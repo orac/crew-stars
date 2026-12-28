@@ -11,7 +11,8 @@ import {chooseGauges, controlNames} from './words.ts'
 import {placeZone} from './zone.ts'
 
 const isNewcomer = (seat: Seat) => !has(seat, 'actions')
-const knownKinds = (seat: Seat) => KIND_LIST.filter(kind => has(seat, kind))
+/** What they can be given. Not a dive key, which is only dealt along with somebody else's. */
+const knownKinds = (seat: Seat) => KIND_LIST.filter(kind => kind !== 'key' && has(seat, kind))
 const isSmall = (kind: Kind) => CONTROLS[kind].size === 'half'
 /** Goes down both sides of a panel, and takes none of it up. */
 const isBeside = (kind: Kind) => CONTROLS[kind].size === 'sides'
@@ -29,7 +30,7 @@ const chooseNewKind = (
 ): Kind | undefined => {
   const choices = byRarity(career, KIND_LIST.filter(kind => {
     const {level: from, after} = CONTROLS[kind]
-    return kind !== 'actions' && !chosen.includes(kind) && !has(seat, kind) &&
+    return kind !== 'actions' && kind !== 'key' && !chosen.includes(kind) && !has(seat, kind) &&
       from <= number && (!after || has(seat, after)) && fits(CONTROLS[kind], rows)
   }), random)
   // Something small to begin with, then something big.
@@ -38,15 +39,15 @@ const chooseNewKind = (
   return choices.find(kind => CONTROLS[kind].size === size)
 }
 
-/** A panel of what they know, with whatever's `fresh`. Null if that would take repeats. */
-const fillPanel = (career: Career, seat: Seat, rows: number, random: Random, fresh: Kind[]): Kind[] | null => {
+/** A panel of what they know, with all that's `required`. Null if that would take repeats. */
+const fillPanel = (career: Career, seat: Seat, rows: number, random: Random, required: Kind[]): Kind[] | null => {
   const others = byRarity(
     career, knownKinds(seat).filter(kind => kind !== 'actions' && !isBeside(kind) && fits(CONTROLS[kind], rows)), random)
   const small = others.filter(isSmall)
   // Everyone gets action buttons: they're quick, and the verbs keep them varied.
-  const kinds: Kind[] = ['actions', ...fresh]
+  const kinds: Kind[] = ['actions', ...required]
   const space = kinds.reduce((left, kind) => left - cells(kind, rows), rows * 2)
-  if (!fresh.every(isSmall)) {
+  if (!required.every(isSmall)) {
     return small.length >= space ? [...kinds, ...small.slice(0, space)] : null
   }
   const wides: (Kind | null)[] = others.filter(kind => !isSmall(kind))
@@ -61,20 +62,20 @@ const fillPanel = (career: Career, seat: Seat, rows: number, random: Random, fre
 }
 
 const dealPanel = (
-  career: Career, seat: Seat, most: number, random: Random, fresh: Kind[]
+  career: Career, seat: Seat, most: number, random: Random, required: Kind[]
 ): {rows: number; kinds: Kind[]} => {
   // Whatever goes beside the panel is as well as what fills it, not instead.
-  let beside = fresh.find(isBeside)
-  fresh = fresh.filter(kind => !isBeside(kind))
+  let beside = required.find(isBeside)
+  required = required.filter(kind => !isBeside(kind))
   if (!beside && knownKinds(seat).some(isBeside) && random() < TUNING.beside) {
     [beside] = byRarity(career, knownKinds(seat).filter(isBeside), random)
   }
   let rows = most
-  let kinds = fillPanel(career, seat, rows, random, fresh)
-  if (!kinds && rows > 2) kinds = fillPanel(career, seat, (rows = 2), random, fresh)
+  let kinds = fillPanel(career, seat, rows, random, required)
+  if (!kinds && rows > 2) kinds = fillPanel(career, seat, (rows = 2), random, required)
   if (!kinds) {
     // A beginner's panel repeats what little they have, starting with the buttons, as those vary.
-    const few = [...new Set<Kind>(['actions', ...fresh, ...knownKinds(seat)])].filter(isSmall)
+    const few = [...new Set<Kind>(['actions', ...required, ...knownKinds(seat)])].filter(isSmall)
     kinds = Array.from({length: 4}, (_, i) => few[i % few.length])
   }
   kinds = shuffle(kinds, random)
@@ -97,7 +98,7 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
   // A small crew would all be busy learning about gauges when it's time for the dive
   // keys, which take two, so give them a gauge that they know instead.
   const knowing = (topic: Topic) => seasoned.filter(seat => has(seat, topic)).length
-  if (number >= TUNING.keysFrom && knowing('keys') < 2 && seasoned.length - 2 * count < 2) {
+  if (number >= CONTROLS.key.level && knowing('key') < 2 && seasoned.length - 2 * count < 2) {
     styles.sort((a, b) => knowing(b) - knowing(a))
   }
   const chosen = chooseGauges(count, styles, random)
@@ -117,18 +118,30 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
     }
   })
 
-  // Keys are no use to one person, so at least two must know or be free to learn.
   const dutyOf = ({id}: Seat) => gauges.find(({watcher, nudger}) => watcher === id || nudger === id)
-  const canTurnKeys = number < TUNING.keysFrom ? [] : seasoned.filter(seat => {
-    const duty = dutyOf(seat)
-    return has(seat, 'keys') || !duty || has(seat, duty.style)
-  })
+  /** Who gets the dive keys: two people or none. */
+  const chooseKeyPair = (): Seat[] => {
+    if (number < CONTROLS.key.level) return []
+    // Gauges go to those at the front, so start from the back to spread the work.
+    const willing = [...seasoned].reverse()
+    // Learning takes two as well, so someone who knows it may be needed to help. Either way it's their drill for the level.
+    const free = willing.filter(seat => {
+      const duty = dutyOf(seat)
+      return !duty || has(seat, duty.style)
+    }).sort((a, b) => Number(has(a, 'key')) - Number(has(b, 'key')))
+    if (free.length > 1 && !has(free[0], 'key')) return free.slice(0, 2)
+    const practised = willing.filter(seat => has(seat, 'key'))
+    return practised.length > 1 && random() < TUNING.keys ? practised.slice(0, 2) : []
+  }
+  const keyPair = chooseKeyPair()
+  const isLearningKey = keyPair.some(seat => !has(seat, 'key'))
 
   const panels = crew.map(seat => {
     const duty = dutyOf(seat)
+    const hasKey = keyPair.includes(seat)
     const lessons: Topic[] = []
     if (duty && !has(seat, duty.style)) lessons.push(duty.style)
-    else if (!has(seat, 'keys') && canTurnKeys.length > 1 && canTurnKeys.includes(seat)) lessons.push('keys')
+    else if (hasKey && isLearningKey) lessons.push('key')
     // Gauge duty takes up room and attention, so there's less else to do.
     const rows = duty ? 2 : TUNING.rows(number)
     const fresh: Kind[] = []
@@ -143,14 +156,14 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
       lessons,
       gauge: duty?.watcher === seat.id ? duty : undefined,
       nudger: duty?.nudger === seat.id ? duty : undefined,
-      ...dealPanel(career, seat, rows, random, fresh)
+      ...dealPanel(career, seat, rows, random, hasKey ? [...fresh, 'key'] : fresh)
     }
   })
-  return {gauges, panels}
+  return {gauges, panels, keyPair}
 }
 
 export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: number, random: Random): Level => {
-  const {gauges, panels} = plan(career, players, number, random)
+  const {gauges, panels, keyPair} = plan(career, players, number, random)
   const names = controlNames(panels.reduce((sum, {kinds}) => sum + kinds.length, 0), random)
   const takeIcons = createIcons(random)
   let nextId = 0
@@ -186,8 +199,9 @@ export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: n
     recent: [],
     recovering: {},
     gauges,
-    keys: null,
-    keysIn: 6,
+    keys: keyPair.length
+      ? {players: [keyPair[0].id, keyPair[1].id], first: null, dueIn: TUNING.firstKeys}
+      : null,
     record: emptyRecord()
   }
 }
