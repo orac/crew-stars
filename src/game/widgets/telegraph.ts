@@ -1,5 +1,5 @@
 // A ship's engine telegraph, for telling the engine room how fast to go. A real one is a whole circle, but half of it says everything.
-import {arc, clamp, pointAt, turnBetween} from '../geometry.ts'
+import {arc, clamp, pointAt} from '../geometry.ts'
 import {createDetents} from '../haptics.ts'
 import {ding} from '../sound.ts'
 import {canvas, dragRound, draw, set} from './parts.ts'
@@ -89,13 +89,15 @@ export const telegraph = control({
       show()
     }
     show()
+    let rung = options.indexOf(state)
+    // Wherever you take hold, the lever moves with you rather than jumping, so a tap does nothing.
     dragRound(svg, CENTRE, {
-      // Touching another speed goes straight to it; taking hold of the lever doesn't jump.
-      down: bearing => pull(Math.abs(turnBetween(angle, bearing)) > STEP / 2 ? bearing : angle),
       move: turn => pull(pulled + turn),
       up: () => {
         const stop = Math.round((angle + REACH) / STEP)
         pull(angleOf(stop))
+        if (stop === rung) return
+        rung = stop
         ding()
         emit(options[stop])
       }
