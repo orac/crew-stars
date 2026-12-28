@@ -15,7 +15,7 @@ type Hand = 'hour' | 'minute'
 
 export const clock = control({
   label: 'Clock', level: 2, size: 'block', seconds: 19, stateful: true, gradual: true,
-  hint: 'Drag each hand by its red bead.',
+  hint: 'Drag each hand by its tip.',
   options: fixed(...TIMES),
   order: (name, value) => `Set the ${name} to ${value}`,
 
@@ -42,18 +42,18 @@ export const clock = control({
       }, `${hour}`)
     }
 
-    // A red bead on the end of each hand says that it's for dragging.
+    // A little red on the tip of each hand says that it's for dragging. There's no need to hit it, as a touch anywhere on the face takes hold of the nearer hand.
     const LENGTHS = {hour: 21, minute: 39}
-    const hand = (name: Hand, width: number, bead: number) => {
+    const hand = (name: Hand, width: number, tip: number) => {
       const group = draw(svg, 'g', {class: `${name}-hand`})
       const end = CY - LENGTHS[name]
       draw(group, 'path', {
         d: `M${CX - width} 57L${CX - width / 2} ${end}H${CX + width / 2}L${CX + width} 57Z`, fill: '#1b1b1d'
       })
-      draw(group, 'circle', {cx: CX, cy: end, r: bead, fill: 'url(#redball)', class: 'edge'})
+      draw(group, 'circle', {cx: CX, cy: end, r: tip, fill: '#a31409'})
       return group
     }
-    const hands = {hour: hand('hour', 3, 5.5), minute: hand('minute', 2, 4.5)}
+    const hands = {hour: hand('hour', 3, 2.4), minute: hand('minute', 2, 1.8)}
     draw(svg, 'circle', {cx: CX, cy: CY, r: 4.5, fill: 'url(#brass)', class: 'edge'})
 
     const at = TIMES.indexOf(state)
