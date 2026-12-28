@@ -59,8 +59,8 @@ export const clock = control({
     const at = TIMES.indexOf(state)
     let hour = Math.floor(at / PER_HOUR)
     let minute = (at % PER_HOUR) * INTERVAL
-    /** The hour hand creeps along between hours, as it should. */
-    const angles = () => ({hour: HOUR * hour + (minute * HOUR) / 60, minute: MINUTE * minute})
+    /** A real hour hand creeps along between hours. This one stays on the hour, so that setting one hand never disturbs the other. */
+    const angles = () => ({hour: HOUR * hour, minute: MINUTE * minute})
     const show = () => {
       const {hour, minute} = angles()
       set(hands.hour, {transform: `rotate(${hour} ${CX} ${CY})`})
@@ -86,7 +86,7 @@ export const clock = control({
       move: point => {
         const angle = bearingOf(point, CENTRE) - grip
         const before = `${hour}:${minute}`
-        if (held === 'hour') hour = wrap(Math.round((angle - (minute * HOUR) / 60) / HOUR), 12)
+        if (held === 'hour') hour = wrap(Math.round(angle / HOUR), 12)
         else minute = wrap(Math.round(angle / (MINUTE * INTERVAL)), PER_HOUR) * INTERVAL
         if (`${hour}:${minute}` === before) return
         tick()
@@ -99,9 +99,7 @@ export const clock = control({
         const [toHour, toMinute] = goal.split(':').map(Number)
         for (const [name, to] of [['hour', HOUR * toHour], ['minute', MINUTE * toMinute]] as const) {
           const from = angles()[name]
-          // The hour hand is already partway to the next hour.
-          const end = name === 'hour' ? to + (from % HOUR) : to
-          yield {on: svg, path: arc(CENTRE, LENGTHS[name], from, from + turnBetween(from, end))}
+          yield {on: svg, path: arc(CENTRE, LENGTHS[name], from, from + turnBetween(from, to))}
         }
       }
     }
