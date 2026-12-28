@@ -1,12 +1,22 @@
 // The bat handle, nut and lamp shared by both kinds of toggle switch, on a
 // canvas of 104 by 108.
+import type {Placement} from '../../gfx/stage.ts'
 import {clamp, type Point} from '../geometry.ts'
 import {clunk} from '../sound.ts'
 import {draw, set} from './parts.ts'
 import type {Stroke} from './widget.ts'
 
-export const drawSwitch = (svg: SVGSVGElement, state: string, onFlip: (state: string) => void) => {
-  const [x, y, reach] = [40, 54, 30]
+/** Where the lever pivots. */
+export const PIVOT = {x: 40, y: 54}
+/** How far it tips each way from straight out, in radians. */
+const TIP = (48 * Math.PI) / 180
+
+export const placeSwitch = (
+  svg: SVGSVGElement, {part, at, changed}: Placement, state: string, onFlip: (state: string) => void
+) => {
+  const {x, y} = PIVOT
+  /** How far up or down the end of the lever gets. */
+  const reach = 30
   const lamp = draw(svg, 'g', {class: 'lamp'})
   draw(lamp, 'circle', {cx: 82, cy: 24, r: 13, class: 'glow'})
   draw(lamp, 'circle', {cx: 82, cy: 24, r: 9.5, fill: 'url(#chrome)'})
@@ -15,22 +25,18 @@ export const drawSwitch = (svg: SVGSVGElement, state: string, onFlip: (state: st
   draw(svg, 'text', {x: 82, y: 54, class: 'engraved middle'}, 'ON')
   draw(svg, 'text', {x: 82, y: 90, class: 'engraved middle'}, 'OFF')
   draw(svg, 'path', {d: 'M68 50H60M68 86H60', class: 'line'})
-  draw(svg, 'path', {
-    d: `M${x - 20} ${y}l10 -17h20l10 17l-10 17h-20z`, fill: 'url(#chrome)', class: 'edge'
-  })
-  draw(svg, 'circle', {cx: x, cy: y, r: 10, fill: '#111'})
-  const shadow = draw(svg, 'ellipse', {rx: 11, ry: 8, fill: '#000', opacity: 0.35})
-  const bat = draw(svg, 'path', {fill: 'url(#steel)', class: 'edge'})
-  const tip = draw(svg, 'ellipse', {rx: 9.5, fill: 'url(#chromeball)', class: 'edge'})
+  const shadow = draw(svg, 'path', {class: 'rod shade bat'})
+  part('toggle', 'nut').position.copy(at(x, y))
+  const lever = part('toggle', 'lever')
+  lever.position.copy(at(x, y))
 
   let start = 0
   const rest = () => (state === 'ON' ? -1 : 1)
   /** -1 is fully up, 1 fully down. */
   const lean = (amount: number) => {
-    const end = y + amount * reach
-    set(bat, {d: `M${x - 5} ${y}L${x - 9} ${end}H${x + 9}L${x + 5} ${y}Z`})
-    set(tip, {cx: x, cy: end, ry: 7 + 2.5 * (1 - Math.abs(amount))})
-    set(shadow, {cx: x + 5, cy: end + 5})
+    lever.rotation.x = amount * TIP
+    set(shadow, {d: `M${x} ${y}L${x + 9} ${y + amount * 22 + 13}`})
+    changed()
   }
   const show = () => {
     lean(rest())

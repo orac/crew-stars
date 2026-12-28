@@ -1,25 +1,34 @@
 // The stick that gearsticks and automatics are shifted with.
+import {Vector3} from 'three'
+import type {Stage} from '../../gfx/stage.ts'
 import {walk, type Point} from '../geometry.ts'
 import {drag, draw, set} from './parts.ts'
 
-/** A stick seen from above and in front: it comes out of the track and leans over it. */
-export const drawStick = (svg: SVGSVGElement, middle: number) => {
-  const collar = draw(svg, 'ellipse', {rx: 8, ry: 5.5, fill: '#2b2d2c', class: 'edge'})
+/** How far out of the panel the middle of the knob is, and how long the rod is unstretched. */
+const [OUT, ROD] = [30, 30]
+const AHEAD = new Vector3(0, 0, 1)
+
+/** A stick that comes out of the track and leans over it, away from the `middle`. */
+export const placeStick = (svg: SVGSVGElement, stage: Stage, middle: number, cap: 'cap_gears' | 'cap_auto') => {
   const shadow = draw(svg, 'path', {class: 'rod shade'})
-  const rod = draw(svg, 'path', {class: 'rod'})
-  const shine = draw(svg, 'path', {class: 'rod shine'})
-  const knob = draw(svg, 'g', {})
-  draw(knob, 'circle', {r: 13, fill: 'url(#bakelite)', class: 'edge'})
+  const {part, at, changed} = stage.place(svg)
+  const collar = part('shift-stick', 'collar')
+  const rod = part('shift-stick', 'rod')
+  const knob = part('shift-stick', 'knob')
+  part('shift-stick', cap, knob)
   return {
-    knob,
     /** Puts the foot of the stick somewhere on the track. */
     show({x, y}: Point) {
-      const top = {x: x + (x - middle) * 0.16, y: y - 25}
-      set(collar, {cx: x, cy: y})
-      set(rod, {d: `M${x} ${y}L${top.x} ${top.y}`})
-      set(shine, {d: `M${x - 1.5} ${y}L${top.x - 1.5} ${top.y}`})
+      const foot = at(x, y)
+      const top = at(x + (x - middle) * 0.16, y - 25, OUT)
+      const reach = top.clone().sub(foot)
+      collar.position.copy(foot)
+      knob.position.copy(top)
+      rod.position.copy(foot)
+      rod.scale.z = reach.length() / ROD
+      rod.quaternion.setFromUnitVectors(AHEAD, reach.normalize())
       set(shadow, {d: `M${x} ${y}L${x + 15} ${y - 7}`})
-      set(knob, {transform: `translate(${top.x} ${top.y})`})
+      changed()
     }
   }
 }

@@ -1320,7 +1320,11 @@ svg .well { fill: #12120f; stroke: #000; }
 svg .line { stroke: #1d1e1a; stroke-width: 1.6; }
 svg .rod { fill: none; stroke: #6d7375; stroke-width: 7; stroke-linecap: round; }
 svg .rod.shade { stroke: #000; opacity: 0.4; }
-svg .rod.shine { stroke: #e8ecec; stroke-width: 1.8; }
+svg .rod.shade.bat { stroke-width: 15; }
+svg .rod.shade.arm { stroke-width: 12; stroke-linejoin: round; }
+svg .flag { fill: #1d6b43; }
+svg .flag.live { fill: #b3180b; }
+svg .flag text { fill: #f4eede; font-size: 9.5px; letter-spacing: 0.04em; }
 svg .rib { stroke: #a9aca4; stroke-width: 1.4; }
 svg .rib.shade { stroke: #0b0b0a; stroke-width: 2.4; }
 svg .finger-stop { stroke: #e3e6e4; stroke-width: 5; stroke-linecap: round; }
@@ -1329,13 +1333,10 @@ svg .turn:not(.now) { visibility: hidden; }
 svg .turn path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 svg .turn .casing { stroke: #0c0c0b; stroke-width: 8; }
 svg .turn .face { stroke: #ffc04a; stroke-width: 4.5; }
-svg .cover { transform-box: fill-box; transform-origin: top; transition: transform 0.18s ease-in; }
-svg .cover.open { transform: scaleY(0); }
 svg .bulb { fill: #4a2a0c; }
 svg .glow { fill: #ffb53a; opacity: 0; }
 svg .lit .bulb { fill: #ffd873; }
 svg .lit .glow { opacity: 0.55; }
-svg .arrow { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 svg .key-arrow { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 svg .cable { fill: none; stroke-width: 7; stroke-linecap: round; }
 svg .cable.shade { stroke: #000; opacity: 0.35; }

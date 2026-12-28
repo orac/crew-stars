@@ -1,7 +1,7 @@
 import {clamp, distance, minBy, type Point} from '../geometry.ts'
 import {clunk} from '../sound.ts'
 import {canvas, draw} from './parts.ts'
-import {dragStick, drawStick} from './stick.ts'
+import {dragStick, placeStick} from './stick.ts'
 import {control, fixed} from './widget.ts'
 
 const GEARS = ['1ST', '2ND', '3RD', '4TH', '5TH', 'REVERSE', 'NEUTRAL'] as const
@@ -11,7 +11,7 @@ export const gearstick = control({
   options: fixed(...GEARS),
   order: (name, value) => `Shift the ${name} into ${value}`,
 
-  mount(root, {state, options}, emit) {
+  mount(root, {state, options}, emit, _signal, stage) {
     const [TOP, NEUTRAL, BOTTOM] = [45, 73, 101]
     const columns = [24, 60, 96]
     const HOME = {x: columns[1], y: NEUTRAL}
@@ -27,8 +27,7 @@ export const gearstick = control({
       draw(svg, 'text', {x, y: y === TOP ? 30 : 126, class: 'engraved middle'}, name === 'REVERSE' ? 'R' : name[0])
     }
     for (const x of [42, 78]) draw(svg, 'text', {x, y: 61, class: 'engraved middle small'}, 'N')
-    const stick = drawStick(svg, HOME.x)
-    draw(stick.knob, 'path', {d: 'M-5 -5V5M0 -5V5M5 -5V5M-5 0H5', stroke: '#fff', 'stroke-width': 1.4})
+    const stick = placeStick(svg, stage, HOME.x, 'cap_gears')
 
     let {x, y} = gears.find(({name}) => name === state) ?? HOME
     const show = () => stick.show({x, y})

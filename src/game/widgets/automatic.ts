@@ -1,7 +1,7 @@
 import {between, clamp, distance, minBy, type Point} from '../geometry.ts'
 import {clunk} from '../sound.ts'
 import {canvas, draw} from './parts.ts'
-import {dragStick, drawStick} from './stick.ts'
+import {dragStick, placeStick} from './stick.ts'
 import {control, fixed} from './widget.ts'
 
 /** In the order they come along the track. */
@@ -12,7 +12,7 @@ export const automatic = control({
   options: fixed(...POSITIONS),
   order: (name, value) => `Put the ${name} in ${value}`,
 
-  mount(root, {state, preview}, emit) {
+  mount(root, {state, preview}, emit, _signal, stage) {
     const svg = canvas(root, 130, 134)
     // One path with a corner in it: down from reverse is a dead end.
     const [LEFT, RIGHT, TOP] = [54, 98, 42]
@@ -41,8 +41,7 @@ export const automatic = control({
         preview ? name : name[0]
       )
     }
-    const stick = drawStick(svg, 65)
-    draw(stick.knob, 'circle', {cy: -1, r: 4, fill: '#d42d1b', class: 'edge'})
+    const stick = placeStick(svg, stage, 65, 'cap_auto')
 
     let along = stopFor(state).at
     const show = () => stick.show(place(along))

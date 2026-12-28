@@ -173,7 +173,10 @@ test('orders never ask for a setting the control already has', () => {
     if (message.t === 'order')
       for (const [name, state] of settings)
         if (state && message.text.includes(name))
-          assert.ok(!message.text.endsWith(` ${state}`) && !message.text.startsWith(`Switch ${state} `), message.text)
+          assert.ok(
+            !message.text.endsWith(` ${state}`) &&
+              !['Switch', 'Turn'].some(verb => message.text.startsWith(`${verb} ${state} `)),
+            message.text)
   }, nameOf, seeded(9))
   host.setPresent(['a', 'b'])
   host.start()
@@ -184,7 +187,8 @@ test('orders never ask for a setting the control already has', () => {
 
 test('losing a player voids orders for their controls, and play goes on', () => {
   const sent: {to: string; message: Down}[] = []
-  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(1))
+  // One where somebody has an order for c's controls by then.
+  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(2))
   host.setPresent(['a', 'b', 'c'])
   host.start()
   for (const id of ['a', 'b', 'c']) host.receive(id, {t: 'drilled', level: 1})
@@ -291,7 +295,7 @@ test('dive keys work together, and only together', () => {
 test('nobody is asked to wipe a porthole before its slime is back, even if it was wiped for fun', () => {
   const kind = CONTROLS.scrub
   let asked = 0
-  for (let seed = 0; seed < 80; seed++) {
+  for (let seed = 0; seed < 400; seed++) {
     const portholes = new Map<string, {owner: string; name: string; wiped: number}>()
     let now = 0
     const host = createHost((to, message) => {
@@ -1132,7 +1136,7 @@ for (const phase of ['drill', 'intro', 'play'] as const) {
       host.setPresent(['a', 'b', 'c', 'd'])
       wait(0.1)
     }
-    assert.deepEqual(dealtIn(host), ['a', 'b'])
+    assert.deepEqual(dealtIn(host).sort(), ['a', 'b'])
     assert.ok(sent.every(({to, message}) => (to !== 'c' && to !== 'd') || message.t === 'busy'))
   })
 }

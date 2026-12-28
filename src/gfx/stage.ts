@@ -3,10 +3,11 @@
 // follows the drawing it was placed over, wherever that goes.
 import {
   DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamera, PMREMGenerator, Scene,
-  Vector3, WebGLRenderer, type Material
+  Vector3, WebGLRenderer, type Material, type Object3D
 } from 'three'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
 import {tilt} from '../motion.ts'
+import {copyNode, type Model} from './models.ts'
 
 export type Placement = {
   /**
@@ -14,6 +15,12 @@ export type Placement = {
    * units are the drawing's, but with y up and z towards the player.
    */
   group: Group
+  /**
+   * Adds the named part of a model, to `group` unless it goes on another part.
+   * It can be moved straight away, though there's nothing to see until the model
+   * has loaded.
+   */
+  part: (model: Model, name: string, parent?: Object3D) => Object3D
   /** Where a point of the drawing is in `group`. */
   at: (x: number, y: number, z?: number) => Vector3
   /** To be called after changing anything in `group`, or it won't be redrawn. */
@@ -59,8 +66,8 @@ export const createStage = (root: HTMLElement) => {
   canvas.setAttribute('aria-hidden', 'true')
   const scene = new Scene()
   const camera = new PerspectiveCamera()
-  const sky = new HemisphereLight(0xdfeeff, 0x2a2418, 0.8)
-  const lamp = new DirectionalLight(0xfff2d8, 2)
+  const sky = new HemisphereLight(0xdfeeff, 0x2a2418, 0.2)
+  const lamp = new DirectionalLight(0xfff2d8, 1.2)
   scene.add(sky, lamp)
 
   const parts = new Set<Part>()
@@ -76,13 +83,13 @@ export const createStage = (root: HTMLElement) => {
     // For metal to have something to reflect.
     const generator = new PMREMGenerator(made)
     scene.environment = generator.fromScene(new RoomEnvironment(), 0.04).texture
-    scene.environmentIntensity = 0.6
+    scene.environmentIntensity = 0.55
     generator.dispose()
     return made
   }
 
   /** Puts a part where its drawing now is, and says where that was. */
-  const follow = ({svg, group, size}: Part, overlay: HTMLElement | null) => {
+  const follow = ({svg, group, size}: Part, origin: DOMRect, overlay: HTMLElement | null) => {
     const covered = overlay && !overlay.hidden && !overlay.contains(svg)
     const box = svg.getBoundingClientRect()
     group.visible = !covered && box.width > 0 &&
@@ -93,7 +100,7 @@ export const createStage = (root: HTMLElement) => {
     if (!turn) Object.assign(size, {width: box.width, height: box.height})
     const view = svg.viewBox.baseVal
     const scale = Math.min(size.width / view.width, size.height / view.height)
-    group.position.set(box.left + box.width / 2, -(box.top + box.height / 2), 0)
+    group.position.set(box.left + box.width / 2 - origin.left, origin.top - box.top - box.height / 2, 0)
     group.scale.setScalar(scale)
     group.rotation.z = -turn
     return `${group.position.x} ${group.position.y} ${scale} ${turn}`
@@ -101,6 +108,8 @@ export const createStage = (root: HTMLElement) => {
 
   const tick = () => {
     const overlay = root.querySelector<HTMLElement>(':scope > .overlay')
+    // Not simply the window: jolts move it, and wreckage flying off the page stretches `innerWidth`.
+    const origin = canvas.getBoundingClientRect()
     let places = ''
     for (const part of parts) {
       if (!part.svg.isConnected) {
@@ -108,9 +117,9 @@ export const createStage = (root: HTMLElement) => {
         dispose(part.group)
         parts.delete(part)
         dirty = true
-      } else places += `${follow(part, overlay)};`
+      } else places += `${follow(part, origin, overlay)};`
     }
-    const [width, height] = [innerWidth, innerHeight]
+    const {clientWidth: width, clientHeight: height} = canvas
     const now = `${places}${width} ${height} ${tilt.x.toFixed(3)} ${tilt.y.toFixed(3)}`
     if (dirty || now !== shown) {
       dirty = false
@@ -142,6 +151,15 @@ export const createStage = (root: HTMLElement) => {
       frame ||= requestAnimationFrame(tick)
       return {
         group,
+        part(model, name, parent = group) {
+          const holder = new Group()
+          parent.add(holder)
+          void copyNode(model, name).then(node => {
+            holder.add(node)
+            dirty = true
+          })
+          return holder
+        },
         at(x, y, z = 0) {
           const view = svg.viewBox.baseVal
           return new Vector3(x - view.x - view.width / 2, view.y + view.height / 2 - y, z)

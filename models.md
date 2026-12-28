@@ -1,81 +1,42 @@
-# 3D models wanted
+# Making 3D models for controls
 
-Moving parts for four controls: the Gearstick, the Automatic, the Toggle and the
-guarded Big Red Switch. Plates, lettering, gates and touch handling stay as the
-SVG drawings they are now, and the models are laid over them by the stage
-(`src/gfx/stage.ts`).
+A control's moving parts can be solid. Everything else (plates, lettering, shadows, touch handling) stays as an SVG drawing, and the stage (`src/gfx/stage.ts`) lays the parts over it.
 
-## For every model
+The models are in `src/game/models/`, all made by `build.py` there. To add one:
 
-- **Format:** binary glTF (`.glb`), in `src/game/models/`. No Draco or meshopt
-  compression, which would need a decoder.
-- **Units:** one Blender unit is one unit of the control's drawing. The knob of a
-  gear stick is 26 units across.
-- **Axes:** as seen in Blender's front view, +X is right, +Z is up, and −Y comes
-  out of the panel towards the player. Export with "+Y Up" ticked (the default).
-- **Transforms:** apply them all, then give each moving part its origin at its
-  pivot.
-- **Nothing behind the panel.** The models are drawn over the page, so anything
-  behind the face still shows, and nothing can be recessed into it.
-- **No cameras, lights or animations.** The stage lights everything, and code
-  moves the parts.
-- **Materials:** Principled BSDF with base colour, metallic and roughness, which
-  is what survives export. Metals have an environment to reflect. Avoid textures
-  where a material will do, and keep any to 256 × 256.
-- **Budget:** 2,000 triangles and 100 kB a file or thereabouts. Phones are
-  drawing these, and the battery's already busy.
+1. Write a function in `build.py` that returns its parts, and list it at the bottom of the file.
+2. Run the script from Blender's Python console. It works in a scene of its own, writes the `.glb` files beside itself, and prints how big they came out. Bevelled shapes come out slightly different every time, so before committing, discard any files that you didn't mean to change.
 
-Colours, to match the drawings: bakelite `#2b2a28`, chrome `#b9bdbb`, steel
-`#a0a5a6`, guard red `#b81f14`, hazard yellow `#f2b90f` on `#1a1813`.
+   ```python
+   import runpy; runpy.run_path(r'C:\path\to\src\game\models\build.py')
+   ```
 
-## `shift-stick.glb`: both gear shifters
+3. List the new file in `src/gfx/models.ts`, importing it with `?url` so that the build and the offline copy include it.
+4. Place its parts in the control's `mount`.
 
-The foot slides along the gate, and the stick leans from it to the knob.
+## The model
 
-| Node | Shape | Origin |
-| --- | --- | --- |
-| `collar` | Boot or ferrule where the stick leaves the gate, about 16 × 11, no more than 4 deep | Its centre, on the panel |
-| `rod` | Chrome shaft, about 5 across and 30 long, pointing straight out (−Y) | Its foot |
-| `knob` | Bakelite ball, 26 across | Its centre |
-| `cap_gears` | Child of `knob`: the white H pattern on its face | |
-| `cap_auto` | Child of `knob`: a red button on its face, 8 across | |
+- **Units:** one Blender unit is one unit of the control's SVG `viewBox`.
+- **Axes:** as seen in Blender's front view, +X is right, +Z is up, and −Y comes out of the panel towards the player.
+- **Parts:** one object for each thing that moves separately, named for the code to find. Its origin is its pivot, and it has no transforms of its own.
+- **Depth:** nothing can be recessed into the panel, as models are drawn over the page and anything behind its face still shows. A dark disc just above the face makes a convincing hole, and hides whatever's behind it.
+- **Clearance:** check moving parts at both ends of their travel. A lever pivoting inside a nut needs the nut's mouth splayed.
+- **Markings:** thin shapes about 0.15 above the surface, or they'll flicker into it.
+- **Materials:** `build.py` has a set to share, in colours that match the gradients in `index.html`. Only base colour, metallic and roughness are sure to survive export. The surroundings that metal reflects are bright, so large painted areas need a roughness of 0.6 or more to keep their colour. Metal facing the player should be slightly domed, as a flat face bounces the lamp straight at them.
+- **Textures:** avoid them where a material will do, and keep any to 256 × 256. The script doesn't export texture coordinates, so it would have to start.
+- **Format:** binary glTF, without Draco or meshopt compression, which would need a decoder. Leave out cameras, lights and animations: the stage lights everything, and code moves the parts.
+- **Budget:** about 2,000 triangles and 100 kB a file. Phones are drawing these, and the battery's already busy.
 
-Code shows one cap or the other, puts the knob about 25 units up from the foot
-and 30 out, and aims and stretches the rod to reach it.
+## The code
 
-## `toggle.glb`: the Toggle, and inside the Big Red Switch
+`stage.place(svg)` returns what a control needs:
 
-The origin of the file is the lever's pivot.
+- `part(model, name)` adds a part. It can be moved straight away, and appears once its file has loaded. A third argument attaches it to another part. Even an object that has a parent in Blender must be asked for by name.
+- `at(x, y, z)` turns a point in the drawing into a position for a part. In code, y is up and z is out of the panel.
+- `changed()` has the stage redraw, and must be called after moving anything.
 
-| Node | Shape | Origin |
-| --- | --- | --- |
-| `nut` | Chrome hexagonal nut, 40 across and 34 high, with a hole 20 across | The pivot, on the panel |
-| `lever` | Bat handle, pointing straight out (−Y): 40 long, 10 wide at the pivot and 18 at the rounded tip | The pivot |
+## How it looks on the panel
 
-Code tips `lever` 48° up for on and down for off, about the X axis.
-
-The lamp beside the switch can stay as it is. If it's modelled too, make it
-`lamp.glb`, 19 across, with the glass as its own node, `bulb`, so that code can
-light it.
-
-## `guard.glb`: the Big Red Switch's cover
-
-| Node | Shape | Origin |
-| --- | --- | --- |
-| `cover` | Red flip-up guard, 54 wide and 92 tall, with a hazard stripe near the bottom and a white up-arrow | The middle of its top edge |
-| `hinge` | Steel pin and mounts, 60 wide and 6 high, which doesn't move | The same point |
-
-The hinge is 46 units above the lever's pivot, and the cover is centred on it
-from side to side. Closed, it has to clear the lever in the off position, so
-leave at least 40 units of space inside. Code swings it about the X axis, bottom
-edge towards the player, to about 100° open. Its sides are worth modelling, as
-they're seen from a slight angle.
-
-## Code still needed once they exist
-
-- Load them with three.js's `GLTFLoader`, importing each with `?url` so that the
-  build and the offline copy include it.
-- Give each mounted control its own clone, as the stage disposes of what it
-  removes.
-- Call `changed()` on a part whenever it moves, and remove the SVG shapes that
-  the models replace.
+- **Depth becomes height** when a part swings out to face the player. Something deep can end up covering the control's name, or its neighbour. As nobody can see how long a thing is when it points straight at them, code can shrink it on the way.
+- **Perspective** is slight, but shifts whatever stands far out of the panel, away from the middle of the screen. Try a control in the top and bottom rows, and in its drill, where it's biggest.
+- **Shadows** are drawn in the SVG. The light comes from the upper left, so a shadow falls about 0.4 units right and 0.6 down for each unit that a thing stands out.

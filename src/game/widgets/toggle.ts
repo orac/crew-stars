@@ -1,5 +1,5 @@
 import {canvas, drag} from './parts.ts'
-import {drawSwitch} from './switch.ts'
+import {placeSwitch} from './switch.ts'
 import {control, fixed} from './widget.ts'
 
 export const toggle = control({
@@ -7,9 +7,9 @@ export const toggle = control({
   options: fixed('ON', 'OFF'),
   order: (name, value) => `Switch ${value} the ${name}`,
 
-  mount(root, {state}, emit) {
+  mount(root, {state}, emit, _signal, stage) {
     const svg = canvas(root, 104, 108)
-    const lever = drawSwitch(svg, state, emit)
+    const lever = placeSwitch(svg, stage.place(svg), state, emit)
     drag(svg, lever)
     return {
       *demo(goal) {
