@@ -1358,7 +1358,10 @@ svg .dial-number { fill: #f4eede; font-size: 13px; }
 svg .dial-number.big { font-size: 20px; }
 svg .phone-number { font-size: 15px; }
 svg .point { font-size: 12px; }
-svg .north { fill: #b3180b; }
+svg .north,
+svg .astern { fill: #b3180b; }
+svg .speed { font-size: 12px; }
+svg .way { font-size: 11px; }
 svg .knurl { stroke: #000; stroke-width: 1.5; opacity: 0.6; }
 svg .emoji { font-size: 27px; }
 svg .horns { fill: none; stroke: #2a2b2d; stroke-width: 10; stroke-linecap: round; }

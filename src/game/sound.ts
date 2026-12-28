@@ -197,6 +197,9 @@ export const tick = () => tone(880, 0.04, 'square')
 export const success = () => [523, 659, 784].forEach((f, i) => tone(f, 0.12, 'triangle', i * 0.07))
 export const failure = () => [220, 155].forEach((f, i) => tone(f, 0.25, 'sawtooth', i * 0.15))
 
+/** A small brass bell, whose overtones aren't in tune with it. */
+export const ding = () => [[1, 0.7], [2.76, 0.35], [5.4, 0.15]].forEach(([ratio, seconds]) => tone(1050 * ratio, seconds, 'sine'))
+
 /** A mechanical thunk: a snap of filtered noise over a low knock. */
 export const clunk = () =>
   play(0, start => {
