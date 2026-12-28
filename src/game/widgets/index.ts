@@ -22,7 +22,6 @@ import {pump} from './pump.ts'
 import {safe} from './safe.ts'
 import {scrub} from './scrub.ts'
 import {slider} from './slider.ts'
-import {swat} from './swat.ts'
 import {throttle} from './throttle.ts'
 import {toggle} from './toggle.ts'
 import {trace} from './trace.ts'
@@ -34,7 +33,7 @@ import type {ControlWidget} from './widget.ts'
 export type Kind =
   | 'actions' | 'toggle' | 'slider' | 'dial' | 'keypad' | 'compass' | 'trace' | 'calendar'
   | 'lever' | 'pump' | 'notes' | 'trackball' | 'gearstick' | 'automatic' | 'phone' | 'clock'
-  | 'crank' | 'safe' | 'patch' | 'guarded' | 'swat' | 'scrub' | 'charge' | 'isolator' | 'key'
+  | 'crank' | 'safe' | 'patch' | 'guarded' | 'scrub' | 'charge' | 'isolator' | 'key'
 export type GaugeStyle = 'wheel' | 'helm' | 'throttle' | 'valve'
 /** Anything that gets a drill. */
 export type Topic = Kind | GaugeStyle
@@ -42,7 +41,7 @@ export type Topic = Kind | GaugeStyle
 /** Every kind of control. The order matters, as the same seed must deal the same game. */
 export const CONTROLS: Record<Kind, ControlWidget> = {
   actions, toggle, slider, dial, keypad, compass, trace, calendar, lever, pump, notes, trackball,
-  gearstick, automatic, phone, clock, crank, safe, patch, guarded, swat, scrub, charge, isolator, key
+  gearstick, automatic, phone, clock, crank, safe, patch, guarded, scrub, charge, isolator, key
 }
 export const KIND_LIST = Object.keys(CONTROLS) as Kind[]
 

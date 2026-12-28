@@ -108,14 +108,12 @@ export const demonstrate = (
         )
         const speed = Math.max(SPEED, length / LONGEST_MS)
         await glide(path[0], SPEED * 2)
-        // It may have scuttled off.
-        if (button) put(centre(button))
         if (run.signal.aborted) return
         hand.classList.add('down')
         target.classList.add('pressed')
         fire('pointerdown', target, at!)
         for (const {hold, ...point} of path) {
-          await glide(button ? at! : point, speed, now => fire('pointermove', target, now))
+          await glide(point, speed, now => fire('pointermove', target, now))
           if (hold) await wait(hold)
         }
         if (run.signal.aborted) return
