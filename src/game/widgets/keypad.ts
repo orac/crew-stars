@@ -1,5 +1,5 @@
 import {tone} from '../sound.ts'
-import {anyDigits, codeEntry, codeLength} from './code.ts'
+import {anyDigits, codeDisplay, codeEntry, codeLength} from './code.ts'
 import {button, idler, pressing} from './parts.ts'
 import {control, fixed} from './widget.ts'
 
@@ -7,8 +7,6 @@ import {control, fixed} from './widget.ts'
 const KEYPAD = ['123', '456', '789', '*0#']
 const ROW_TONES = [697, 770, 852, 941]
 const COLUMN_TONES = [1209, 1336, 1477]
-/** It was built for six digits, whether or not you've been given that many. */
-const DISPLAY_SLOTS = 6
 
 export const keypad = control({
   label: 'Keypad', level: 2, size: 'block', seconds: 18,
@@ -21,19 +19,12 @@ export const keypad = control({
   mount(root, {digits}, emit, signal) {
     root.classList.add('keypad')
     const idle = idler(5000, signal, () => entry.clear())
-    const display = button(root, '', () => entry.clear())
-    display.className = 'display'
-    display.setAttribute('aria-label', 'Clear')
-    const slots = Array.from({length: Math.max(DISPLAY_SLOTS, digits)}, () => document.createElement('span'))
-    display.style.setProperty('--slots', `${slots.length}`)
-    display.append(...slots)
+    const show = codeDisplay(root, digits, () => entry.clear())
     // Red for locked and green for open, as on any door.
     const lamps = document.createElement('div')
     lamps.className = 'door-lamps'
     lamps.append(document.createElement('i'), document.createElement('i'))
     root.append(lamps)
-    const show = (code: string) =>
-      slots.forEach((slot, i) => (slot.textContent = code[i] ?? (i < digits ? '_' : '')))
     const entry = codeEntry(digits, show, emit)
     const keys = document.createElement('div')
     keys.className = 'keys'

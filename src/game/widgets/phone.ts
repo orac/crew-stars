@@ -1,7 +1,7 @@
 import {arc, clamp, distance, minBy, pointAt, turnBetween} from '../geometry.ts'
 import {clunk, tick} from '../sound.ts'
 import {turnArrow} from './arrow.ts'
-import {anyDigits, codeDisplay, codeEntry, codeLength} from './code.ts'
+import {anyDigits, codeDisplayWithCap, codeEntry, codeLength} from './code.ts'
 import {canvas, dragRound, draw, idler} from './parts.ts'
 import {control, fixed} from './widget.ts'
 
@@ -21,8 +21,8 @@ export const phone = control({
     const CENTRE = {x: CX, y: CY}
     /** How far out the holes are, and how far the first is from the stop. */
     const [HOLES_AT, FIRST] = [41, 60]
-    root.classList.add('safe')
-    const show = codeDisplay(root, digits, 'Hang up', () => entry.clear())
+    root.classList.add('dialled')
+    const show = codeDisplayWithCap(root, digits, 'Hang up', () => entry.clear())
     const entry = codeEntry(digits, show, emit)
 
     const svg = canvas(root, 146, 130)

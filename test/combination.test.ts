@@ -27,7 +27,37 @@ test('a wobble puts nothing in for good', () => {
   turn(dial, -120)
   assert.equal(dial.code(), '3')
   turn(dial, 90 + 60)
-  assert.deepEqual([dial.code(), dial.next()], ['31', '4'])
+  assert.deepEqual([dial.code(), dial.next()], ['31', '3'])
+})
+
+test('going past a number still counts as that one, until the next is reached', () => {
+  const dial = createCombination(6, 3)
+  turn(dial, 120 + 50)
+  assert.equal(dial.next(), '2')
+  // From 50 past the 2, on to 50 past the 5.
+  turn(dial, -50 - 180 - 50)
+  assert.deepEqual([dial.code(), dial.next()], ['2', '5'])
+  turn(dial, 50 + 120 + 50)
+  assert.deepEqual([dial.code(), dial.next()], ['25', '1'])
+  assert.ok(dial.release())
+  assert.equal(dial.code(), '251')
+  assert.equal(dial.angle(), 60)
+})
+
+test('nearly at a number is near enough, but halfway isn’t', () => {
+  const dial = createCombination(6, 3)
+  turn(dial, 40)
+  assert.equal(dial.next(), '')
+  turn(dial, 15)
+  assert.equal(dial.next(), '1')
+})
+
+test('hesitating after turning back doesn’t lose the number', () => {
+  const dial = createCombination(6, 3)
+  turn(dial, 165, -40, 30)
+  assert.deepEqual([dial.code(), dial.next()], ['2', ''])
+  turn(dial, 30)
+  assert.deepEqual([dial.code(), dial.next()], ['', '3'])
 })
 
 test('it can be opened either way round', () => {
@@ -41,8 +71,8 @@ test('letting go partway, or having the touch cancelled, enters nothing', () => 
   const dial = createCombination(6, 3)
   turn(dial, 65)
   assert.ok(!dial.release())
-  assert.equal(dial.angle(), 60)
-  turn(dial, 60, -180, 120)
+  assert.ok(Math.abs(dial.angle() - 65) < 1e-6)
+  turn(dial, 55, -180, 120)
   assert.ok(!dial.release(true))
   assert.deepEqual([dial.code(), dial.next()], ['25', '1'])
 })

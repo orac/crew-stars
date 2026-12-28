@@ -1152,41 +1152,69 @@ body.playing main {
   touch-action: none;
 }
 
-/* Leaves the dial as big as possible. */
-.counter {
-  display: flex;
-  flex: none;
+/* A code goes along the top, with whatever enters it underneath and as big as possible. */
+.cell .body.keypad,
+.cell .body.dialled {
+  container-type: size;
   flex-direction: column;
-  gap: 0.35rem;
-  width: 27%;
-  padding-bottom: 0.3rem;
 }
 
-/* Digits shrink to fit as codes get longer. */
-.counter .display {
-  display: grid;
-  flex: 1;
-  place-items: center;
-  min-height: 0;
+.keypad > *,
+.dialled > * {
+  --size: min(2.5rem, 21cqh);
+}
+
+/* It never gets wider, so longer codes have to be in smaller digits. */
+.cell .display {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--size);
+  padding: 0 0.3rem;
   overflow: hidden;
-  font-size: min(2.4rem, calc(48vw / var(--digits) * 0.68), calc(15.5rem / var(--digits) * 0.68));
+  font-size: calc(var(--size) * 6 / var(--slots));
+  line-height: 1;
   letter-spacing: 0;
   color: #ff5a3c;
   background: radial-gradient(ellipse at 50% 30%, #2e0803, #120302);
   text-shadow: 0 0 8px rgb(255 60 30 / 0.8);
-  touch-action: none;
+}
+
+.cell .display span {
+  position: relative;
+  flex: 1;
+  height: 1em;
+}
+
+/* The unlit parts show faintly, even in places that aren't needed yet. */
+.cell .display span::before {
+  content: '8';
+  position: absolute;
+  inset: 0;
+  color: rgb(255 90 60 / 0.16);
+  text-shadow: none;
+}
+
+.counter {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  padding-bottom: 4px;
+}
+
+.counter .display {
+  flex: 1;
 }
 
 .counter .cap {
   flex: none;
-  min-height: 2.5rem;
+  width: 5.2rem;
+  height: var(--size);
   font-size: 1rem;
   line-height: 0.95;
 }
 
 .cell .body.keypad {
-  container-type: size;
-  flex-direction: column;
   align-items: center;
   width: 100%;
   max-width: 14.5rem;
@@ -1237,41 +1265,10 @@ body.playing main {
   from { background: #4dff74; box-shadow: 0 0 9px 2px #4dff74; }
 }
 
-/* It never gets wider, so longer codes have to be in smaller digits. */
-.keypad > * {
-  --size: min(2.5rem, 21cqh);
-}
-
+/* Leaves room for the lamps. */
 .keypad .display {
-  display: flex;
-  flex: none;
-  align-items: center;
   align-self: flex-start;
   width: calc(100% - 1.1rem);
-  height: var(--size);
-  padding: 0 0.3rem;
-  overflow: hidden;
-  font-size: calc(var(--size) * 6 / var(--slots));
-  line-height: 1;
-  letter-spacing: 0;
-  color: #ff5a3c;
-  background: radial-gradient(ellipse at 50% 30%, #2e0803, #120302);
-  text-shadow: 0 0 8px rgb(255 60 30 / 0.8);
-}
-
-.keypad .display span {
-  position: relative;
-  flex: 1;
-  height: 1em;
-}
-
-/* The unlit parts show faintly, even in places that aren't needed yet. */
-.keypad .display span::before {
-  content: '8';
-  position: absolute;
-  inset: 0;
-  color: rgb(255 90 60 / 0.16);
-  text-shadow: none;
 }
 
 .keys {
@@ -1642,6 +1639,12 @@ svg .bug { font-size: 27px; }
 /* Two instruments at once need the space. */
 .drill .helm-cell {
   max-height: 19rem;
+}
+
+/* Their displays are over their dials. */
+.drill .phone-cell,
+.drill .safe-cell {
+  max-height: 20rem;
 }
 
 .drill .heading {

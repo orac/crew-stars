@@ -2,7 +2,7 @@ import {createCombination} from '../combination.ts'
 import {arc, wrap} from '../geometry.ts'
 import {clunk, tick, tone} from '../sound.ts'
 import {turnArrow} from './arrow.ts'
-import {codeDisplay, codeLength} from './code.ts'
+import {codeDisplayWithCap, codeLength} from './code.ts'
 import {canvas, dragRound, draw, idler} from './parts.ts'
 import {control, fixed} from './widget.ts'
 
@@ -32,8 +32,8 @@ export const safe = control({
     const STEP = 360 / SAFE_NUMBERS
     const [CX, CY] = [70, 66]
     const CENTRE = {x: CX, y: CY}
-    root.classList.add('safe')
-    const showCode = codeDisplay(root, digits, 'Reset', () => reset())
+    root.classList.add('dialled')
+    const showCode = codeDisplayWithCap(root, digits, 'Reset', () => reset())
     const svg = canvas(root, 140, 116)
 
     // Only the one that says which way to turn now is shown, and only in the drill.
@@ -64,7 +64,6 @@ export const safe = control({
     draw(svg, 'path', {d: `M${CX - 7} ${CY - 57}h14l-7 13z`, fill: '#d42d1b', class: 'edge'})
 
     const dial = createCombination(SAFE_NUMBERS, digits)
-    let notch = 0
     /** Which way the drill says to turn: back again once it's on the right number. */
     const wayToGo = () => {
       const code = dial.code()
@@ -84,7 +83,6 @@ export const safe = control({
       plate.style.transform = `rotate(${dial.reset()}deg)`
       void plate.getBoundingClientRect()
       plate.style.transition = 'transform 0.4s'
-      notch = 0
       show()
     }
     const abandon = idler(8000, signal, reset)
@@ -107,15 +105,15 @@ export const safe = control({
       },
       move: turned => {
         if (dial.isDone() || !turned) return
+        const before = dial.next()
         if (dial.turn(turned)) enter()
-        if (Math.round(dial.angle() / STEP) !== notch) {
-          notch = Math.round(dial.angle() / STEP)
-          tick()
-        }
+        // It ticks as each number is reached.
+        if (dial.next() && dial.next() !== before) tick()
         show()
       },
       up: cancelled => {
         if (dial.isDone()) return
+        // The last number settles into place.
         plate.style.transition = 'transform 0.1s'
         abandon.restart()
         if (dial.release(cancelled)) enter()
