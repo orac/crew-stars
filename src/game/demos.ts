@@ -17,11 +17,13 @@ const PATIENCE_MS = 10_000
 /**
  * Plays the demonstration over `real` whenever the player isn't touching it.
  * `mount` makes a fresh copy each time round, which says what to do to it.
+ * `patience` is how long to wait before the first time.
  */
 export const demonstrate = (
   real: HTMLElement,
   mount: (root: HTMLElement, signal: AbortSignal) => {demo: () => Iterable<Stroke>},
-  signal: AbortSignal
+  signal: AbortSignal,
+  patience = PATIENCE_MS
 ) => {
   const cell = real.parentElement!
   let playing: AbortController | null = null
@@ -147,5 +149,5 @@ export const demonstrate = (
   addEventListener('pointerup', letGo, {signal})
   addEventListener('pointercancel', letGo, {signal})
   signal.addEventListener('abort', stop)
-  resume = window.setTimeout(play, PATIENCE_MS)
+  resume = window.setTimeout(play, patience)
 }

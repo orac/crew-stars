@@ -13,6 +13,13 @@ export const el = <K extends keyof HTMLElementTagNameMap>(
   return element
 }
 
+/** Lights something up for a moment, as either 'good' or 'bad'. */
+export const flash = (element: HTMLElement, name: string) => {
+  element.classList.remove('good', 'bad')
+  void element.offsetWidth // Restarts the animation if it's already running.
+  element.classList.add(name)
+}
+
 export const canvas = (root: HTMLElement, width: number, height: number) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`)

@@ -43,6 +43,9 @@ Phones need the site over HTTPS; browsers withhold the required crypto APIs from
 plain `http://` LAN addresses. `localhost` is exempt, and each tab counts as a
 separate person, so several tabs on one computer make a crew.
 
+`/controls.html`, which nothing links to, has every control on one page, both as
+it is on a panel and in its drill.
+
 ## As an app
 
 It can be installed, to run without any browser controls: with the Install button

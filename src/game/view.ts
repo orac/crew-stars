@@ -3,16 +3,16 @@ import {createBeacon} from '../gfx/beacon.ts'
 import {brush} from '../gfx/brushed.ts'
 import {createStage} from '../gfx/stage.ts'
 import {listNames} from '../readiness.ts'
-import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
 import {blueskyLink, summarise} from './share.ts'
 import {depthOf} from './depths.ts'
+import {createDrill} from './drill.ts'
 import type {Control, Down, Report, Up, Voyage} from './protocol.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
 import {createGauge, createNudger} from './widgets/gauge.ts'
-import {CONTROLS, GAUGES, TOPICS} from './widgets/index.ts'
+import {CONTROLS, GAUGES} from './widgets/index.ts'
 import {key} from './widgets/key.ts'
-import {el} from './widgets/parts.ts'
+import {el, flash} from './widgets/parts.ts'
 
 const percent = (share: number) => `${Math.round(share * 100)}%`
 
@@ -83,12 +83,6 @@ export const createView = (
     const text = names.length ? `⚓ Waiting for ${listNames(names)} to come back` : ''
     // This comes several times a second, so leave the page alone if nothing's new.
     if (away.textContent !== text) away.textContent = text
-  }
-
-  const flash = (element: HTMLElement, name: string) => {
-    element.classList.remove('good', 'bad')
-    void element.offsetWidth // Restarts the animation if it's already running.
-    element.classList.add(name)
   }
 
   const setOrder = (text: string, ms = 0) => {
@@ -242,40 +236,18 @@ export const createView = (
       return open(button)
     }
 
-    const topic = topics[done]
-    const {label, order, hint, mount} = TOPICS[topic].lesson(Math.random)
-    const body = el('div', 'body')
-    const cell = el('section', `cell ${topic}-cell`, el('h3', '', label), body)
-    const praise = el('p', '', order)
-    let finished = false
-    const finish = () => {
-      if (finished) return
-      finished = true
-      flash(cell, 'good')
-      success()
-      praise.textContent = '✓'
-      overlayTimer = window.setTimeout(() => runDrills(message, done + 1), 900)
-    }
+    const {elements, start} = createDrill(topics[done])
     open(
       ...(topics.length > 1
         ? [el('p', 'pips', ...topics.map((_, i) => el('i', i < done ? 'done' : i === done ? 'now' : '')))]
         : []),
-      el('div', 'screen', praise),
-      cell,
-      ...(hint ? [el('p', 'hint', hint)] : [])
+      ...elements
     )
     drill = new AbortController()
-    const {signal} = drill
-    const over = new AbortController()
-    signal.addEventListener('abort', () => over.abort())
-    mount(body, () => {
-      over.abort()
-      finish()
-      return true
-    }, signal, stage)
+    start(stage, drill.signal, () => {
+      overlayTimer = window.setTimeout(() => runDrills(message, done + 1), 900)
+    })
     trim()
-    // A ghostly finger shows them how, on a copy laid over the real one.
-    demonstrate(body, (root, signal) => mount(root, () => flash(root, 'good'), signal, stage), over.signal)
   }
 
   const showIntro = (introMs: number) => {

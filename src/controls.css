@@ -1,0 +1,59 @@
+/* The page of every control. Each column is as wide as the game is on a phone. */
+html {
+  -webkit-text-size-adjust: none;
+  -moz-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+#game.gallery {
+  display: grid;
+  grid-template-columns: 366px 366px;
+  gap: 0.5rem 24px;
+  align-items: start;
+  width: 780px;
+  max-width: none;
+  height: auto;
+  padding: 1rem 12px 4rem;
+}
+
+.gallery header,
+.gallery h2 {
+  grid-column: span 2;
+}
+
+.gallery h1 {
+  flex: none;
+  margin: 0;
+}
+
+.gallery header p {
+  margin: 0;
+}
+
+.gallery h2 {
+  display: flex;
+  gap: 1rem;
+  margin: 1.4rem 0 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  color: var(--amber);
+}
+
+.gallery output {
+  color: #fff;
+}
+
+/* In the game it fills the screen, and its control grows into that. */
+.gallery .drill .cell {
+  flex: none;
+  height: 24rem;
+}
+
+.gallery .drill .screen {
+  cursor: pointer;
+}
+
+/* The script keeps it level with the screen. */
+.gallery .stage {
+  position: absolute;
+}
