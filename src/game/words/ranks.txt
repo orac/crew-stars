@@ -2,6 +2,7 @@ Admiral
 Bosun
 Captain
 Commodore
+Coxswain
 Doctor
 Engineer
 Ensign

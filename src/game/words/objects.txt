@@ -6,6 +6,7 @@ Black Box
 Boilers
 Cabin Boy
 Cargo Bay
+Chart Table
 Cipher Machine
 Coffee Machine
 Conning Tower
@@ -29,5 +30,6 @@ Stabilisers
 Subwoofers
 Tea Urn
 Tide Tables
+Torpedo Computer
 Trouser Press
 Wind Chimes

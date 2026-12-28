@@ -11,6 +11,7 @@ Bagpipe
 Bellows
 Bilge
 Capacitor
+Charts
 Chandelier
 Compass
 Compressor
@@ -64,6 +65,7 @@ Snorkel
 Sonar
 Spanner
 Sprocket
+Stabiliser
 Tank
 Torpedo
 Thermocline

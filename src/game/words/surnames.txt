@@ -1,6 +1,7 @@
 Barnacle
 Biscuit
 Blubber
+Chadburn
 Flossie
 Ginger
 Halibut
@@ -10,8 +11,10 @@ Jellyfish
 Kelp
 Nemo
 Nimbus
+Sandy
 Sockeye
 Sprocket
+Spud
 Squid
 Staunton
 Troutbridge
