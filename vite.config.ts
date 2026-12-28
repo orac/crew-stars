@@ -26,13 +26,13 @@ const serviceWorker = (): Plugin => ({
 })
 
 /**
- * A hash of the code, as only phones running the same can play together. Not of
- * the styles, so that a change of looks locks nobody out.
+ * A hash of the code and its word lists, as only phones running the same can play
+ * together. Not of the styles, so that a change of looks locks nobody out.
  */
 const version = () => {
   const hash = createHash('sha256')
   const src = `${import.meta.dirname}/src`
-  const files = readdirSync(src, {recursive: true, encoding: 'utf8'}).filter(name => name.endsWith('.ts'))
+  const files = readdirSync(src, {recursive: true, encoding: 'utf8'}).filter(name => /\.(ts|txt)$/.test(name))
   for (const name of files.sort()) hash.update(name).update(readFileSync(`${src}/${name}`))
   return hash.digest('hex').slice(0, 12)
 }

@@ -56,7 +56,7 @@ page. It still fetches the latest one whenever it can, and an open
 app reloads when it's not in a room and there's a newer version, because phones with
 different versions can't play together.
 
-A version is a hash of the TypeScript in `src/`, filled in by `vite.config.ts`, so
+A version is a hash of the TypeScript and word lists in `src/`, filled in by `vite.config.ts`, so
 nobody has to remember to change it. (`npm run dev` works it out once, when it
 starts.) Phones also say when theirs was built, so that only those with the older
 one are told to reload. They're listed in the room but aren't part of the crew, and
@@ -119,8 +119,9 @@ address before making or joining a room.
 - **Drills and demos:** `view.ts` asks a widget for its lesson and `demos.ts`
   works the ghostly finger, neither knowing what's being taught.
 - **Depths:** `src/game/depths.ts`.
-- **Silly names:** `src/game/words.ts` (gauges' own are with their styles), and
-  citations in `src/game/awards.ts`.
+- **Silly names:** the lists in `src/game/words/`, one to a line in any order, which
+  `src/game/words.ts` puts together (and `actions.ts`, for the verbs on buttons).
+  Gauges' own are with their styles, and citations in `src/game/awards.ts`.
 - **Icons:** `src/game/icons.ts`, for anything labelled without words. A widget's
   `options` can take some, and none repeats within a level.
 - **Materials** (chrome, brass, bakelite…): gradients in `index.html`.

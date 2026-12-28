@@ -12,8 +12,8 @@ import {
   type Connection
 } from './net'
 import {createGame, type GameStatus} from './game/game'
-import {pick} from './game/random'
 import {drone} from './game/sound'
+import {crewName} from './game/words'
 import {createHold} from './hold'
 import {setUpMotion} from './motion'
 import {setUpApp} from './app'
@@ -49,10 +49,6 @@ const firstLevel = Math.min(
   30,
   Math.max(1, Math.floor(Number(new URLSearchParams(location.search).get('level'))) || 1)
 )
-
-const randomName = () =>
-  `${pick(['Captain', 'Ensign', 'Doctor', 'Bosun', 'Engineer', 'Admiral'], Math.random)} ` +
-  pick(['Wobble', 'Sprocket', 'Barnacle', 'Biscuit', 'Halibut', 'Fader', 'Kelp'], Math.random)
 
 const roomUrl = (code: string) => {
   const url = new URL(location.href)
@@ -370,7 +366,7 @@ const enterRoom = async (code: string) => {
     return
   }
 
-  const name = nameInput.value.trim() || randomName()
+  const name = nameInput.value.trim() || crewName(Math.random)
   nameInput.value = name
   write('localStorage', 'name', name)
 
@@ -435,5 +431,5 @@ codeInput.addEventListener('input', () => {
 $('leave').addEventListener('click', leaveRoom)
 addEventListener('hashchange', readLink)
 
-nameInput.value = read('localStorage', 'name') || randomName()
+nameInput.value = read('localStorage', 'name') || crewName(Math.random)
 readLink()

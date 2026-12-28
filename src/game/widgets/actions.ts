@@ -1,15 +1,11 @@
+import {list} from '../list.ts'
 import {shuffle} from '../random.ts'
 import {clunk} from '../sound.ts'
+import verbs from '../words/verbs.txt?raw'
 import {cap, pressing} from './parts.ts'
 import {control} from './widget.ts'
 
-const VERBS = [
-  'PRIME', 'REBOOT', 'VENT', 'FLUSH', 'WAX', 'TICKLE', 'EJECT', 'DEFROST', 'POLISH', 'SOOTHE',
-  'BRIBE', 'INVERT', 'SUBMERGE', 'RATTLE', 'SALUTE', 'UNPLUG', 'GREASE', 'SCOLD', 'SPIN', 'DRAIN',
-  'ALIGN', 'CUDDLE', 'PURGE', 'DETUNE', 'HUMBLE', 'SERENADE', 'BLESS', 'MARINATE', 'DEGLAZE',
-  'QUANTISE', 'COMPRESS', 'REVERSE', 'JIGGLE', 'CALIBRATE', 'ENGAGE', 'DETACH', 'REMIX', 'FLUFF',
-  'BEDAZZLE', 'FLATTER'
-] as const
+const VERBS = list(verbs)
 
 /** Two to begin with, as four are a lot to read. */
 const verbsPerPanel = (practice: number) => practice < 5 ? 2 : 4

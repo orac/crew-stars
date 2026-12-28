@@ -1,0 +1,6 @@
+Admiral
+Bosun
+Captain
+Doctor
+Engineer
+Ensign

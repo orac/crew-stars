@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node --import ./test/raw.ts --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
