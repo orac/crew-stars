@@ -43,6 +43,7 @@ BAKELITE = material('bakelite', '2b2a28', 0, 0.28)
 RUBBER = material('rubber', '1b1b1a', 0, 0.8)
 CHROME = material('chrome', 'b9bdbb', 1, 0.16)
 STEEL = material('steel', 'a0a5a6', 1, 0.38)
+BRASS = material('brass', 'c4933c', 1, 0.3)
 GUARD = material('guard red', 'b81f14', 0, 0.6)
 BUTTON = material('button red', 'd42d1b', 0, 0.3)
 WHITE = material('white', 'f4f4ee', 0, 0.8)
@@ -126,6 +127,33 @@ class Shape:
         ):
             self.face(corners, paint)
 
+    def tube(self, path, paint, segments, out):
+        """Something round that bends, but only in the plane of the panel, with its middle `out` from it. The path is of (x, z, radius)."""
+        def ring(i):
+            (x0, z0, _), (x1, z1, _) = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+            length = hypot(x1 - x0, z1 - z0)
+            across, along = (z1 - z0) / length, (x1 - x0) / length
+            x, z, radius = path[i]
+            angles = [-2 * pi * step / segments for step in range(segments)]
+            return [(x + across * radius * cos(a), z - along * radius * cos(a), out + radius * sin(a)) for a in angles]
+        self.skin([ring(i) for i in range(len(path))], paint)
+
+    def plate(self, corners, paint, back, front, chamfer=0.8):
+        """Cut from sheet, facing the player. Its corners are in anticlockwise order, and it can't have any that go inwards."""
+        middle = [sum(values) / len(corners) for values in zip(*corners)]
+        def inset(corner):
+            reach = [c - m for c, m in zip(corner, middle)]
+            return [m + r * (1 - chamfer / hypot(*reach)) for m, r in zip(middle, reach)]
+        inner = [inset(corner) for corner in corners]
+        self.face([(x, z, front) for x, z in inner], paint)
+        self.face([(x, z, back) for x, z in reversed(corners)], paint)
+        for i, (x0, z0) in enumerate(corners):
+            j = (i + 1) % len(corners)
+            x1, z1 = corners[j]
+            shoulder = front - chamfer
+            self.face([(x0, z0, shoulder), (x0, z0, back), (x1, z1, back), (x1, z1, shoulder)], paint)
+            self.face([(*inner[i], front), (x0, z0, shoulder), (x1, z1, shoulder), (*inner[j], front)], paint)
+
     def make(self, name, parent=None, crease=35, refine=None):
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(self.points, [], [list(face) for face in self.faces])
@@ -161,6 +189,8 @@ def export(name, *things):
     for thing in things:
         spans = [(min(v.co[i] for v in thing.data.vertices), max(v.co[i] for v in thing.data.vertices)) for i in range(3)]
         print('  ', thing.name, ' '.join(f'{axis} {low:.1f}..{high:.1f}' for axis, (low, high) in zip('xyz', spans)))
+        # Blender would number another model's part if it were called the same.
+        thing.name = f'{name} {thing.name}'
 
 
 def shift_stick():
@@ -290,5 +320,97 @@ def isolator():
     return [handle.make('handle')]
 
 
-for name, build in (('shift-stick', shift_stick), ('toggle', toggle), ('guard', guard), ('isolator', isolator)):
+def throw_lever():
+    """The arm points straight out, which is the middle. Everything's origin is the pivot, except the knob's."""
+    HALF, RISE = 43, 14
+    INSIDE, OUTSIDE = 6, 11.5
+    # Each cheek is a slice off a big wheel.
+    RADIUS = (HALF ** 2 + RISE ** 2) / (2 * RISE)
+    rim = lambda z: sqrt(RADIUS ** 2 - z * z) - RADIUS + RISE
+    # Where the arm crosses the rim when it's thrown, and in the middle.
+    notches = (-22, 0, 22)
+    edge = {z: rim(z) for z in (HALF * i / 10 for i in range(-10, 11)) if all(abs(z - notch) > 3 for notch in notches)}
+    for notch in notches:
+        edge |= {notch - 2.6: rim(notch - 2.6), notch: rim(notch) - 3, notch + 2.6: rim(notch + 2.6)}
+    edge = sorted(edge.items())
+
+    quadrant = Shape()
+    quadrant.box((-INSIDE, -HALF, 0), (INSIDE, HALF, 0.1), RUBBER)
+    for inside, outside, slope in ((-INSIDE, -OUTSIDE, 0.8), (INSIDE, OUTSIDE, -0.8)):
+        for (z0, out0), (z1, out1) in zip(edge, edge[1:]):
+            for near, far in (
+                ((inside, 0, 0), (inside - slope, out0, out1)),
+                ((inside - slope, out0, out1), (outside + slope, out0, out1)),
+                ((outside + slope, out0, out1), (outside, 0, 0)),
+            ):
+                corners = [(near[0], z0, near[1]), (far[0], z0, far[1]), (far[0], z1, far[2]), (near[0], z1, near[2])]
+                quadrant.face(corners if inside > 0 else corners[::-1], BRASS)
+
+    # Code stretches this, so nothing on it can mind.
+    arm = Shape()
+    arm.lathe([(3.8, 0), (3.2, 30)], CHROME, 20)
+
+    hub = Shape()
+    hub.lathe([(0, -5.8), (6.5, -5.8), (6.5, 5.8), (0, 5.8)], RUBBER, 24, along='x')
+
+    BALL = 15
+    knob = Shape()
+    knob.lathe([(4.4, -24), (5.2, -23.2), (5.2, -18), (6.6, -16.5), (6.6, -13)], CHROME, 24)
+    knob.lathe([(BALL * sin(pi * i / 16), -BALL * cos(pi * i / 16)) for i in range(17)], BUTTON, 32)
+    return [quadrant.make('quadrant'), hub.make('hub'), arm.make('arm'), knob.make('knob')]
+
+
+def bilge_pump():
+    """The handle points straight up, for code to turn. Its origin is its pivot, as is the body's; the rod's is the pin it hangs from."""
+    # How far out the middle of everything is.
+    MIDDLE = 13
+    BARREL, BASE = 24, -72
+
+    def column(shape, sections, paint, segments=24):
+        shape.loft([(z, width, MIDDLE - depth / 2, MIDDLE + depth / 2) for z, width, depth in sections], paint, segments, 2)
+
+    # The loft can only point straight up from the origin, so the barrel is made there and moved.
+    barrel = Shape()
+    column(barrel, [(BASE, 0, 0), (BASE, 41, 26), (BASE + 4.5, 41, 26), (BASE + 6, 39, 24.5), (BASE + 6, 29, 24)], STEEL)
+    column(barrel, [(BASE + 6, 29, 24), (-54, 29, 24), (-53, 31.5, 26), (-50, 31.5, 26), (-49, 29, 24), (-27, 29, 24)], BRASS)
+    column(barrel, [(-27, 29, 24), (-27, 35, 26), (-22, 35, 26), (-20.5, 32.5, 24), (-20.5, 13, 13), (-17, 13, 13), (-16, 11, 11), (-16, 0, 0)], STEEL)
+    barrel.points = [(x + BARREL, y, z) for x, y, z in barrel.points]
+
+    # Out of the side, and round to point down.
+    X, Z, BEND, PIPE = -14, -41, 10, 6
+    bend = [(X - BEND * sin(a), Z - BEND + BEND * cos(a), PIPE) for a in (pi / 2 * i / 6 for i in range(7))]
+    barrel.tube([(BARREL - 9, Z, PIPE), (6, Z, PIPE), *bend], BRASS, 14, MIDDLE)
+    mouth = Z - BEND
+    barrel.tube([(X - BEND, mouth, r) if i == 0 else (X - BEND, mouth - d, r) for i, (d, r) in enumerate(((0, PIPE), (0.4, 7.6), (3.4, 7.6), (4, 6.8), (4.1, 0)))], STEEL, 14, MIDDLE)
+    barrel.tube([(7.5, Z, 7.8), (10.5, Z, 7.8)], STEEL, 14, MIDDLE)
+
+    # What the handle turns in, bolted together through it.
+    round_top = [(6.5 * cos(radians(a)), 6.5 * sin(radians(a))) for a in range(-10, 201, 15)]
+    for back, front in ((5.5, 9), (17, 20.5)):
+        barrel.plate([(5, -26), (17, -26), *round_top], RUBBER, back, front)
+    barrel.lathe([(4.2, 20.4), (4.2, 22), (3.4, 23), (0, 23.6)], CHROME, 6)
+
+    handle = Shape()
+    # Flat where it's bolted, and round where it's held.
+    handle.loft([
+        (-29, 0, 13, 13), (-29, 5, 11, 15), (-28, 7.5, 10, 16), (-20, 8, 10, 16), (-6, 9.5, 10, 16), (6, 9.5, 10, 16), (20, 7, 10, 16), (29, 6.5, 9.75, 16.25)
+    ], STEEL, 16, squareness=3)
+    handle.loft([
+        (27, 0, 13, 13), (27, 8.5, 8.5, 17.5), (28, 11, 7.5, 18.5), (33, 10, 8, 18), (46, 11, 7.5, 18.5), (51, 11.5, 7.25, 18.75), (53, 10, 8, 18), (54.2, 6.5, 9.75, 16.25), (54.6, 0, 13, 13)
+    ], GUARD, 18, squareness=2)
+
+    rod = Shape()
+    rod.loft([(-46, 6, MIDDLE - 3, MIDDLE + 3), (-9, 6, MIDDLE - 3, MIDDLE + 3)], CHROME, 12, 2)
+    rod.loft([(-11, 0, 13, 13), (-11, 8, 8, 18), (-9.5, 10, 7, 19), (-5, 10, 7, 19), (-5, 0, 13, 13)], STEEL, 12, 3)
+    # The fork's two prongs, either side of the handle, and the pin through them.
+    for back, front in ((6.5, 9.5), (16.5, 19.5)):
+        rod.plate([(-5, -7), (5, -7), *((5 * cos(radians(a)), 5 * sin(radians(a))) for a in range(0, 181, 20))], RUBBER, back, front)
+    rod.lathe([(2.8, 19.4), (2.8, 20.6), (2, 21.2), (0, 21.5)], BRASS, 12)
+    return [barrel.make('body'), handle.make('handle'), rod.make('rod')]
+
+
+for name, build in (
+    ('shift-stick', shift_stick), ('toggle', toggle), ('guard', guard), ('isolator', isolator),
+    ('throw-lever', throw_lever), ('bilge-pump', bilge_pump)
+):
     export(name, *build())

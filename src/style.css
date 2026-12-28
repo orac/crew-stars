@@ -1044,10 +1044,33 @@ body.playing main {
 
 .pump button {
   flex: none;
-  width: min(62cqw, 80cqh);
-  height: 96cqh;
+  width: 100cqw;
+  height: 100cqh;
   border: 0;
   background: none;
+}
+
+.pump .pipe {
+  fill: none;
+  stroke: #000;
+  stroke-width: 11;
+  stroke-linecap: round;
+}
+
+/* Bilge water, which nobody should look at too closely. The dash is hidden until it's pumped. */
+.pump .gush path {
+  fill: none;
+  stroke: #9fd8c4;
+  stroke-width: 9;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+}
+
+.pump .gush .splash {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: none;
+  opacity: 0;
 }
 
 .scrub {

@@ -1,12 +1,14 @@
 // The solid parts of controls, made in Blender. models.md says how to add more.
 import {Mesh, type Material, type Object3D} from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
+import bilgePump from '../game/models/bilge-pump.glb?url'
 import guard from '../game/models/guard.glb?url'
 import isolator from '../game/models/isolator.glb?url'
 import shiftStick from '../game/models/shift-stick.glb?url'
+import throwLever from '../game/models/throw-lever.glb?url'
 import toggle from '../game/models/toggle.glb?url'
 
-const FILES = {guard, isolator, 'shift-stick': shiftStick, toggle}
+const FILES = {'bilge-pump': bilgePump, guard, isolator, 'shift-stick': shiftStick, 'throw-lever': throwLever, toggle}
 
 export type Model = keyof typeof FILES
 
