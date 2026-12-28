@@ -1347,7 +1347,7 @@ test('a summary fits in a post, and gives nobody away', () => {
     award: {title: 'The Greased Eel', why: 'Once dealt with the Haunted Kettle in 0.8 seconds.'}
   }
   const text = summarise(voyage, url)
-  for (const part of ['Level 6', '1,000 fathoms', 'Crew of 4', '🟩🟩🟨🟧🟥💥', 'The Greased Eel', '0.8 seconds', url]) {
+  for (const part of ['Level 6', '550 fathoms', 'Crew of 4', '🟩🟩🟨🟧🟥💥', 'The Greased Eel', '0.8 seconds', url]) {
     assert.ok(text.includes(part), part)
   }
   assert.equal(new URL(blueskyLink(text)).searchParams.get('text'), text)

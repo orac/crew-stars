@@ -393,7 +393,7 @@ export const createView = (
       'wreck',
       scene,
       el('h2', '', 'Lost with all hands'),
-      el('p', 'epitaph', `Now a reef at ${name} (${metres}).${report.level === 1 ? ' Barely wet.' : ''}`),
+      el('p', 'epitaph', `Now a reef at ${name.toLowerCase()} (${metres}).${report.level === 1 ? ' Barely wet.' : ''}`),
       ...(report.awards.length ? [el('h3', 'honours', 'Posthumous honours'), ...plaques(report)] : []),
       el('div', 'exits', share, button),
       el('p', 'muted', `Room code: ${code}`)

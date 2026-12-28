@@ -18,8 +18,8 @@ differ, or where it helps to know what to search for.
   (`src/readiness.ts`).
 - **Trouble**: a blocker as one phone tells the others about it, so that they're
   all stopped by it. Not holding isn't one, as they can see that for themselves.
-- **Depth**: how a level is presented to players, in fathoms. Level 6 is "1,000
-  fathoms". See `src/game/depths.ts`.
+- **Depth**: how a level is presented to players, in fathoms. Level 7 is "1,000
+  fathoms", but level 1 is "Periscope depth". See `src/game/depths.ts`.
 - **Seat**: a player's place in a voyage, with what they've learnt, kept even while
   they're away. The **occupant** is the phone playing it, which changes if they
   reload the page. The game deals in seats; only its edges deal in phones. (The
