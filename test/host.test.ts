@@ -260,8 +260,27 @@ test('a needle has a moment outside before it undoes progress', () => {
   assert.ok(Math.abs((falling - left) / 10 - TUNING.gaugeGrace) < 0.35, `${(falling - left) / 10} s`)
   assert.ok(history.at(-1)! < best)
   // However short of time an order is, it still has longer than that.
-  const quickest = Math.min(...Object.values(CONTROLS).map(({seconds}) => seconds)) * TUNING.pace(99)
+  const quickest = Math.min(...Object.values(CONTROLS).map(({seconds}) => seconds)) * TUNING.pace(99, 2)
   assert.ok(TUNING.gaugeGrace < quickest / 2)
+})
+
+test('a small crew starts out with less time for each order, but ends up with the same', () => {
+  /** The time given for every first-level order, as a multiple of what its kind allows. */
+  const paces = (size: number) => {
+    const {log, host} = play(Array.from({length: size}, (_, i) => `p${i}`), size, {react: () => null}, 1, 1, 12)
+    const {crew} = host.save().level
+    const panels = crew.flatMap(({panel}) => panel.controls)
+    const orders = log.flatMap(({message}) => (message.t === 'order' ? [message] : []))
+    assert.ok(orders.length >= size)
+    return orders.map(({text, ms}) => {
+      const {kind, digits} = panels.find(control => valueFor(control, text) !== undefined)!
+      return ms / 1000 / secondsFor(CONTROLS[kind], digits)
+    })
+  }
+  for (const [size, expected] of [[2, 1.05], [3, 1.225], [4, 1.4], [8, 1.4]]) {
+    for (const pace of paces(size)) assert.ok(Math.abs(pace - expected) < 1e-9, `${size} players: ${pace}`)
+  }
+  assert.equal(TUNING.pace(30, 2), TUNING.pace(30, 4))
 })
 
 test('gauges and dive keys come in when they should', () => {

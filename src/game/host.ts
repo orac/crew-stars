@@ -161,7 +161,7 @@ export const createHost = (
     const {level} = game!
     const rules = CONTROLS[control.kind]
     const value = ask(rules, control, random)
-    const allowed = secondsFor(rules, control.digits) * TUNING.pace(level.number)
+    const allowed = secondsFor(rules, control.digits) * TUNING.pace(level.number, level.crew.length)
     holder.task = {
       t: 'order', owner: owner.seat, control: control.id, value, progress: {...unstarted}, nth: level.given++,
       ...countdown(allowed)

@@ -9,8 +9,8 @@ export const TUNING = {
   niceBreather: 0.95,
   /** Extra time after the visible countdown ends, to be kind to slow networks. */
   grace: 0.4,
-  /** Multiplies each kind's `seconds`. */
-  pace: (level: number) => Math.max(0.5, 1.4 * 0.93 ** (level - 1)),
+  /** Multiplies each kind's `seconds`. A pair has less shouting to hear over, so starts at three quarters of what four or more get, but nobody's fingers can go faster than the least. */
+  pace: (level: number, crew: number) => Math.max(0.5, 1.4 * Math.min(1, 0.5 + crew / 8) * 0.93 ** (level - 1)),
   /** Completed orders needed to clear a level. */
   goal: (level: number, crew: number) => Math.round(crew * (4 + 0.5 * Math.min(level, 8))),
   /** Rows of controls per player. */

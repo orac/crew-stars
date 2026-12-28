@@ -25,7 +25,8 @@ differ, or where it helps to know what to search for.
   reload the page. The game deals in seats; only its edges deal in phones. (The
   phone's own memory of who it was, in `game.ts`, is also called `seat`.)
 - **Crew**: the players in a level: those **dealt** a panel for it, whether or
-  not they're still around. How many there are sets its goal and damage.
+  not they're still around. How many there are sets its goal, its damage
+  and how long orders get.
 - **Present** and **active**: present is anyone the host can hear, in the crew or
   not. Active is dealt and present: those actually playing. Someone present but
   not dealt waits for the next level.
