@@ -1,32 +1,55 @@
+import {Vector3} from 'three'
 import {clamp, minBy} from '../geometry.ts'
 import {clunk} from '../sound.ts'
 import {canvas, drag, draw, set} from './parts.ts'
 import {control, fixed} from './widget.ts'
+
+/**
+ * How far out of the panel the middle of the knob is, in the middle and when it's
+ * thrown. The arm has to stretch for that, but pointing straight out it doesn't show.
+ */
+const [OUT, THROWN] = [30, 18]
+/** How long the arm is unstretched. */
+const ARM = 30
+const AHEAD = new Vector3(0, 0, 1)
 
 export const lever = control({
   label: 'Lever', level: 1, size: 'half', seconds: 14, stateful: true,
   options: fixed('UP', 'MIDDLE', 'DOWN'),
   order: (name, value) => `Throw the ${name} ${value}`,
 
-  mount(root, {state, options}, emit) {
+  mount(root, {state, options}, emit, _signal, stage) {
     const svg = canvas(root, 120, 108)
-    const stops = [20, 54, 88]
-    /** Where the middle of the knob is, side to side. */
-    const BALL_X = 38
+    // Thrown down, its shadow goes over the edge.
+    set(svg, {overflow: 'visible'})
+    const PIVOT = {x: 38, y: 54}
+    /** How far up or down the knob goes, and the lines for the labels, which it goes well past. */
+    const [THROW, LINE] = [37, 27]
+    const stops = [-THROW, 0, THROW].map(offset => PIVOT.y + offset)
+    const lines = [-LINE, 0, LINE].map(offset => PIVOT.y + offset)
     let y = stops[options.indexOf(state)]
     draw(svg, 'rect', {x: 14, y: 4, width: 48, height: 100, rx: 5, fill: 'url(#steel)', class: 'edge'})
-    draw(svg, 'rect', {x: 33, y: 12, width: 10, height: 84, rx: 5, class: 'well'})
+    draw(svg, 'rect', {x: 30, y: 15, width: 27, height: 89, rx: 4, fill: '#000', opacity: 0.35})
     options.forEach((option, i) => {
-      draw(svg, 'path', {d: `M62 ${stops[i]}h8`, class: 'line'})
-      draw(svg, 'text', {x: 74, y: stops[i] + 4, class: 'engraved'}, option)
+      draw(svg, 'path', {d: `M62 ${lines[i]}h8`, class: 'line'})
+      draw(svg, 'text', {x: 74, y: lines[i] + 4, class: 'engraved'}, option)
     })
-    const arm = draw(svg, 'path', {class: 'rod'})
-    const shadow = draw(svg, 'ellipse', {cx: BALL_X + 5, rx: 17, ry: 14, fill: '#000', opacity: 0.35})
-    const ball = draw(svg, 'circle', {cx: BALL_X, r: 16, fill: 'url(#redball)', class: 'edge'})
+    const shadow = draw(svg, 'circle', {r: 15, fill: '#000', opacity: 0.35})
+    const {part, at, changed} = stage.place(svg)
+    const pivot = at(PIVOT.x, PIVOT.y)
+    for (const name of ['quadrant', 'hub']) part('throw-lever', name).position.copy(pivot)
+    const arm = part('throw-lever', 'arm')
+    arm.position.copy(pivot)
+    const knob = part('throw-lever', 'knob')
     const show = () => {
-      set(arm, {d: `M${BALL_X} 54L${BALL_X} ${y}`})
-      set(shadow, {cy: y + 7})
-      set(ball, {cy: y})
+      const out = OUT + (THROWN - OUT) * ((y - PIVOT.y) / THROW) ** 2
+      knob.position.copy(at(PIVOT.x, y, out))
+      const reach = knob.position.clone().sub(pivot)
+      arm.scale.z = reach.length() / ARM
+      arm.quaternion.setFromUnitVectors(AHEAD, reach.normalize())
+      knob.quaternion.copy(arm.quaternion)
+      set(shadow, {cx: PIVOT.x + out * 0.3, cy: y + out * 0.45})
+      changed()
     }
     show()
     drag(svg, {
@@ -44,7 +67,7 @@ export const lever = control({
     })
     return {
       *demo(goal) {
-        yield {on: svg, path: [{x: BALL_X, y}, {x: BALL_X, y: stops[options.indexOf(goal)]}]}
+        yield {on: svg, path: [{x: PIVOT.x, y}, {x: PIVOT.x, y: stops[options.indexOf(goal)]}]}
       }
     }
   }

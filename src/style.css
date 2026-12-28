@@ -829,22 +829,16 @@ body.playing main {
   transition: none;
 }
 
+/* Painted by gfx/beacon.ts at a quarter of the size, which is plenty for a glow. */
 .beacon {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 25%;
+  height: 25%;
+  transform: scale(4);
+  transform-origin: 0 0;
   pointer-events: none;
-  opacity: 0;
-  box-shadow: inset 0 0 0 7px #ff2a12, inset 0 0 70px 15px rgb(255 42 18 / 0.75);
-}
-
-/* Slow enough to stay under three flashes a second. */
-.beacon.on {
-  opacity: 1;
-  animation: beacon 0.6s infinite alternate;
-}
-
-@keyframes beacon {
-  to { opacity: 0.15; }
 }
 
 .nudger {
@@ -1050,10 +1044,33 @@ body.playing main {
 
 .pump button {
   flex: none;
-  width: min(62cqw, 80cqh);
-  height: 96cqh;
+  width: 100cqw;
+  height: 100cqh;
   border: 0;
   background: none;
+}
+
+.pump .pipe {
+  fill: none;
+  stroke: #000;
+  stroke-width: 11;
+  stroke-linecap: round;
+}
+
+/* Bilge water, which nobody should look at too closely. The dash is hidden until it's pumped. */
+.pump .gush path {
+  fill: none;
+  stroke: #9fd8c4;
+  stroke-width: 9;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+}
+
+.pump .gush .splash {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: none;
+  opacity: 0;
 }
 
 .scrub {
@@ -1326,7 +1343,11 @@ svg .well { fill: #12120f; stroke: #000; }
 svg .line { stroke: #1d1e1a; stroke-width: 1.6; }
 svg .rod { fill: none; stroke: #6d7375; stroke-width: 7; stroke-linecap: round; }
 svg .rod.shade { stroke: #000; opacity: 0.4; }
-svg .rod.shine { stroke: #e8ecec; stroke-width: 1.8; }
+svg .rod.shade.bat { stroke-width: 15; }
+svg .rod.shade.arm { stroke-width: 12; stroke-linejoin: round; }
+svg .flag { fill: #1d6b43; }
+svg .flag.live { fill: #b3180b; }
+svg .flag text { fill: #f4eede; font-size: 9.5px; letter-spacing: 0.04em; }
 svg .rib { stroke: #a9aca4; stroke-width: 1.4; }
 svg .rib.shade { stroke: #0b0b0a; stroke-width: 2.4; }
 svg .finger-stop { stroke: #e3e6e4; stroke-width: 5; stroke-linecap: round; }
@@ -1335,13 +1356,10 @@ svg .turn:not(.now) { visibility: hidden; }
 svg .turn path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 svg .turn .casing { stroke: #0c0c0b; stroke-width: 8; }
 svg .turn .face { stroke: #ffc04a; stroke-width: 4.5; }
-svg .cover { transform-box: fill-box; transform-origin: top; transition: transform 0.18s ease-in; }
-svg .cover.open { transform: scaleY(0); }
 svg .bulb { fill: #4a2a0c; }
 svg .glow { fill: #ffb53a; opacity: 0; }
 svg .lit .bulb { fill: #ffd873; }
 svg .lit .glow { opacity: 0.55; }
-svg .arrow { fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 svg .key-arrow { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 svg .cable { fill: none; stroke-width: 7; stroke-linecap: round; }
 svg .cable.shade { stroke: #000; opacity: 0.35; }
@@ -1358,8 +1376,16 @@ svg .ink { fill: none; stroke: #fff; stroke-width: 6; stroke-linejoin: round; st
 svg .missed { stroke: #fff; stroke-width: 4; stroke-linecap: round; }
 svg .dust { stroke: #9d9274; stroke-width: 2; stroke-linecap: round; }
 svg .sight { fill: none; stroke: #c4200f; stroke-width: 1.6; stroke-linecap: round; opacity: 0.8; }
-svg .gate { fill: none; stroke: #0d0d0b; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
-svg .gate.rim { stroke: #f3f3ee; stroke-width: 16; }
+svg .gate { fill: none; stroke: #0d0d0b; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+/* A cut edge: the light catches the lip below it, and the thickness of the panel. */
+svg .gate.lip { stroke: #fff; stroke-width: 11; opacity: 0.45; }
+svg .gate.wall { stroke: #4b4e49; }
+svg .gate.hole { stroke: #fff; }
+svg .cast { stroke: #000; stroke-linecap: round; }
+svg .sheet { fill: none; stroke: #e9e6da; stroke-width: 4.4; }
+svg .sheet.edging { stroke: #1d1e1a; stroke-width: 5.6; }
+svg .sheet.fleck { stroke: #b81f14; stroke-width: 1.8; stroke-dasharray: 1.8 4.6; }
+svg .sheet.shade { stroke: #000; opacity: 0.35; }
 svg text { font: 700 14px var(--label); }
 svg .engraved { fill: #1d1e1a; }
 svg .dial-number { fill: #f4eede; font-size: 13px; }
@@ -1450,6 +1476,17 @@ svg .bug { font-size: 27px; }
   visibility: hidden;
 }
 
+/* Every control's 3D parts, seen from one place. */
+.stage {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+}
+
 /* Fire, then water. */
 .blast {
   position: absolute;
@@ -1464,11 +1501,15 @@ svg .bug { font-size: 27px; }
 
 .flood {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: 2;
+  /* Painted at two fifths of the size, to spare the phone, and stretched. */
+  width: 40%;
+  height: 40%;
+  transform: scale(2.5);
+  transform-origin: top left;
   pointer-events: none;
-  border-top: 5px solid rgb(200 245 255 / 0.8);
-  background: linear-gradient(rgb(40 150 170 / 0.55), rgb(3 25 35 / 0.97) 75%);
 }
 
 .overlay .cap {
@@ -1619,7 +1660,7 @@ svg .bug { font-size: 27px; }
 }
 
 .hand {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   z-index: 2;
@@ -1746,6 +1787,22 @@ svg .bug { font-size: 27px; }
   line-height: 1.2;
 }
 
+/* See gfx/brushed.ts. The canvas lies over the background, under the words. */
+.brushed {
+  position: relative;
+  isolation: isolate;
+}
+
+.brushed > canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
 /* The end. Nothing like the cheerful screens between levels. */
 .wreck {
   z-index: 4;
@@ -1810,8 +1867,13 @@ svg .bug { font-size: 27px; }
   white-space: nowrap;
 }
 
-#install {
+#install,
+#motion {
   width: 100%;
+}
+
+#motion {
+  margin-bottom: 0.9rem;
 }
 
 #install-ios {
@@ -1868,7 +1930,6 @@ a.cap {
 .bad { animation: bad 0.8s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .beacon.on,
   .fish,
   .bubbles,
   #crew .pending .lamp {

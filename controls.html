@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Room for two phones' worth, side by side. Pinch, or turn the phone, to see it at the size it is in the game. -->
+    <meta name="viewport" content="width=780, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b1c1a" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Every control – We Dive Together</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/controls.css" />
+  </head>
+  <body>
+    <!-- The controls' styles expect to be in the game. -->
+    <section id="game" class="gallery">
+      <header>
+        <h1>Every control</h1>
+        <p>As it is on a panel, then in its drill. Tap a drill’s order for a demonstration, and again to stop it.</p>
+        <button id="motion" type="button" class="cap bone" hidden>📱 Allow tilting</button>
+        <p id="motion-refused" hidden>Tilting’s off. Close this page and open it again to be asked again.</p>
+      </header>
+    </section>
+    <script type="module" src="/src/controls.ts"></script>
+  </body>
+</html>

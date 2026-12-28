@@ -43,6 +43,9 @@ Phones need the site over HTTPS; browsers withhold the required crypto APIs from
 plain `http://` LAN addresses. `localhost` is exempt, and each tab counts as a
 separate person, so several tabs on one computer make a crew.
 
+`/controls.html`, which nothing links to, has every control on one page, both as
+it is on a panel and in its drill.
+
 ## As an app
 
 It can be installed, to run without any browser controls: with the Install button
@@ -121,6 +124,14 @@ address before making or joining a room.
 - **Icons:** `src/game/icons.ts`, for anything labelled without words. A widget's
   `options` can take some, and none repeats within a level.
 - **Materials** (chrome, brass, bakelite…): gradients in `index.html`.
+- **3D:** [three.js](https://threejs.org). A widget's `mount` is given a stage
+  (`src/gfx/stage.ts`), where it can put meshes over one of its drawings. There's
+  one scene and one camera for the whole screen, so everything shares a point of
+  view. [models.md](models.md) is a guide to making more models.
+- **Shaders:** `createSurface` (`src/gfx/surface.ts`) paints a canvas anywhere
+  in the page with a fragment shader.
+- **Tilting:** `src/motion.ts` says how far the phone's been tipped, to light
+  things by. iPhones have to be asked, which the room screen offers to do.
 
 ## Deployment
 

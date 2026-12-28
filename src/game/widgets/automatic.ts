@@ -1,10 +1,8 @@
-import {between, clamp, distance, minBy, type Point} from '../geometry.ts'
-import {clunk} from '../sound.ts'
+import {distance, minBy, type Point} from '../geometry.ts'
 import {canvas, draw} from './parts.ts'
-import {dragStick, drawStick} from './stick.ts'
+import {fitStick} from './stick.ts'
 import {control, fixed} from './widget.ts'
 
-/** In the order they come along the track. */
 const POSITIONS = ['REVERSE', 'PARK', 'DRIVE', 'TURBO'] as const
 
 export const automatic = control({
@@ -12,68 +10,42 @@ export const automatic = control({
   options: fixed(...POSITIONS),
   order: (name, value) => `Put the ${name} in ${value}`,
 
-  mount(root, {state, preview}, emit) {
-    const svg = canvas(root, 130, 134)
-    // One path with a corner in it: down from reverse is a dead end.
-    const [LEFT, RIGHT, TOP] = [54, 98, 42]
-    const path: Point[] = [{x: RIGHT, y: 82}, {x: RIGHT, y: TOP}, {x: LEFT, y: TOP}, {x: LEFT, y: 112}]
-    const lengths = [40, 44, 70]
-    const total = 154
-    const stops = [
-      {name: 'REVERSE', at: 0}, {name: 'PARK', at: 84}, {name: 'DRIVE', at: 119}, {name: 'TURBO', at: total}
+  mount(root, {state, preview}, emit, _signal, stage) {
+    // Whole words need more room.
+    const [MAIN, WIDTH] = preview ? [60, 134] : [46, 104]
+    const svg = canvas(root, WIDTH, 122)
+    // Straight down from park to turbo, but reverse is off to the side of park.
+    const SIDE = MAIN + 16
+    const [park, drive, turbo, reverse] = [
+      {name: 'PARK', x: MAIN, y: 39}, {name: 'DRIVE', x: MAIN, y: 66},
+      {name: 'TURBO', x: MAIN, y: 93}, {name: 'REVERSE', x: SIDE, y: 59}
     ]
-    const stopFor = (wanted: string) => stops.find(({name}) => name === wanted)!
-    const place = (along: number): Point => {
-      let i = 0
-      while (i < 2 && along > lengths[i]) along -= lengths[i++]
-      return between(path[i], path[i + 1], along / lengths[i])
-    }
-    draw(svg, 'rect', {x: 2, y: 2, width: 126, height: 130, rx: 8, fill: 'url(#steel)', class: 'edge'})
-    const track = `M${path.map(({x, y}) => `${x} ${y}`).join('L')}`
-    draw(svg, 'path', {d: track, class: 'gate rim'})
-    draw(svg, 'path', {d: track, class: 'gate'})
-    for (const {name, at} of stops) {
-      const {x, y} = place(at)
-      const reverse = name === 'REVERSE'
+    const stops = [park, drive, turbo, reverse]
+    const turning = {x: SIDE, y: park.y}
+    for (const {name, x, y} of stops) {
+      const aside = x === SIDE
       draw(
         svg, 'text',
-        {x: reverse ? x : x - 13, y: reverse ? y + 25 : y + 5, class: `engraved ${reverse ? 'middle' : 'end'}${preview ? '' : ' letter'}`},
+        {x: x + (aside ? 11 : -11), y: y + (preview ? 5 : 6.5), class: `engraved${aside ? '' : ' end'}${preview ? '' : ' letter'}`},
         preview ? name : name[0]
       )
     }
-    const stick = drawStick(svg, 65)
-    draw(stick.knob, 'circle', {cy: -1, r: 4, fill: '#d42d1b', class: 'edge'})
-
-    let along = stopFor(state).at
-    const show = () => stick.show(place(along))
-    /** Slides along the path for as long as that brings it closer to the finger. */
-    const step = (goal: Point) => {
-      for (const way of [-1, 1]) {
-        while (true) {
-          const next = clamp(along + way, 0, total)
-          if (next === along || distance(place(next), goal) >= distance(place(along), goal)) break
-          along = next
-        }
-      }
-    }
-    show()
-    dragStick(svg, () => place(along), step, show, () => {
-      const stop = minBy(stops, stop => Math.abs(stop.at - along))
-      along = stop.at
-      show()
-      clunk()
-      emit(stop.name)
-    })
+    const start = stops.find(({name}) => name === state)!
+    const stick = fitStick(svg, stage, {
+      middle: {x: (MAIN + SIDE) / 2, y: drive.y},
+      track: [[park, turbo], [park, turning], [turning, reverse]],
+      start,
+      settle: foot => minBy(stops, stop => distance(stop, foot)),
+      button: true
+    }, ({name}) => emit(name))
     return {
       // The finger has to go round the corners rather than cut across them.
       *demo(goal) {
-        const [, rightCorner, leftCorner] = path
-        const end = place(stopFor(goal).at)
-        const way = [place(along)]
-        if (goal === 'REVERSE') way.push(leftCorner, rightCorner)
-        else if (along < stopFor('PARK').at) way.push(rightCorner, leftCorner)
-        way.push(end)
-        yield {on: svg, path: way}
+        const end = stops.find(({name}) => name === goal)!
+        const corners: Point[] = [turning, park]
+        if (start.x === end.x) corners.length = 0
+        else if (end === reverse) corners.reverse()
+        yield stick.along([...corners, end])
       }
     }
   }

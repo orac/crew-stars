@@ -1,5 +1,6 @@
 // What all gauge styles have in common: the instrument that one player watches,
 // and the drill, in which they get both it and what moves it.
+import type {Stage} from '../../gfx/stage.ts'
 import {clamp} from '../geometry.ts'
 import type {Move} from '../protocol.ts'
 import {isBest, middleOf, type Zone} from '../zone.ts'
@@ -65,10 +66,10 @@ export const createGauge = (
 
 /** What moves a gauge, in its own panel. */
 export const createNudger = (
-  widget: GaugeWidget, setup: NudgerSetup, emit: (move: Move) => void, signal: AbortSignal
+  widget: GaugeWidget, setup: NudgerSetup, emit: (move: Move) => void, signal: AbortSignal, stage: Stage
 ) => {
   const element = el('section', 'nudger')
-  const {demo} = widget.mount(element, setup, emit, signal)
+  const {demo} = widget.mount(element, setup, emit, signal, stage)
   return {element, demo}
 }
 
@@ -88,7 +89,7 @@ export const gaugeStyle = (
       label: drill.label,
       order: drill.order ?? 'Get the needle to the middle',
       hint: `You have both halves for now. In the dive, one player has the gauge and somebody else has the ${drill.mover}, so shout!`,
-      mount(root, done, signal) {
+      mount(root, done, signal, stage) {
         const gauge = createGauge(style, widget, {name: drill.name, low: 0.35, high: 0.75})
         let value = 0.12
         let over = false
@@ -97,7 +98,7 @@ export const gaugeStyle = (
           if (over) return
           value = clamp('to' in move ? move.to : value + move.by, 0, 1)
           if (gauge.show(value).centred) over = done() === true
-        }, signal)
+        }, signal, stage)
         root.append(gauge.element, nudger.element)
         return {demo: () => nudger.demo()}
       }

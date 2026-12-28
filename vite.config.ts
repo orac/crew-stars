@@ -43,5 +43,8 @@ export default defineConfig({
   base: './',
   // Hashes don't say which of two versions is the older, so there's a time as well.
   define: {__VERSION__: JSON.stringify(version()), __BUILT__: `${Date.now()}`},
-  plugins: [serviceWorker()]
+  plugins: [serviceWorker()],
+  build: {rolldownOptions: {input: ['index.html', 'controls.html']}},
+  // For `tailscale serve`, which gives phones HTTPS but only proxies to IPv4.
+  server: {host: '127.0.0.1', allowedHosts: ['.ts.net']}
 })

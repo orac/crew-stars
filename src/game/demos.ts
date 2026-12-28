@@ -17,11 +17,13 @@ const PATIENCE_MS = 10_000
 /**
  * Plays the demonstration over `real` whenever the player isn't touching it.
  * `mount` makes a fresh copy each time round, which says what to do to it.
+ * `patience` is how long to wait before the first time.
  */
 export const demonstrate = (
   real: HTMLElement,
   mount: (root: HTMLElement, signal: AbortSignal) => {demo: () => Iterable<Stroke>},
-  signal: AbortSignal
+  signal: AbortSignal,
+  patience = PATIENCE_MS
 ) => {
   const cell = real.parentElement!
   let playing: AbortController | null = null
@@ -40,7 +42,9 @@ export const demonstrate = (
     const hand = document.createElement('div')
     hand.className = 'hand'
     hand.innerHTML = HAND
-    cell.append(copy, hand)
+    cell.append(copy)
+    // Outside the cell, so that it can be over the 3D parts too.
+    ;(cell.closest('#game') ?? cell).append(hand)
     cell.classList.add('showing')
     setMuted(true)
     run.signal.addEventListener('abort', () => {
@@ -58,8 +62,7 @@ export const demonstrate = (
     let at: Point | null = null
     const put = (point: Point) => {
       at = point
-      const box = cell.getBoundingClientRect()
-      hand.style.transform = `translate(${point.x - box.left}px, ${point.y - box.top}px)`
+      hand.style.transform = `translate(${point.x}px, ${point.y}px)`
     }
     /** Glides there, telling whatever is held about each step of the way. */
     const glide = async (to: Point, speed: number, moved?: (point: Point) => void) => {
@@ -146,5 +149,5 @@ export const demonstrate = (
   addEventListener('pointerup', letGo, {signal})
   addEventListener('pointercancel', letGo, {signal})
   signal.addEventListener('abort', stop)
-  resume = window.setTimeout(play, PATIENCE_MS)
+  resume = window.setTimeout(play, patience)
 }

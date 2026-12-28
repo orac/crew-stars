@@ -2,6 +2,7 @@
 // beside this one, and is listed in index.ts. The host needs their rules, and
 // runs in Node in the tests, so those files must load without a DOM: touch
 // `document` and `window` only inside functions.
+import type {Stage} from '../../gfx/stage.ts'
 import type {Point} from '../geometry.ts'
 import {createIcons, type TakeIcons} from '../icons.ts'
 import {pick, type Random} from '../random.ts'
@@ -21,9 +22,12 @@ export type Mounted<Goal> = {
 
 /** Anything that players operate. */
 export interface Widget<Setup, Action, Goal = Action> {
-  /** Draws it in `root`. `signal` is aborted when it's taken away. */
+  /**
+   * Draws it in `root`. `signal` is aborted when it stops working. Anything in
+   * 3D goes on the `stage`, over one of its drawings.
+   */
   mount: (
-    root: HTMLElement, setup: Setup, emit: (action: Action) => void, signal: AbortSignal
+    root: HTMLElement, setup: Setup, emit: (action: Action) => void, signal: AbortSignal, stage: Stage
   ) => Mounted<Goal>
   /** Draws up a drill for someone new to it. */
   lesson: (random: Random) => Lesson
@@ -35,7 +39,9 @@ export type Lesson = {
   order: string
   hint?: string
   /** `done` is for when they've managed it. If it returns true, there's to be no more. */
-  mount: (root: HTMLElement, done: () => boolean | void, signal: AbortSignal) => {demo: () => Iterable<Stroke>}
+  mount: (
+    root: HTMLElement, done: () => boolean | void, signal: AbortSignal, stage: Stage
+  ) => {demo: () => Iterable<Stroke>}
 }
 
 // ---- Controls, which are dealt to panels and given orders. ----
@@ -110,9 +116,9 @@ export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidg
       label: spec.label,
       order: spec.order(spec.label, goal),
       hint: spec.hint,
-      mount(root, done, signal) {
+      mount(root, done, signal, stage) {
         const mounted = spec.mount(
-          root, {...dealt, preview: goal}, value => value === goal && done(), signal)
+          root, {...dealt, preview: goal}, value => value === goal && done(), signal, stage)
         return {demo: () => mounted.demo(goal)}
       }
     }

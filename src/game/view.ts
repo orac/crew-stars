@@ -1,14 +1,18 @@
+import {createFlood} from '../gfx/flood.ts'
+import {createBeacon} from '../gfx/beacon.ts'
+import {brush} from '../gfx/brushed.ts'
+import {createStage} from '../gfx/stage.ts'
 import {listNames} from '../readiness.ts'
-import {demonstrate} from './demos.ts'
 import {mountWreck} from './wreck.ts'
 import {blueskyLink, summarise} from './share.ts'
 import {depthOf} from './depths.ts'
+import {createDrill} from './drill.ts'
 import type {Control, Down, Report, Up, Voyage} from './protocol.ts'
 import {explosion, failure, groan, klaxon, success, tone} from './sound.ts'
 import {createGauge, createNudger} from './widgets/gauge.ts'
-import {CONTROLS, GAUGES, TOPICS} from './widgets/index.ts'
+import {CONTROLS, GAUGES} from './widgets/index.ts'
 import {key} from './widgets/key.ts'
-import {el} from './widgets/parts.ts'
+import {el, flash} from './widgets/parts.ts'
 
 const percent = (share: number) => `${Math.round(share * 100)}%`
 
@@ -47,7 +51,8 @@ export const createView = (
   const notice = el('p', 'lost notice')
   notice.hidden = true
   const overlay = el('div', 'overlay')
-  const beacon = el('div', 'beacon')
+  const beacon = createBeacon()
+  const stage = createStage(root)
   root.replaceChildren(
     el(
       'header', '',
@@ -55,7 +60,7 @@ export const createView = (
       el('div', 'bar progress', el('span', '', 'Dive'), el('div', 'track', progressBar)),
       quit
     ),
-    order, instruments, deck, lost, away, notice, beacon, overlay
+    order, instruments, deck, lost, away, notice, beacon.element, overlay, stage.canvas
   )
 
   let cells = new Map<string, HTMLElement>()
@@ -78,12 +83,6 @@ export const createView = (
     const text = names.length ? `⚓ Waiting for ${listNames(names)} to come back` : ''
     // This comes several times a second, so leave the page alone if nothing's new.
     if (away.textContent !== text) away.textContent = text
-  }
-
-  const flash = (element: HTMLElement, name: string) => {
-    element.classList.remove('good', 'bad')
-    void element.offsetWidth // Restarts the animation if it's already running.
-    element.classList.add(name)
   }
 
   const setOrder = (text: string, ms = 0) => {
@@ -124,7 +123,8 @@ export const createView = (
         body,
         control,
         value => send({t: 'act', control: control.id, value}),
-        signal
+        signal,
+        stage
       )
     panel.replaceChildren(
       ...inside.map(control => {
@@ -151,7 +151,7 @@ export const createView = (
     }))
 
     instruments.replaceChildren()
-    beacon.classList.remove('on')
+    beacon.show(null)
     showGauge = null
     const {gauge, nudger} = layout
     if (gauge) {
@@ -161,7 +161,7 @@ export const createView = (
       let lastAlarm = 0
       showGauge = value => {
         const {danger, urgency} = show(value)
-        beacon.classList.toggle('on', danger)
+        beacon.show(danger ? urgency : null)
         if (danger && performance.now() - lastAlarm > 800 - 450 * urgency) {
           lastAlarm = performance.now()
           klaxon(urgency)
@@ -171,7 +171,7 @@ export const createView = (
     }
     if (nudger) {
       instruments.append(createNudger(
-        GAUGES[nudger.style], nudger, move => send({t: 'nudge', gauge: nudger.id, ...move}), signal
+        GAUGES[nudger.style], nudger, move => send({t: 'nudge', gauge: nudger.id, ...move}), signal, stage
       ).element)
     }
 
@@ -189,10 +189,12 @@ export const createView = (
     overlay.hidden = false
   }
 
-  const plaques = ({awards}: Report) =>
-    awards.map(({title, who, why}) =>
-      el('section', 'award', el('h3', '', title), el('strong', '', who), el('p', '', why))
-    )
+  const plaques = ({awards}: Report, glint = true) =>
+    awards.map(({title, who, why}) => {
+      const plaque = el('section', 'award', el('h3', '', title), el('strong', '', who), el('p', '', why))
+      brush(plaque, {glint})
+      return plaque
+    })
 
   /**
    * Says how the last level went, if there was one, and has the player try each
@@ -203,7 +205,8 @@ export const createView = (
     const heading = el(
       'h2', report ? 'debrief' : '', report ? `✓ ${depthOf(report.level).name}` : `▼ ${depthOf(level).name}`
     )
-    const citations = el('div', 'citations', ...(report ? plaques(report) : []))
+    // Only shown off the first time, rather than after every drill.
+    const citations = el('div', 'citations', ...(report ? plaques(report, done === 0) : []))
     const open = (...children: Node[]) => {
       openOverlay('drill', heading, citations, ...children)
       trim()
@@ -233,40 +236,18 @@ export const createView = (
       return open(button)
     }
 
-    const topic = topics[done]
-    const {label, order, hint, mount} = TOPICS[topic].lesson(Math.random)
-    const body = el('div', 'body')
-    const cell = el('section', `cell ${topic}-cell`, el('h3', '', label), body)
-    const praise = el('p', '', order)
-    let finished = false
-    const finish = () => {
-      if (finished) return
-      finished = true
-      flash(cell, 'good')
-      success()
-      praise.textContent = '✓'
-      overlayTimer = window.setTimeout(() => runDrills(message, done + 1), 900)
-    }
+    const {elements, start} = createDrill(topics[done])
     open(
       ...(topics.length > 1
         ? [el('p', 'pips', ...topics.map((_, i) => el('i', i < done ? 'done' : i === done ? 'now' : '')))]
         : []),
-      el('div', 'screen', praise),
-      cell,
-      ...(hint ? [el('p', 'hint', hint)] : [])
+      ...elements
     )
     drill = new AbortController()
-    const {signal} = drill
-    const over = new AbortController()
-    signal.addEventListener('abort', () => over.abort())
-    mount(body, () => {
-      over.abort()
-      finish()
-      return true
-    }, signal)
+    start(stage, drill.signal, () => {
+      overlayTimer = window.setTimeout(() => runDrills(message, done + 1), 900)
+    })
     trim()
-    // A ghostly finger shows them how, on a copy laid over the real one.
-    demonstrate(body, (root, signal) => mount(root, () => flash(root, 'good'), signal), over.signal)
   }
 
   const showIntro = (introMs: number) => {
@@ -294,7 +275,7 @@ export const createView = (
     showGauge = null
     showAway([])
     overlay.hidden = true
-    beacon.classList.add('on')
+    beacon.show(1)
     collapse = new AbortController()
     const {signal} = collapse
     const later = (ms: number, act: () => void) => {
@@ -311,11 +292,8 @@ export const createView = (
     groan(1.9)
     navigator.vibrate?.([300, 150, 200, 250, 500, 300, 900])
 
-    const flood = el('div', 'flood')
+    const flood = createFlood(900, COLLAPSE_MS - 900, calm)
     root.append(flood)
-    flood.animate([{transform: 'translateY(100%)'}, {transform: 'translateY(0)'}], {
-      duration: COLLAPSE_MS - 900, delay: 900, fill: 'both', easing: 'ease-in'
-    })
     const wreckage = [...panel.children, ...deck.querySelectorAll('.sides'), ...instruments.children, order] as HTMLElement[]
     const animations: Animation[] = []
     signal.addEventListener('abort', () => {
@@ -323,7 +301,7 @@ export const createView = (
       root.classList.remove('doomed')
       root.querySelectorAll('.blast').forEach(blast => blast.remove())
       animations.forEach(animation => animation.cancel())
-      beacon.classList.remove('on')
+      beacon.show(null)
     })
     root.classList.add('doomed')
 
@@ -376,7 +354,7 @@ export const createView = (
     })
     later(COLLAPSE_MS - 1100, () => blast(panel, 1))
     later(COLLAPSE_MS, () => {
-      beacon.classList.remove('on')
+      beacon.show(null)
       showWreck(report, voyage)
     })
     // The wreck fades in over the flood, so clear up afterwards.
@@ -422,7 +400,7 @@ export const createView = (
         setOrder(`Turn keys with ${message.partner}!`, message.ms)
         order.classList.add('keyed')
         turning = new AbortController()
-        key.mount(keySlot, null, () => send({t: 'key'}), turning.signal)
+        key.mount(keySlot, null, () => send({t: 'key'}), turning.signal, stage)
         klaxon(0)
       } else if (message.t === 'desync') {
         orderText.textContent = 'Not together! 3… 2… 1…'
@@ -468,6 +446,7 @@ export const createView = (
     },
     destroy() {
       clearTimeout(noticeTimer)
+      stage.destroy()
       collapse?.abort()
       mounted.abort()
       turning.abort()

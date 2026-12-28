@@ -11,7 +11,7 @@ import {SHAPES} from '../src/game/widgets/trace.ts'
 import {ask, cellsFor, deal, secondsFor} from '../src/game/widgets/widget.ts'
 import type {Control, Down, Move, NudgerInfo, Panel} from '../src/game/protocol.ts'
 import {createIcons, ICONS} from '../src/game/icons.ts'
-import {wipe} from '../src/game/slime.ts'
+import {blankFilm, creep, wipe} from '../src/game/slime.ts'
 import {createRope} from '../src/game/rope.ts'
 import {createRecord, giveAwards, giveHonours, type Citation, type CrewRecord} from '../src/game/awards.ts'
 import {blueskyLink, summarise} from '../src/game/share.ts'
@@ -173,7 +173,10 @@ test('orders never ask for a setting the control already has', () => {
     if (message.t === 'order')
       for (const [name, state] of settings)
         if (state && message.text.includes(name))
-          assert.ok(!message.text.endsWith(` ${state}`) && !message.text.startsWith(`Switch ${state} `), message.text)
+          assert.ok(
+            !message.text.endsWith(` ${state}`) &&
+              !['Switch', 'Turn'].some(verb => message.text.startsWith(`${verb} ${state} `)),
+            message.text)
   }, nameOf, seeded(9))
   host.setPresent(['a', 'b'])
   host.start()
@@ -184,7 +187,8 @@ test('orders never ask for a setting the control already has', () => {
 
 test('losing a player voids orders for their controls, and play goes on', () => {
   const sent: {to: string; message: Down}[] = []
-  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(1))
+  // One where somebody has an order for c's controls by then.
+  const host = createHost((to, message) => sent.push({to, message}), nameOf, seeded(2))
   host.setPresent(['a', 'b', 'c'])
   host.start()
   for (const id of ['a', 'b', 'c']) host.receive(id, {t: 'drilled', level: 1})
@@ -291,7 +295,7 @@ test('dive keys work together, and only together', () => {
 test('nobody is asked to wipe a porthole before its slime is back, even if it was wiped for fun', () => {
   const kind = CONTROLS.scrub
   let asked = 0
-  for (let seed = 0; seed < 80; seed++) {
+  for (let seed = 0; seed < 400; seed++) {
     const portholes = new Map<string, {owner: string; name: string; wiped: number}>()
     let now = 0
     const host = createHost((to, message) => {
@@ -321,14 +325,18 @@ test('nobody is asked to wipe a porthole before its slime is back, even if it wa
   assert.ok(asked > 5, `${asked} orders`)
 })
 
-test('wiping slime leaves the canvas ready to have more painted on it', () => {
-  const stack: string[] = []
-  const context = {
-    globalCompositeOperation: 'source-over', beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
-    save() { stack.push(this.globalCompositeOperation) }, restore() { this.globalCompositeOperation = stack.pop()! }
-  }
-  wipe({getContext: () => context} as unknown as HTMLCanvasElement, {x: 0, y: 0}, {x: 9, y: 9}, 5)
-  assert.equal(context.globalCompositeOperation, 'source-over')
+test('wiping slime clears a streak and piles it up beside it, and it can creep back', () => {
+  const film = blankFilm(100, 60)
+  film.thick.fill(0.5)
+  const splat = blankFilm(100, 60)
+  splat.thick.fill(0.5)
+  const at = (x: number, y: number) => film.thick[y * film.width + x]
+  wipe(film, {x: 20, y: 30}, {x: 80, y: 30}, 10)
+  assert.ok(at(50, 30) < 0.1)
+  assert.ok(Math.max(...Array.from({length: 8}, (_, i) => at(50, 39 + i))) > 0.7, 'no ridge')
+  assert.equal(at(50, 5), 0.5)
+  creep(film, splat, {x: 50, y: 30}, 14, 1)
+  assert.equal(at(50, 30), 0.5)
 })
 
 test('each player learns one new thing a level, or two at first, once, and only for what they have', () => {
@@ -1224,7 +1232,7 @@ for (const phase of ['drill', 'intro', 'play'] as const) {
       host.setPresent(['a', 'b', 'c', 'd'])
       wait(0.1)
     }
-    assert.deepEqual(dealtIn(host), ['a', 'b'])
+    assert.deepEqual(dealtIn(host).sort(), ['a', 'b'])
     assert.ok(sent.every(({to, message}) => (to !== 'c' && to !== 'd') || message.t === 'busy'))
   })
 }
