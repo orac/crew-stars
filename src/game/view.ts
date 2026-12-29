@@ -99,13 +99,13 @@ export const createView = (
     }
   }
 
-  /** Something's gone wrong here: smoke comes out of it, water in from above, and the phone shakes for `ms`. */
-  const mishap = (at: HTMLElement, ms: number) => {
+  /** Something's gone wrong here: smoke comes out of it, water in from `leak` or the top of the screen, and the phone shakes for `ms`. */
+  const mishap = (at: HTMLElement, ms: number, leak?: HTMLElement) => {
     buzz(ms)
     // What's down both sides has nothing in the middle to smoke.
     const sources = at.classList.contains('sides') ? at.querySelectorAll<HTMLElement>('.rail') : [at]
     for (const source of sources) puff(root, source)
-    flood.splash()
+    flood.splash(leak)
   }
 
   const showLevel = (message: Extract<Down, {t: 'level'}>) => {
@@ -426,7 +426,7 @@ export const createView = (
         } else if (message.outcome === 'missed') {
           flash(order, 'bad')
           failure()
-          mishap(order, 200)
+          mishap(order, 200, order)
         }
       } else if (message.t === 'nice') {
         const cell = cells.get(message.control)

@@ -1,5 +1,5 @@
 // The sea getting in: a splash at a time when somebody's made a mistake, and all of it when the submarine is lost. It's one shader, painted with fewer pixels than the screen has, as water is soft-edged anyway and phones have a lot of pixels. What moves it about is in slosh.ts.
-import {Vector3} from 'three'
+import {Vector4} from 'three'
 import {gravity} from '../motion.ts'
 import {createSlosh, surfaceAt} from './slosh.ts'
 import {createSurface} from './surface.ts'
@@ -29,8 +29,10 @@ uniform float uTop;
 uniform float uChop;
 /** How hard it is to see through: 0 when there's a panel under it to be used, or 1. */
 uniform float uGloom;
-/** For each splash: how far along it falls, how long ago it began (or less than 0), and a seed. */
-uniform vec3 uSplashes[${FALLING}];
+/** For each splash: how far along it falls, how long ago it began (or less than 0), a seed, and how far up it falls from. */
+uniform vec4 uSplashes[${FALLING}];
+/** What each comes out from behind: its middle, then half its size, which is nothing for one from the top of the screen. */
+uniform vec4 uSources[${FALLING}];
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -81,12 +83,16 @@ float bubbles(vec2 p, float t, float size, float speed, float seed) {
   return rim * 0.8 + glint;
 }
 
+float timeToFall(float height) {
+  return FALL * sqrt(height / (2.0 * uTop));
+}
+
 // Water on its way down. Every part of it falls alike, so whatever has got this far set off at a time that can be worked out, and its pattern goes by that: it stretches as it speeds up, as real water does.
-vec4 falling(vec2 q, vec3 splash) {
+vec4 falling(vec2 q, vec4 splash) {
   float since = splash.y;
-  if (since < 0.0 || since > FALL + POUR * 2.0) return vec4(0.0);
+  if (since < 0.0 || since > FALL + POUR * 2.0 || q.y > splash.w) return vec4(0.0);
   float x = q.x - splash.x;
-  float released = since - FALL * sqrt(max(0.0, uTop - q.y) / (2.0 * uTop));
+  float released = since - timeToFall(splash.w - q.y);
   // The middle of it leads, and it's ragged.
   float ragged = fbm(vec2(x * 9.0 + splash.z, released * 5.0));
   float late = 0.5 * x * x + 0.16 * ragged;
@@ -127,9 +133,11 @@ void main() {
     (0.012 + 0.03 * rough) * (noise(vec2(x * 7.0, t * 1.8)) - 0.5);
   for (int i = 0; i < ${FALLING}; i++) {
     vec4 fall = falling(upright, uSplashes[i]);
+    vec2 clear = abs(p - uSources[i].xy) - uSources[i].zw;
+    if (max(clear.x, clear.y) < 0.0) fall = vec4(0.0);
     colour = colour * (1.0 - fall.a) + fall;
     // Where it lands it makes a hole, which throws up a hump, and rings that spread.
-    float landed = uSplashes[i].y - FALL;
+    float landed = uSplashes[i].y - timeToFall(uSplashes[i].w + uTop);
     if (landed < 0.0) continue;
     float off = abs(x - uSplashes[i].x);
     float hit = smoothstep(0.0, 0.12, landed) * exp(-2.6 * landed);
@@ -189,8 +197,11 @@ void main() {
   gl_FragColor = colour;
 }`
 
-/** `amount` is how much of the screen it has yet to fill. */
-type Splash = {age: number; amount: number; x: number; seed: number}
+/** Something on the screen: its middle, and half its size, in the shader's units. */
+type Source = {x: number; y: number; halfWidth: number; halfHeight: number}
+
+/** `amount` is how much of the screen it has yet to fill. `x` is how far to one side of its source it falls, or of the middle if it's from the top of the screen. */
+type Splash = {age: number; amount: number; x: number; seed: number; source: Source | null}
 
 /** The water on one player's screen: `element` goes over everything that can get wet, and costs nothing while it's dry. */
 export const createFlood = () => {
@@ -221,12 +232,13 @@ export const createFlood = () => {
       uTop: {value: 1},
       uChop: {value: 0},
       uGloom: {value: 0},
-      uSplashes: {value: Array.from({length: FALLING}, () => new Vector3(0, -1, 0))}
+      uSplashes: {value: Array.from({length: FALLING}, () => new Vector4(0, -1, 0, 0))},
+      uSources: {value: Array.from({length: FALLING}, () => new Vector4())}
     },
     sharpness: 0.8,
     prepare: () => advance()
   })
-  const {uClock, uAngle, uSurface, uPlumb, uTop, uChop, uGloom, uSplashes} = surface.uniforms
+  const {uClock, uAngle, uSurface, uPlumb, uTop, uChop, uGloom, uSplashes, uSources} = surface.uniforms
 
   const wake = () => {
     if (!element.hidden) return
@@ -252,17 +264,24 @@ export const createFlood = () => {
     const dt = Math.min(0.05, now - last)
     last = now
 
+    const unit = Math.min(element.width, element.height)
+    const [width, height] = [element.width / unit, element.height / unit]
+    plumb.advance(dt, gravity)
+    uPlumb.value = plumb.angle()
+    const top = (uTop.value = surfaceAt(1, plumb.angle(), width, height))
+
     for (const splash of splashes) {
       const before = splash.age
       splash.age += dt
-      if (splash.age < FALL) continue
-      if (before < FALL) {
+      const falls = FALL * Math.sqrt((placeOf(splash).y + top) / (2 * top))
+      if (splash.age < falls) continue
+      if (before < falls) {
         slosh.stir(0.7)
         // It pushes the water away from where it lands.
         slosh.shove(splash.x < 0 ? 1.6 : -1.6)
       }
       // It may have been given more late on, which still shouldn't arrive all at once.
-      const poured = splash.amount * Math.min(1, dt / Math.max(0.1, FALL + POUR - before))
+      const poured = splash.amount * Math.min(1, dt / Math.max(0.1, falls + POUR - before))
       splash.amount -= poured
       share += poured
     }
@@ -278,37 +297,59 @@ export const createFlood = () => {
     if (!share && !splashes.length && !sinking) return dry()
 
     slosh.advance(dt, gravity)
-    plumb.advance(dt, gravity)
     if (!calm) uClock.value += dt
     const angle = slosh.angle()
-    const unit = Math.min(element.width, element.height)
-    const [width, height] = [element.width / unit, element.height / unit]
     uAngle.value = angle
     // The waves are out of sight below when there's hardly any, and above when there's nothing else.
     uSurface.value = surfaceAt(share, angle, width, height) + 0.07 * share - 0.06 * Math.exp(-25 * share)
-    uPlumb.value = plumb.angle()
-    uTop.value = surfaceAt(1, plumb.angle(), width, height)
     uChop.value = slosh.chop()
-    uSplashes.value.forEach((at: Vector3, i: number) => {
+    uSplashes.value.forEach((at: Vector4, i: number) => {
       const splash = splashes[i]
       // It rises all the same, but nobody who'd rather not has it thrown at them.
-      if (splash && !calm) at.set(splash.x, splash.age, splash.seed)
-      else at.set(0, -1, 0)
+      if (!splash || calm) return at.set(0, -1, 0, 0)
+      const {age, seed, source} = splash
+      const {x, y} = placeOf(splash)
+      at.set(x, age, seed, y)
+      if (source) uSources.value[i].set(source.x, source.y, source.halfWidth, source.halfHeight)
+      else uSources.value[i].set(0, 0, 0, 0)
     })
+  }
+
+  /** Where a splash falls from, as seen by someone upright however the phone is. */
+  const placeOf = ({x, source}: Splash) => {
+    if (!source) return {x, y: uTop.value as number}
+    const [across, up] = [Math.cos(plumb.angle()), Math.sin(plumb.angle())]
+    return {x: x + source.x * across + source.y * up, y: source.y * across - source.x * up}
+  }
+
+  const locate = (thing: HTMLElement): Source => {
+    const [frame, box] = [element.getBoundingClientRect(), thing.getBoundingClientRect()]
+    const unit = Math.min(frame.width, frame.height)
+    return {
+      x: (box.left + box.width / 2 - frame.left - frame.width / 2) / unit,
+      y: (frame.top + frame.height / 2 - box.top - box.height / 2) / unit,
+      halfWidth: box.width / 2 / unit,
+      halfHeight: box.height / 2 / unit
+    }
   }
 
   return {
     element,
-    /** Tips some in from the top, which stays for a while. */
-    splash() {
+    /** Tips some in, which stays for a while. It comes out from behind `from`, or else from the top of the screen. */
+    splash(from?: HTMLElement) {
       if (sinking) return
       const coming = splashes.reduce((sum, {amount}) => sum + amount, share)
       const amount = Math.max(0, FULLEST - coming) * SPLASH
       // Mistakes can come faster than there's room to show, but they all count.
       if (splashes.length === FALLING) splashes[FALLING - 1].amount += amount
-      else splashes.push({age: 0, amount, x: Math.random() * 0.5 - 0.25, seed: Math.random() * 100})
+      else {
+        // It has nowhere to be until it's on the page.
+        wake()
+        // Most of the width of the screen comes in at once, so it can't be far to one side of what it's behind.
+        const x = (Math.random() - 0.5) * (from ? 0.1 : 0.5)
+        splashes.push({age: 0, amount, x, seed: Math.random() * 100, source: from ? locate(from) : null})
+      }
       draining = SEEP
-      wake()
     },
     /** Lets it all out. */
     drain: () => void (draining = EMPTY),
