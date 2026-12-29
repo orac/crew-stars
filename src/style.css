@@ -126,7 +126,8 @@ label {
 .cap.red { --cap: #c5301f; color: #fff; }
 .cap.dark { --cap: #3b3c37; color: #e9e4d2; }
 
-.cap:active,
+/* Buttons on controls say for themselves when they're pressed: see widgets/parts.ts. */
+.cap:not(.cell *):active,
 .cap.pressed {
   transform: translateY(3px);
   box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5), 0 1px 0 #14130f;
@@ -1263,7 +1264,6 @@ body.playing main {
   text-shadow: 0 1px 0 rgb(255 255 255 / 0.9);
 }
 
-.keys button:active,
 .keys button.pressed {
   background: radial-gradient(ellipse at 50% 60%, #d5d9da, #9da3a5 50%, #6b7173);
   box-shadow: 0 0 0 2px #4d5254, inset 0 2px 4px rgb(0 0 0 / 0.5);
@@ -1291,7 +1291,6 @@ body.playing main {
   font: 700 1.2rem var(--label);
 }
 
-.piano button:active,
 .piano button.pressed {
   background: linear-gradient(#a8a392, #dcd6c4);
 }
@@ -2012,7 +2011,6 @@ a.cap {
   scale: -1 1;
 }
 
-.calendar button:active,
 .calendar button.pressed {
   background: rgb(0 0 0 / 0.16);
 }

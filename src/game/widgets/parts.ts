@@ -51,6 +51,15 @@ export const button = (root: HTMLElement, text: string, onPress: () => void) => 
   element.addEventListener('pointerdown', onPress)
   // Keyboard presses arrive as clicks with no pointer behind them.
   element.addEventListener('click', event => event.detail === 0 && onPress())
+  // Phones can leave `:active` on until the next touch, if they're busy when the finger lifts.
+  element.addEventListener('pointerdown', ({isTrusted, pointerId}) => {
+    // A demonstration's finger isn't real enough to capture, and presses things itself.
+    if (!isTrusted) return
+    element.setPointerCapture(pointerId)
+    element.classList.add('pressed')
+  })
+  // However the touch ended.
+  element.addEventListener('lostpointercapture', () => element.classList.remove('pressed'))
   root.append(element)
   return element
 }
