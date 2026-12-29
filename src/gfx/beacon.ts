@@ -17,8 +17,8 @@ import {createSurface} from './surface.ts'
 const [SLOWEST, FASTEST] = [0.6, 1.2]
 /** Seconds to stay lit once all's well, to fade in, and to fade out. */
 const [HOLD, IN, OUT] = [0.6, 0.45, 0.9]
-/** A glow is soft, so it's drawn this many times smaller and stretched (see style.css). */
-const COARSE = 4
+/** A glow is soft, so half a pixel to each CSS one is plenty. */
+const SHARPNESS = 0.5
 
 const fragment = `
 uniform float uStrength;
@@ -79,13 +79,14 @@ export const createBeacon = () => {
   element.hidden = true
   const surface = createSurface(element, {
     fragment,
+    sharpness: SHARPNESS,
     uniforms: {
       uStrength: {value: 0},
       uUrgency: {value: 0},
       uTurn: {value: 0},
       uDrift: {value: 0},
       uSweep: {value: 1},
-      uUnit: {value: COARSE}
+      uUnit: {value: 1 / SHARPNESS}
     }
   })
   const {uStrength, uUrgency, uTurn, uDrift, uSweep, uUnit} = surface.uniforms
@@ -111,7 +112,7 @@ export const createBeacon = () => {
     uStrength.value = lit * lit * (3 - 2 * lit)
     uUrgency.value += (urgency - uUrgency.value) * Math.min(1, dt * 4)
     uSweep.value = calm ? 0 : 1
-    uUnit.value = COARSE / Math.min(2, devicePixelRatio)
+    uUnit.value = 1 / Math.min(SHARPNESS, devicePixelRatio)
     if (!calm) {
       uTurn.value = (uTurn.value + dt * (SLOWEST + (FASTEST - SLOWEST) * uUrgency.value)) % 1
       uDrift.value += dt

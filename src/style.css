@@ -799,15 +799,17 @@ body.playing main {
   transition: none;
 }
 
-/* Painted by gfx/beacon.ts at a quarter of the size, which is plenty for a glow. */
+/*
+ * Painted by gfx/beacon.ts. This and the flood are full size, with fewer pixels, rather
+ * than being small and scaled up by a transform, as the glow has been seen shrunk into
+ * a corner of a phone's screen while there was something else on top of it.
+ */
 .beacon {
   position: absolute;
   top: 0;
   left: 0;
-  width: 25%;
-  height: 25%;
-  transform: scale(4);
-  transform-origin: 0 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
@@ -1481,11 +1483,8 @@ svg .small { font-size: 11px; }
   top: 0;
   left: 0;
   z-index: 2;
-  /* Painted at two fifths of the size, to spare the phone, and stretched. */
-  width: 40%;
-  height: 40%;
-  transform: scale(2.5);
-  transform-origin: top left;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 

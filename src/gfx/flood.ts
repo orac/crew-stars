@@ -1,4 +1,4 @@
-// The sea getting in: a splash at a time when somebody's made a mistake, and all of it when the submarine is lost. It's one shader, painted small and stretched over the screen, as water is soft-edged anyway and phones have a lot of pixels. What moves it about is in slosh.ts.
+// The sea getting in: a splash at a time when somebody's made a mistake, and all of it when the submarine is lost. It's one shader, painted with fewer pixels than the screen has, as water is soft-edged anyway and phones have a lot of pixels. What moves it about is in slosh.ts.
 import {Vector3} from 'three'
 import {gravity} from '../motion.ts'
 import {createSlosh, surfaceAt} from './slosh.ts'
@@ -223,6 +223,7 @@ export const createFlood = () => {
       uGloom: {value: 0},
       uSplashes: {value: Array.from({length: FALLING}, () => new Vector3(0, -1, 0))}
     },
+    sharpness: 0.8,
     prepare: () => advance()
   })
   const {uClock, uAngle, uSurface, uPlumb, uTop, uChop, uGloom, uSplashes} = surface.uniforms
