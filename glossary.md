@@ -142,6 +142,8 @@ differ, or where it helps to know what to search for.
 - **Learnt** and **practice**: which topics a player has done the drill for, and how
   many levels they've got through with each kind of control. Each player's panels are
   built from what they've learnt, and codes get longer with practice.
+- **Twin**: a kind so like another that the drill for either does for both, as with
+  the toggle and the lights.
 - **Seasoned**: said of a player who has learnt enough other controls to be given a
   gauge or a dive key.
 

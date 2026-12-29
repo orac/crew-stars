@@ -8,7 +8,7 @@ import {control} from './widget.ts'
 const PIVOT = {x: 52, y: 56}
 
 export const toggle = control({
-  label: 'Toggle', level: 1, size: 'half', seconds: 14, stateful: true,
+  label: 'Toggle', level: 1, twin: 'neon', size: 'half', seconds: 14, stateful: true,
   options: labelled(words, icons),
   order: (name, value) => `Flip the ${name} to ${value}`,
 

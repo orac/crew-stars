@@ -16,7 +16,7 @@ const COLOURS = [
 ]
 
 export const neon = control({
-  label: 'Lights', level: 1, size: 'half', seconds: 14, stateful: true,
+  label: 'Lights', level: 1, twin: 'toggle', size: 'half', seconds: 14, stateful: true,
   options: fixed('ON', 'OFF'),
   order: (name, value) => `Switch ${value} the ${name}`,
 

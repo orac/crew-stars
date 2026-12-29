@@ -3,7 +3,7 @@
 import {emptyRecord} from './awards.ts'
 import {createIcons} from './icons.ts'
 import {shuffle, type Random} from './random.ts'
-import {has, takeSeat, rest, type Career, type Gauge, type Level, type PlayerId, type Seat} from './state.ts'
+import {has, takeSeat, rest, withTwins, type Career, type Gauge, type Level, type PlayerId, type Seat} from './state.ts'
 import {TUNING} from './tuning.ts'
 import {CONTROLS, GAUGE_STYLES, GAUGES, KIND_LIST, type Kind, type Topic} from './widgets/index.ts'
 import {cellsFor, deal, fits} from './widgets/widget.ts'
@@ -30,7 +30,7 @@ const chooseNewKind = (
 ): Kind | undefined => {
   const choices = byRarity(career, KIND_LIST.filter(kind => {
     const {level: from, after} = CONTROLS[kind]
-    return kind !== 'actions' && kind !== 'key' && !chosen.includes(kind) && !has(seat, kind) &&
+    return kind !== 'actions' && kind !== 'key' && !withTwins(chosen).includes(kind) && !has(seat, kind) &&
       from <= number && (!after || has(seat, after)) && fits(CONTROLS[kind], rows)
   }), random)
   // Something small to begin with, then something big.
@@ -40,9 +40,9 @@ const chooseNewKind = (
 }
 
 /** A panel of what they know, with all that's `required`. Null if that would take repeats. */
-const fillPanel = (career: Career, seat: Seat, rows: number, random: Random, required: Kind[]): Kind[] | null => {
+const fillPanel = (career: Career, known: Kind[], rows: number, random: Random, required: Kind[]): Kind[] | null => {
   const others = byRarity(
-    career, knownKinds(seat).filter(kind => kind !== 'actions' && !isBeside(kind) && fits(CONTROLS[kind], rows)), random)
+    career, known.filter(kind => kind !== 'actions' && !isBeside(kind) && fits(CONTROLS[kind], rows)), random)
   const small = others.filter(isSmall)
   // Everyone gets action buttons: they're quick, and the verbs keep them varied.
   const kinds: Kind[] = ['actions', ...required]
@@ -64,18 +64,20 @@ const fillPanel = (career: Career, seat: Seat, rows: number, random: Random, req
 const dealPanel = (
   career: Career, seat: Seat, most: number, random: Random, required: Kind[]
 ): {rows: number; kinds: Kind[]} => {
+  // The twin of something new to them can come along with it.
+  const known = [...knownKinds(seat), ...withTwins(required).filter(kind => !required.includes(kind) && !has(seat, kind))]
   // Whatever goes beside the panel is as well as what fills it, not instead.
   let beside = required.find(isBeside)
   required = required.filter(kind => !isBeside(kind))
-  if (!beside && knownKinds(seat).some(isBeside) && random() < TUNING.beside) {
-    [beside] = byRarity(career, knownKinds(seat).filter(isBeside), random)
+  if (!beside && known.some(isBeside) && random() < TUNING.beside) {
+    [beside] = byRarity(career, known.filter(isBeside), random)
   }
   let rows = most
-  let kinds = fillPanel(career, seat, rows, random, required)
-  if (!kinds && rows > 2) kinds = fillPanel(career, seat, (rows = 2), random, required)
+  let kinds = fillPanel(career, known, rows, random, required)
+  if (!kinds && rows > 2) kinds = fillPanel(career, known, (rows = 2), random, required)
   if (!kinds) {
     // A beginner's panel repeats what little they have, starting with the buttons, as those vary.
-    const few = [...new Set<Kind>(['actions', ...required, ...knownKinds(seat)])].filter(isSmall)
+    const few = [...new Set<Kind>(['actions', ...required, ...known])].filter(isSmall)
     kinds = Array.from({length: 4}, (_, i) => few[i % few.length])
   }
   kinds = shuffle(kinds, random)

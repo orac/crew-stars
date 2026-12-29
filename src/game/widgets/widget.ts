@@ -76,6 +76,8 @@ export type Rules = {
   level: number
   /** One that each player should have met first. */
   after?: Kind
+  /** One so like it that the drill for either does for both. Each names the other. */
+  twin?: Kind
   size: Size
   /** Too fiddly for a panel with fewer rows than this. */
   minRows?: number

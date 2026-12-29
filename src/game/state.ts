@@ -3,7 +3,7 @@
 import type {Award, Citation, RecordData} from './awards.ts'
 import type {GaugeInfo, Panel} from './protocol.ts'
 import {TUNING} from './tuning.ts'
-import type {GaugeStyle, Kind, Topic} from './widgets/index.ts'
+import {CONTROLS, KIND_LIST, type GaugeStyle, type Kind, type Topic} from './widgets/index.ts'
 import type {Progress} from './widgets/widget.ts'
 
 /** A phone, as the network knows it. Reloading the page gives it a new one. */
@@ -139,9 +139,13 @@ export const takeSeat = (career: Career, player: PlayerId): Seat => {
 
 export const has = ({learnt}: Seat, topic: Topic) => learnt[topic] !== undefined
 
+/** With their twins, which the same drills teach. */
+export const withTwins = <T extends Topic>(topics: T[]): (T | Kind)[] =>
+  topics.flatMap(topic => [topic, ...KIND_LIST.filter(kind => CONTROLS[kind].twin === topic)])
+
 /** Action buttons need no drill, so everyone knows them from their first level. */
 export const learn = ({learnt}: Seat, topics: Topic[], level: number) => {
-  for (const topic of ['actions', ...topics] as const) learnt[topic] ??= level
+  for (const topic of ['actions', ...withTwins(topics)] as const) learnt[topic] ??= level
 }
 
 /** For when they've got through a level with these on their panel, so that they're harder next time. */

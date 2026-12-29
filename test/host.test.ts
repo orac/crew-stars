@@ -691,6 +691,31 @@ test('wiping slime clears a streak and piles it up beside it, and it can creep b
   assert.equal(at(50, 30), 0.5)
 })
 
+/** What a drill teaches: the toggle and the lights are near enough the same. */
+const learntFrom = (topic: string) => (topic === 'toggle' || topic === 'neon' ? ['toggle', 'neon'] : [topic])
+
+test('a drill for the toggle or the lights brings both, there and then', () => {
+  const drilled = new Set<string>()
+  for (let seed = 0; seed < 60; seed++) {
+    const {host, levels} = session(seed)
+    host.setPresent(['a', 'b'])
+    host.start()
+    for (const player of ['a', 'b']) {
+      const {drills, panel} = levels(player)[0]
+      const [topic, ...others] = drills.filter(topic => learntFrom(topic).length > 1)
+      assert.deepEqual(others, [])
+      if (!topic) continue
+      drilled.add(topic)
+      const kinds = panel.controls.map(({kind}) => kind)
+      assert.ok(kinds.includes('toggle') && kinds.includes('neon'), `${kinds}`)
+      host.receive(player, {t: 'drilled', level: 1})
+      const learnt = learntBy(host, player)!
+      assert.ok(learnt.toggle === 1 && learnt.neon === 1)
+    }
+  }
+  assert.equal(drilled.size, 2)
+})
+
 test('each player learns one new thing a level, or two at first, once, and only for what they have', () => {
   for (const size of [2, 3, 5, 8]) {
     for (let seed = 0; seed < 5; seed++) {
@@ -708,7 +733,7 @@ test('each player learns one new thing a level, or two at first, once, and only 
         for (const topic of drills) {
           // Someone who knows the dive key may have to help someone who doesn't.
           assert.ok((!known.has(topic) || topic === 'key') && own.has(topic), topic)
-          known.add(topic)
+          for (const one of learntFrom(topic)) known.add(one)
         }
         for (const topic of own) assert.ok(known.has(topic), `${topic} without a drill`)
         // The easier relative comes first.
@@ -1840,7 +1865,7 @@ test('reloading with two seats to your name leaves nothing to learn again', () =
   host.rejoin('a', 'again')
   assert.deepEqual(host.save().seats[old].practice, {toggle: 3, dial: 1, lever: 1})
   assert.deepEqual(host.save().citations, [{award: 'x', ids: [old]}])
-  const lessons = [...new Set(['actions', ...first, ...second])].sort()
+  const lessons = [...new Set(['actions', ...[...first, ...second].flatMap(learntFrom)])].sort()
   assert.deepEqual(Object.keys(learntBy(host, 'again')!).sort(), lessons)
   dealtAfresh('again', 'x')
   const third = levels('again').at(-1)!.drills
