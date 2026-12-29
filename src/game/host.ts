@@ -4,11 +4,11 @@ import type {Control, Down, Report, Up} from './protocol.ts'
 import {createRecord, emptyRecord, giveAwards, giveHonours, type CrewRecord, type Job} from './awards.ts'
 import {dealLevel, plan} from './deal.ts'
 import {
-  countdown, expired, isHolding, learn, msLeft, rest, seatOf,
+  countdown, expired, isHolding, learn, msLeft, practise, rest, seatOf,
   type Career, type Dealt, type Game, type Holding, type OrderTask, type PlayerId, type SeatId
 } from './state.ts'
 import {TUNING} from './tuning.ts'
-import {CONTROLS, GAUGES} from './widgets/index.ts'
+import {CONTROLS, GAUGES, KIND_LIST} from './widgets/index.ts'
 import {ask, follow, secondsFor, stepsFor, unstarted} from './widgets/widget.ts'
 import {qualityOf} from './zone.ts'
 
@@ -335,7 +335,10 @@ export const createHost = (
       const career = newCareer()
       // Whoever skips levels is taken to have learnt what they might have on the way.
       for (let number = 1; number < first; number++) {
-        for (const {seat, lessons} of plan(career, present, number, random).panels) learn(seat, lessons, number)
+        for (const {seat, lessons, kinds} of plan(career, present, number, random).panels) {
+          learn(seat, lessons, number)
+          practise(seat, kinds)
+        }
       }
       startLevel(career, first)
     },
@@ -379,6 +382,10 @@ export const createHost = (
         other.spare = true
         // It was the same person in both, so they've done the lessons of each.
         seat.learnt = {...other.learnt, ...seat.learnt}
+        for (const kind of KIND_LIST) {
+          const levels = (seat.practice[kind] ?? 0) + (other.practice[kind] ?? 0)
+          if (levels) seat.practice[kind] = levels
+        }
         // Nor should they get the same award again.
         for (const past of game.citations) past.ids = past.ids.map(id => (id === other.id ? seat.id : id))
       }
@@ -559,6 +566,7 @@ export const createHost = (
             })
           }
         } else if (level.progress >= level.goal) {
+          for (const {seat, panel} of active()) practise(game.seats[seat], panel.controls.map(({kind}) => kind))
           game.hulls.push(Math.round(level.hull))
           game.lastReport = {level: level.number, awards: giveAwards(createRecord(level.record), nameAt, random, game.citations)}
           startLevel(game, level.number + 1, level.crew)

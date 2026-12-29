@@ -83,7 +83,7 @@ differ, or where it helps to know what to search for.
 - **Labels**: what's written beside a toggle or a lever, one for each way it can go. They
   come in sets, each a line of a list in `src/game/words/`: `label-pairs.txt` and
   `label-triplets.txt` for words, and `icon-pairs.txt` and `icon-triplets.txt` for
-  icons, which are likelier the longer ago the player learnt that kind.
+  icons, which are likelier the more practice the player has had with that kind.
 - **Deal**: what a control is given besides its name: the values it offers, its
   number of digits if it takes a code, where it starts, and its **look**, which only
   decides things like its colour.
@@ -140,8 +140,8 @@ differ, or where it helps to know what to search for.
   makes them.
 - **Topic**: anything that has a drill: a kind or a gauge style.
 - **Learnt** and **practice**: which topics a player has done the drill for, and how
-  many levels ago. Each player's panels are built from what they've learnt, and
-  codes get longer with practice.
+  many levels they've got through with each kind of control. Each player's panels are
+  built from what they've learnt, and codes get longer with practice.
 - **Seasoned**: said of a player who has learnt enough other controls to be given a
   gauge or a dive key.
 

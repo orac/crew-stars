@@ -15,8 +15,10 @@ export type Seat = {
   id: SeatId
   /** The phone now playing it, or that last did. */
   occupant: PlayerId
-  /** What they've practised, and the level they first did. */
+  /** What they've done the drill for, and the level that was on. */
   learnt: Partial<Record<Topic, number>>
+  /** How many levels they've got through with each kind of control on their panel. */
+  practice: Partial<Record<Kind, number>>
   /** Its phone has since gone back to an older seat, so this one is nobody's. */
   spare?: true
 }
@@ -131,7 +133,7 @@ export const seatOf = ({seats}: Career, player: PlayerId) =>
 /** Their seat, which is a new one if they've never had one. */
 export const takeSeat = (career: Career, player: PlayerId): Seat => {
   let seat = seatOf(career, player)
-  if (!seat) career.seats.push((seat = {id: career.seats.length, occupant: player, learnt: {}}))
+  if (!seat) career.seats.push((seat = {id: career.seats.length, occupant: player, learnt: {}, practice: {}}))
   return seat
 }
 
@@ -140,4 +142,9 @@ export const has = ({learnt}: Seat, topic: Topic) => learnt[topic] !== undefined
 /** Action buttons need no drill, so everyone knows them from their first level. */
 export const learn = ({learnt}: Seat, topics: Topic[], level: number) => {
   for (const topic of ['actions', ...topics] as const) learnt[topic] ??= level
+}
+
+/** For when they've got through a level with these on their panel, so that they're harder next time. */
+export const practise = ({practice}: Seat, kinds: Kind[]) => {
+  for (const kind of new Set(kinds)) practice[kind] = (practice[kind] ?? 0) + 1
 }

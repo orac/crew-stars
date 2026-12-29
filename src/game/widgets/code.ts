@@ -4,9 +4,8 @@ import type {Random} from '../random.ts'
 import {button, cap, el} from './parts.ts'
 import {FEWEST_DIGITS, type Deal} from './widget.ts'
 
-/** One more digit every other level of practice, up to `most`. */
-export const codeLength = (most: number) => (practice: number) =>
-  Math.min(most, FEWEST_DIGITS + Math.floor(practice / 2))
+/** One more digit each time they're given it, up to `most`. */
+export const codeLength = (most: number) => (practice: number) => Math.min(most, FEWEST_DIGITS + practice)
 
 export const anyDigits = (random: Random, {digits}: Pick<Deal, 'digits'>) =>
   Array.from({length: digits}, () => Math.floor(random() * 10)).join('')

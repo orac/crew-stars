@@ -83,7 +83,7 @@ export type Rules = {
   seconds: number
   /**
    * For codes: how many digits, and the extra time each one past the fewest gets.
-   * `practice` is how many levels ago the player learnt it.
+   * `practice` is how many levels the player has had one on before.
    */
   digits?: (practice: number) => number
   secondsPerDigit?: number

@@ -1037,14 +1037,9 @@ test('two people are never told to use the same control at once', () => {
 })
 
 test('codes start at three digits and grow one at a time', () => {
-  for (const [kind, first] of [['keypad', 0], ['phone', 0], ['safe', 0]] as const) {
+  for (const [kind, most] of [['keypad', 7], ['phone', 6], ['safe', 6]] as const) {
     const {digits, target} = CONTROLS[kind]
-    assert.equal(digits!(first), 3)
-    for (let level = first; level < 20; level++) {
-      const step = digits!(level + 1) - digits!(level)
-      assert.ok(step === 0 || step === 1)
-    }
-    assert.ok(digits!(first + 4) === 5)
+    for (let practice = 0; practice < 20; practice++) assert.equal(digits!(practice), Math.min(most, 3 + practice))
     const random = seeded(4)
     for (let i = 0; i < 200; i++) {
       const code = target!(random, {options: [], digits: 5, state: '', look: 0})
@@ -1055,6 +1050,39 @@ test('codes start at three digits and grow one at a time', () => {
       }
     }
   }
+})
+
+test('each player’s codes get longer only when they’ve had that kind of control before', () => {
+  let longest = 0
+  for (let seed = 0; seed < 4; seed++) {
+    const crew = ['a', 'b', 'c']
+    const {log, level} = play(crew, seed, {react: () => 3, nudge: true, migrate: 40}, 16)
+    assert.equal(level, 17)
+    /** What each player was dealt on each level, though a new host will have told them more than once. */
+    const panels = new Map<string, Panel>()
+    for (const {to, message} of log) if (message.t === 'level') panels.set(`${to} ${message.level}`, message.panel)
+    for (const player of crew) {
+      const times = new Map<string, number>()
+      for (let level = 1; level <= 17; level++) {
+        for (const {kind, digits} of panels.get(`${player} ${level}`)!.controls) {
+          if (!digits) continue
+          const before = times.get(kind) ?? 0
+          assert.equal(digits, CONTROLS[kind].digits!(before), `${kind} for the ${before + 1}th time`)
+          longest = Math.max(longest, digits)
+          times.set(kind, before + 1)
+        }
+      }
+    }
+  }
+  assert.ok(longest > 5, `${longest}`)
+})
+
+test('whoever skips levels has had practice on the way', () => {
+  const {host} = session(2)
+  host.setPresent(['a', 'b', 'c'])
+  host.start(12)
+  // They always have buttons.
+  for (const {practice} of host.save().seats) assert.equal(practice.actions, 11)
 })
 
 test('codes that are dialled get longer than those that are typed', () => {
@@ -1806,8 +1834,11 @@ test('reloading with two seats to your name leaves nothing to learn again', () =
   // Whatever they were given in the newer seat was theirs too.
   const {seats} = host.save()
   const [old, newer] = ['a', 'again'].map(id => seats.find(({occupant}) => occupant === id)!.id)
-  host.takeOver({...host.save(), citations: [{award: 'x', ids: [newer]}]}, ['b', 'x', 'again'])
+  seats[old].practice = {toggle: 2, dial: 1}
+  seats[newer].practice = {toggle: 1, lever: 1}
+  host.takeOver({...host.save(), seats, citations: [{award: 'x', ids: [newer]}]}, ['b', 'x', 'again'])
   host.rejoin('a', 'again')
+  assert.deepEqual(host.save().seats[old].practice, {toggle: 3, dial: 1, lever: 1})
   assert.deepEqual(host.save().citations, [{award: 'x', ids: [old]}])
   const lessons = [...new Set(['actions', ...first, ...second])].sort()
   assert.deepEqual(Object.keys(learntBy(host, 'again')!).sort(), lessons)

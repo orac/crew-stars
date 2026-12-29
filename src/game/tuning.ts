@@ -19,8 +19,8 @@ export const TUNING = {
   allSmall: 0.35,
   /** Chance of also having something down the sides, such as a patch bay, for someone who's learnt it. */
   beside: 0.6,
-  /** Chance of a switch or lever being labelled with icons, not words. `practice` is how many levels ago the player learnt it, so there are none the first time. */
-  iconLabels: (practice: number) => Math.min(0.8, 0.12 * practice),
+  /** Chance of a switch or lever being labelled with icons, not words. `practice` is how many levels the player has had one on before, so there are none the first time. */
+  iconLabels: (practice: number) => Math.min(0.8, 0.25 * practice),
   /** Chance of an order being for a control on your own panel. */
   ownPanel: 0.12,
   missDamage: (crew: number) => 100 / (3 + 1.2 * crew),
