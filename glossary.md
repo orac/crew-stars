@@ -88,7 +88,9 @@ differ, or where it helps to know what to search for.
   number of digits if it takes a code, where it starts, and its **look**, which only
   decides things like its colour.
 - **Stray**: operating a control in a way that no current order asks for. It does no
-  damage, but can win an unflattering award. Putting one back where it was isn't one.
+  damage, but can win an unflattering award. Putting one back where it was isn't one, and
+  nor is carrying out an **overdue** order: one that ran out of time, and has done its
+  damage already. Its owner can still do that until they've done another that was in time.
 - **Mishap**: what a player sees when something's gone wrong on their phone: smoke out
   of whatever's to blame, a **splash** of water, and a buzz if the phone allows it. For a
   stray or a desync it's the control, and the water's from the top of the screen. For a

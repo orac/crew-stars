@@ -532,6 +532,118 @@ test('a tune is judged on every note', () => {
   assert.equal(play(two + three), '·✓')
 })
 
+/** Two players under way at `level`, and the orders they hold, with what operates the control each is for. */
+const ordered = (seed: number, level: number) => {
+  const game = session(seed)
+  const {host, sent, wait} = game
+  host.setPresent(['a', 'b'])
+  host.start(level)
+  for (const id of ['a', 'b']) host.receive(id, {t: 'drilled', level})
+  wait(TUNING.introSeconds + 0.8)
+  const orders = () => {
+    const {seats, level: {crew}} = host.save()
+    return crew.flatMap(({task}) => {
+      if (task.t !== 'order') return []
+      const {kind} = crew.find(({seat}) => seat === task.owner)!.panel.controls.find(({id}) => id === task.control)!
+      const operate = (value: string) => host.receive(seats[task.owner].occupant, {t: 'act', control: task.control, value})
+      const steps = stepsFor(CONTROLS[kind], task.value)
+      return [{...task, kind, operate, steps, carryOut: () => steps.forEach(operate)}]
+    })
+  }
+  const strays = () => sent.filter(({message}) => message.t === 'stray').length
+  /** Lets all of these run out, and no more. */
+  const miss = (those: ReturnType<typeof orders>) =>
+    wait(Math.max(...those.map(({allowed, elapsed}) => allowed - elapsed)) + TUNING.grace + 0.2)
+  return {...game, orders, strays, miss}
+}
+
+test('doing an order too late is no further mistake, but doing it again is', () => {
+  const kinds = new Set<string>()
+  for (let seed = 0; seed < 120; seed++) {
+    const {host, orders, strays, miss} = ordered(seed, 16)
+    const [order] = orders()
+    miss([order])
+    const {hull} = host.save().level
+    assert.ok(hull < 100)
+    order.carryOut()
+    assert.equal(strays(), 0, order.kind)
+    assert.equal(host.save().level.hull, hull)
+    kinds.add(order.kind)
+    // Unless it's stayed where it was put, or been asked for again.
+    if (CONTROLS[order.kind].stateful || CONTROLS[order.kind].change || CONTROLS[order.kind].gradual) continue
+    if (orders().some(({control}) => control === order.control)) continue
+    order.carryOut()
+    assert.ok(strays() > 0, order.kind)
+  }
+  assert.ok(kinds.size > 12, [...kinds].join())
+})
+
+test('an order that ran out is forgotten once its owner has done another in time', () => {
+  let tried = 0
+  for (let seed = 0; seed < 200; seed++) {
+    const {orders, strays, miss, wait} = ordered(seed, 1)
+    const [late] = orders()
+    if (late.kind !== 'actions') continue
+    miss([late])
+    wait(TUNING.breather + 0.3)
+    const next = orders().find(({owner, control}) => owner === late.owner && control !== late.control)
+    if (!next) continue
+    tried++
+    next.carryOut()
+    assert.equal(strays(), 0)
+    late.carryOut()
+    assert.equal(strays(), 1)
+  }
+  assert.ok(tried > 3, `${tried}`)
+})
+
+test('a tune that ran out half way can be finished, and one started late is judged as usual', () => {
+  let tried = 0
+  for (let seed = 0; seed < 800 && tried < 4; seed++) {
+    const {orders, strays, miss} = ordered(seed, 8)
+    const tune = orders().find(({kind}) => kind === 'notes')
+    if (!tune) continue
+    tried++
+    tune.operate(tune.steps[0])
+    miss([tune])
+    if (tried % 2) {
+      tune.steps.slice(1).forEach(tune.operate)
+      assert.equal(strays(), 0)
+    } else {
+      tune.operate([...'CDEFG'].find(note => !tune.steps.includes(note))!)
+      assert.equal(strays(), 1)
+      tune.carryOut()
+      assert.equal(strays(), 1)
+    }
+  }
+  assert.equal(tried, 4)
+})
+
+test('turning the dive keys too late is no further mistake for either of the pair', () => {
+  for (let seed = 0; seed < 100; seed++) {
+    const {host, orders, strays, miss, wait} = ordered(seed, 14)
+    wait(TUNING.firstKeys + 1)
+    // Wait for whoever's next to be given them.
+    for (let i = 0; i < 300 && !host.isOver() && !orders().some(({kind}) => kind === 'key'); i++) {
+      orders().forEach(({carryOut}) => carryOut())
+      wait(0.1)
+    }
+    const keys = orders().find(({kind}) => kind === 'key')
+    if (!keys) continue
+    const before = strays()
+    miss([keys])
+    const {seats, level: {crew}} = host.save()
+    const turn = () => crew.forEach(({seat, panel}) =>
+      host.receive(seats[seat].occupant, {t: 'act', control: keyIn(panel)!, value: 'TURNED'}))
+    turn()
+    assert.equal(strays(), before)
+    turn()
+    assert.equal(strays(), before + 2)
+    return
+  }
+  assert.fail('Nobody was asked to turn their keys')
+})
+
 test('nobody is asked to wipe a porthole before its slime is back, even if it was wiped for fun', () => {
   const kind = CONTROLS.scrub
   let asked = 0

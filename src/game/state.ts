@@ -41,6 +41,9 @@ export type OrderTask = Countdown & {
   nth: number
 }
 
+/** An order that ran out of time, as remembered for whoever should have carried it out. */
+export type Overdue = Pick<OrderTask, 'control' | 'value' | 'progress'>
+
 /** What a seat is doing. It can only be doing one thing at a time. */
 export type Task =
   /** `wait` is how many seconds until their next order. */
@@ -57,6 +60,8 @@ export type Dealt = {
   lessons: Topic[]
   ready: boolean
   task: Task
+  /** What they were too late to do on their panel. Doing it now isn't a mistake, until they've done something else that was asked for. */
+  overdue: Overdue[]
 }
 /** One with an order to shout. */
 export type Holding = Dealt & {task: OrderTask}

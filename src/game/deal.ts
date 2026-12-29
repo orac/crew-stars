@@ -183,7 +183,8 @@ export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: n
     lessons,
     ready: false,
     // Stagger the first orders so that not everyone shouts at once.
-    task: rest(i * 0.7)
+    task: rest(i * 0.7),
+    overdue: []
   }))
 
   return {

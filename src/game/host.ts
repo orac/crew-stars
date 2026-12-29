@@ -112,9 +112,28 @@ export const createHost = (
   const conclude = (holder: Holding, outcome: 'done' | 'missed') => {
     const {keys} = game!.level
     const job = jobOf(holder)
+    const {owner, control, value, progress} = holder.task
     const isKey = controlOf(holder.task).kind === 'key'
     note(record => isKey ? record.keys(keys!.players, outcome) : record[outcome](job))
+    for (const seat of isKey ? keys!.players : [owner]) {
+      const dealt = dealtIn(seat)
+      if (outcome === 'done') dealt.overdue = []
+      else dealt.overdue.push({control: isKey ? keyOf(seat).id : control, value, progress: {...progress}})
+    }
     finish([holder], outcome)
+  }
+
+  /** Whether doing this is some or all of an order that they were too late for. If it's the last of it, that's forgotten. */
+  const catchUp = (dealt: Dealt, {id, kind}: Control, value: string) => {
+    let isLate = false
+    dealt.overdue = dealt.overdue.filter(order => {
+      if (order.control !== id) return true
+      const steps = stepsFor(CONTROLS[kind], order.value)
+      order.progress = follow(steps, order.progress, value)
+      if (!order.progress.slipped) isLate = true
+      return order.progress.reached < steps.length
+    })
+    return isLate
   }
 
   /** Calls off a task without a word. */
@@ -255,14 +274,20 @@ export const createHost = (
   }
 
   /** Someone turned their dive key, on their panel or in its drill. */
-  const turnKey = ({seat, ready}: Dealt) => {
+  const turnKey = (dealt: Dealt) => {
+    const {seat, ready} = dealt
     const {phase, keys} = game!.level
     const partner = partnerOf(seat)
     if (stalled() || !keys || partner === undefined) return
     const drilling = phase === 'drill'
     if (drilling && ready) return
     const holder = keyHolder()
-    if (!drilling && !holder) return stray(seat, keyOf(seat))
+    if (!drilling && !holder) {
+      const key = keyOf(seat)
+      // The only thing that a key can be asked to do is what's just been done to it.
+      if (!catchUp(dealt, key, key.options[0])) stray(seat, key)
+      return
+    }
 
     // Nobody should be stuck in a drill because the other has gone, or done it before a reload.
     const alone = drilling && (!isHere(partner) || dealtIn(partner).ready)
@@ -433,6 +458,7 @@ export const createHost = (
           if (stateful && state === control.state) return
           control.state = state
         }
+        const isLate = catchUp(dealt, control, message.value)
         const holder = holding().find(({task}) => task.control === control.id)
         if (holder) {
           const {task} = holder
@@ -445,7 +471,7 @@ export const createHost = (
           if (!task.progress.slipped) return
         }
         // Fiddling while waiting for the others is nobody's business.
-        if (!gradual && !stalled()) stray(seat, control)
+        if (!gradual && !isLate && !stalled()) stray(seat, control)
       }
     },
 
