@@ -16,7 +16,7 @@ const [OPEN, SWING_MS] = [(100 * Math.PI) / 180, 180]
 const SHRUNK = 0.12
 
 export const guarded = control({
-  label: 'Big Red Switch', level: 4, after: 'toggle', size: 'half', seconds: 16, stateful: true,
+  label: 'Big Red Switch', level: 4, after: 'toggle', size: 'half', seconds: 16, stateful: true, start: 'OFF',
   hint: 'It has a cover while it’s off. Slide that up first.',
   options: fixed('ON', 'OFF'),
   order: (name, value) => `Switch ${value} the ${name}`,

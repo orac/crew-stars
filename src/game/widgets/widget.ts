@@ -87,6 +87,8 @@ export type Rules = {
   secondsPerDigit?: number
   /** Stays where it's put, so an order must ask for a change. */
   stateful?: boolean
+  /** For a stateful one, the option it's always dealt at. Otherwise that's random. */
+  start?: string
   /**
    * For one that remembers more than the last thing done to it: what doing
    * `value` makes its state, or null if it can't be done. It starts out empty.
@@ -139,7 +141,8 @@ export const fixed = (...options: string[]) => () => options
 /** `takeIcons` is shared by everything in a level, so that no two are labelled alike. */
 export const deal = (rules: Rules, practice: number, random: Random, takeIcons = createIcons(random)): Deal => {
   const options = rules.options(random, practice, takeIcons)
-  return {options, digits: rules.digits?.(practice) ?? 0, state: rules.stateful ? pick(options, random) : ''}
+  const state = rules.stateful ? rules.start ?? pick(options, random) : ''
+  return {options, digits: rules.digits?.(practice) ?? 0, state}
 }
 
 /** A value to ask a control for: never the one it's already at. */

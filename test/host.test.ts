@@ -1171,6 +1171,26 @@ test('gearsticks can be asked back into neutral, but only from a gear', () => {
   assert.ok(neutral > 0)
 })
 
+test('guarded switches start off, in every level and drill', () => {
+  let dealt = 0
+  for (let seed = 0; seed < 100; seed++) {
+    // Looked at as it's sent, before anyone can touch it.
+    const host = createHost((_, message) => {
+      if (message.t !== 'level') return
+      for (const {kind, state} of message.panel.controls) {
+        if (kind !== 'guarded') continue
+        dealt++
+        assert.equal(state, 'OFF')
+      }
+    }, nameOf, seeded(seed))
+    host.setPresent(['a', 'b', 'c'])
+    host.start(5 + (seed % 20))
+    // An order always asks for a change, so this one must have been off.
+    assert.equal(CONTROLS.guarded.lesson(seeded(seed)).order, 'Switch ON the Big Red Switch')
+  }
+  assert.ok(dealt > 20, `${dealt}`)
+})
+
 test('the end of the game honours the whole voyage', () => {
   const order = (holder: string, owner: string, elapsed: number) => ({
     holder, owner, elapsed, allowed: 20, value: '',
