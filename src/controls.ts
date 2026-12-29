@@ -47,7 +47,7 @@ const placeControl = (kind: Kind, report: (value: string) => void) => {
     const shape = size === 'half' ? '' : size === 'row' ? ' wide' : ' wide tall'
     panel.append(el('section', `cell ${kind}-cell${shape}`, el('h3', '', label), body))
   }
-  widget.mount(body, deal(widget, 0, Math.random), report, forever, stage)
+  widget.mount(body, {...deal(widget, 0, Math.random), name: label}, report, forever, stage)
   return deck
 }
 

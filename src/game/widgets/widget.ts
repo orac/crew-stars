@@ -110,7 +110,7 @@ export type Rules = {
 }
 
 /** A kind of control. `preview` is for the one in a drill, which can explain itself more: it's the value asked for. */
-export interface ControlWidget extends Rules, Widget<Deal & {preview?: string}, string> {}
+export interface ControlWidget extends Rules, Widget<Deal & {name: string; preview?: string}, string> {}
 
 /** Makes a kind of control from its rules and its `mount`. Its drill follows from those. */
 export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidget => ({
@@ -125,7 +125,7 @@ export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidg
       hint: spec.hint,
       mount(root, done, signal, stage) {
         let progress = unstarted
-        const mounted = spec.mount(root, {...dealt, preview: goal}, value => {
+        const mounted = spec.mount(root, {...dealt, name: spec.label, preview: goal}, value => {
           progress = follow(steps, progress, value)
           if (progress.reached < steps.length) return
           progress = unstarted

@@ -15,13 +15,15 @@ export const phone = control({
   target: anyDigits,
   order: (name, value) => `Dial ${[...value].join('-')} on the ${name}`,
 
-  mount(root, {digits, preview}, emit, signal) {
+  mount(root, {name, digits, preview}, emit, signal) {
     /** Where the finger stop is, clockwise from the top, and the gap between holes. */
     const [STOP, GAP] = [120, 30]
     const [CX, CY] = [73, 71]
     const CENTRE = {x: CX, y: CY}
     /** How far out the holes are, and how far the first is from the stop. */
     const [HOLES_AT, FIRST] = [41, 60]
+    /** How big the label in the middle is, which is as big as the holes allow. */
+    const LABEL = 29
     root.classList.add('dialled')
     const show = codeDisplayWithCap(root, digits, 'Hang up', () => entry.clear())
     const entry = codeEntry(digits, show, emit)
@@ -47,9 +49,14 @@ export const phone = control({
       }).join(''),
       fill: 'url(#chrome)', 'fill-rule': 'evenodd', class: 'edge'
     })
-    draw(svg, 'circle', {cx: CX, cy: CY, r: 22, fill: '#efe7cf', class: 'edge'})
-    draw(svg, 'text', {x: CX, y: CY - 2, class: 'engraved middle exchange'}, 'SEABED')
-    draw(svg, 'text', {x: CX, y: CY + 10, class: 'engraved middle exchange'}, 'EXCHANGE')
+    // Its name goes in the middle, as the number did on a real one, so the style sheet hides it from the top.
+    draw(svg, 'circle', {cx: CX, cy: CY, r: LABEL, fill: '#efe7cf', class: 'edge'})
+    const words = name.split(' ')
+    const size = Math.min(15, (1.75 * LABEL) / (Math.max(...words.map(({length}) => length)) * 0.52))
+    words.forEach((word, i) => {
+      const y = CY + size * (i - (words.length - 1) / 2 + 0.36)
+      draw(svg, 'text', {x: CX, y, class: 'engraved middle exchange', style: `font-size: ${size}px`}, word)
+    })
     const [inner, outer] = [spot(STOP, 33), spot(STOP + 3, 56)]
     draw(svg, 'path', {d: `M${outer.x} ${outer.y}L${inner.x} ${inner.y}`, class: 'finger-stop shade'})
     draw(svg, 'path', {d: `M${outer.x} ${outer.y}L${inner.x} ${inner.y}`, class: 'finger-stop'})
