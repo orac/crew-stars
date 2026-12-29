@@ -13,8 +13,8 @@ export const toggle = control({
   order: (name, value) => `Flip the ${name} to ${value}`,
 
   mount(root, settings, emit, _signal, stage) {
-    const svg = canvas(root, 104, 116)
-    drawLabels(svg, settings.options, [-44, 46].map(offset => ({x: PIVOT.x, y: PIVOT.y + offset})), 100, 'middle')
+    const svg = canvas(root, 72, 116, 16)
+    drawLabels(svg, settings.options, [-44, 46].map(offset => ({x: PIVOT.x, y: PIVOT.y + offset})), 70, 'middle')
     const lever = placeBat(svg, stage.place(svg), PIVOT, settings, emit)
     drag(svg, lever)
     return {

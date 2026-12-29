@@ -23,7 +23,7 @@ export const labelled = (words: string, pictures: string): Rules['options'] => {
 /** The biggest that words and icons get, and about how wide a letter is for its height. */
 const [WORD, ICON, LETTER] = [14, 20, 0.52]
 
-/** Draws each label with its middle at that height, all small enough for the longest to fit in `room`. */
+/** Draws each label with its middle at that height, all small enough for the longest to fit in `room`. Returns about how wide that one is. */
 export const drawLabels = (svg: SVGSVGElement, labels: string[], places: Point[], room: number, className = '') => {
   const pictured = /\p{Extended_Pictographic}/u.test(labels[0])
   const longest = Math.max(...labels.map(({length}) => length))
@@ -32,4 +32,5 @@ export const drawLabels = (svg: SVGSVGElement, labels: string[], places: Point[]
     const {x, y} = places[i]
     draw(svg, 'text', {x, y: y + size * 0.35, class: `engraved ${className}`, style: `font-size: ${size}px`}, label)
   })
+  return pictured ? 1.3 * ICON : longest * LETTER * size
 }

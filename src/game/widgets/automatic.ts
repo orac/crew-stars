@@ -12,8 +12,8 @@ export const automatic = control({
 
   mount(root, {state, preview}, emit, _signal, stage) {
     // Whole words need more room.
-    const [MAIN, WIDTH] = preview ? [60, 134] : [46, 104]
-    const svg = canvas(root, WIDTH, 122)
+    const [MAIN, WIDTH, LEFT] = preview ? [60, 134, 0] : [46, 64, 22]
+    const svg = canvas(root, WIDTH, 122, LEFT)
     // Straight down from park to turbo, but reverse is off to the side of park.
     const SIDE = MAIN + 16
     const [park, drive, turbo, reverse] = [

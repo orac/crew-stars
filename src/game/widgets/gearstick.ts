@@ -15,7 +15,8 @@ export const gearstick = control({
     const APART = 25
     const [TOP, BOTTOM] = [HOME.y - APART, HOME.y + APART]
     const columns = [HOME.x - APART, HOME.x, HOME.x + APART]
-    const svg = canvas(root, 108, 120)
+    // In the corner gears, the knob hangs over the edge a little.
+    const svg = canvas(root, 88, 120, 10)
     const gears = options
       .filter(name => name !== 'NEUTRAL')
       .map((name, i) => ({name, x: columns[i >> 1], y: i % 2 ? BOTTOM : TOP}))

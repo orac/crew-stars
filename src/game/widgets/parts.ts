@@ -20,9 +20,13 @@ export const flash = (element: HTMLElement, name: string) => {
   element.classList.add(name)
 }
 
-export const canvas = (root: HTMLElement, width: number, height: number) => {
+/**
+ * A drawing as big as fits in `root`. Cells can be tall and narrow, so it shouldn't be any wider than what's in it,
+ * which can begin at `left` instead of 0.
+ */
+export const canvas = (root: HTMLElement, width: number, height: number, left = 0) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
+  svg.setAttribute('viewBox', `${left} 0 ${width} ${height}`)
   root.append(svg)
   return svg
 }

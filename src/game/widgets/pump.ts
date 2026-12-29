@@ -42,7 +42,7 @@ export const pump = control({
     const [RAISED, LOWERED] = [-64, -116]
     const SPOUT = {x: 38, y: 86}
     const DRAIN = 101
-    const svg = canvas(handle, 116, 108)
+    const svg = canvas(handle, 104, 108, 10)
     const shadows = draw(svg, 'g', {opacity: 0.35})
     draw(shadows, 'path', {d: 'M76 60H106V104H112V108H72V104H76Z'})
     draw(shadows, 'path', {d: 'M76 80H51Q43 80 43 88V94', class: 'pipe'})

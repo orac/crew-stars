@@ -23,7 +23,7 @@ export const crank = control({
     const FOOT = {x: 54, y: 81}
     /** What the grip goes round. */
     const CENTRE = {x: FOOT.x, y: FOOT.y - GRIP * Math.sin(TIP)}
-    const svg = canvas(root, 108, 114)
+    const svg = canvas(root, 90, 114, 9)
     // The handle's shadow can fall over the edge.
     set(svg, {overflow: 'visible'})
     // The sheet comes in from the left and round the drum, and its tail goes back out to the right.

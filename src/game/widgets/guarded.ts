@@ -23,7 +23,7 @@ export const guarded = control({
   order: (name, value) => `Switch ${value} the ${name}`,
 
   mount(root, settings, emit, _signal, stage) {
-    const svg = canvas(root, 104, 108)
+    const svg = canvas(root, 90, 108, 8)
     const lamp = draw(svg, 'g', {class: 'lamp'})
     draw(lamp, 'circle', {cx: 82, cy: 24, r: 13, class: 'glow'})
     draw(lamp, 'circle', {cx: 82, cy: 24, r: 9.5, fill: 'url(#chrome)'})

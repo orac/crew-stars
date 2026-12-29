@@ -34,7 +34,9 @@ export const lever = control({
     draw(svg, 'rect', {x: 14, y: 4, width: 48, height: 100, rx: 5, fill: 'url(#steel)', class: 'edge'})
     draw(svg, 'rect', {x: 30, y: 15, width: 27, height: 89, rx: 4, fill: '#000', opacity: 0.35})
     for (const y of lines) draw(svg, 'path', {d: `M62 ${y}h8`, class: 'line'})
-    drawLabels(svg, options, lines.map(y => ({x: 74, y})), 46)
+    const labels = drawLabels(svg, options, lines.map(y => ({x: 74, y})), 46)
+    // Short labels leave room for a bigger lever.
+    set(svg, {viewBox: `12 0 ${64 + labels} 108`})
     const shadow = draw(svg, 'circle', {r: 15, fill: '#000', opacity: 0.35})
     const {part, at, changed} = stage.place(svg)
     const pivot = at(PIVOT.x, PIVOT.y)

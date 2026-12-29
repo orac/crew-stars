@@ -17,7 +17,7 @@ export const isolator = control({
     const PIVOT = {x: 82, y: 78}
     /** From the pivot to the end of the handle. */
     const LENGTH = 62
-    const svg = canvas(root, 116, 108)
+    const svg = canvas(root, 97, 108, 17)
     draw(svg, 'text', {x: 68, y: 27, class: 'engraved end'}, 'ON')
     draw(svg, 'text', {x: 21, y: 64, class: 'engraved'}, 'OFF')
     draw(svg, 'circle', {cx: PIVOT.x, cy: PIVOT.y, r: 28, fill: 'url(#bakelite)', class: 'edge'})
