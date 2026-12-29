@@ -4,7 +4,7 @@
 // `document` and `window` only inside functions.
 import type {Stage} from '../../gfx/stage.ts'
 import type {Point} from '../geometry.ts'
-import {createIcons, type TakeIcons} from '../icons.ts'
+import {createIcons, type Icons} from '../icons.ts'
 import {pick, type Random} from '../random.ts'
 import type {Kind} from './index.ts'
 
@@ -60,6 +60,8 @@ export type Deal = {
   digits: number
   /** Current setting; empty for controls that don't hold one. */
   state: string
+  /** From 0 to 1, for a kind that comes in several colours. It means nothing, but stays the same if it's drawn again. */
+  look: number
 }
 
 /** What orders a kind of control can give rise to, how long they get, and when it first appears. */
@@ -101,7 +103,7 @@ export type Rules = {
   /** For one that's done a step at a time, and reports each as it's done: the steps of an order for `value`, all different. Any other step is a mistake. */
   steps?: (value: string) => string[]
   /** Draws up a control's options: see `Deal`. */
-  options: (random: Random, practice: number, takeIcons: TakeIcons) => string[]
+  options: (random: Random, practice: number, icons: Icons) => string[]
   /** Picks a value to ask for; defaults to any option. */
   target?: (random: Random, deal: Deal) => string
   order: (name: string, value: string) => string
@@ -138,11 +140,11 @@ export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidg
 /** For a control that always offers the same options. */
 export const fixed = (...options: string[]) => () => options
 
-/** `takeIcons` is shared by everything in a level, so that no two are labelled alike. */
-export const deal = (rules: Rules, practice: number, random: Random, takeIcons = createIcons(random)): Deal => {
-  const options = rules.options(random, practice, takeIcons)
+/** `icons` is shared by everything in a level, so that no two are given the same picture. */
+export const deal = (rules: Rules, practice: number, random: Random, icons = createIcons(random)): Deal => {
+  const options = rules.options(random, practice, icons)
   const state = rules.stateful ? rules.start ?? pick(options, random) : ''
-  return {options, digits: rules.digits?.(practice) ?? 0, state}
+  return {options, digits: rules.digits?.(practice) ?? 0, state, look: random()}
 }
 
 /** A value to ask a control for: never the one it's already at. */

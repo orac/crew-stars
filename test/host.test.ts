@@ -18,6 +18,11 @@ import {blueskyLink, summarise} from '../src/game/share.ts'
 import {depthOf} from '../src/game/depths.ts'
 import {list} from '../src/game/list.ts'
 import {controlNames} from '../src/game/words.ts'
+import {labelled} from '../src/game/labels.ts'
+import iconPairs from '../src/game/words/icon-pairs.txt?raw'
+import iconTriplets from '../src/game/words/icon-triplets.txt?raw'
+import labelPairs from '../src/game/words/label-pairs.txt?raw'
+import labelTriplets from '../src/game/words/label-triplets.txt?raw'
 import objects from '../src/game/words/objects.txt?raw'
 
 const seeded = (seed: number) => () => {
@@ -930,7 +935,7 @@ test('codes start at three digits and grow one at a time', () => {
     assert.ok(digits!(first + 4) === 5)
     const random = seeded(4)
     for (let i = 0; i < 200; i++) {
-      const code = target!(random, {options: [], digits: 5, state: ''})
+      const code = target!(random, {options: [], digits: 5, state: '', look: 0})
       assert.match(code, /^\d{5}$/)
       if (kind === 'safe') {
         assert.ok(!/^0|(\d)\1/.test(code), code)
@@ -1002,11 +1007,52 @@ test('action buttons and other controls alike can be named after an object or wi
 test('icons are single pictures, and not repeated within a level', () => {
   assert.equal(new Set(ICONS).size, ICONS.length)
   for (const icon of ICONS) assert.match(icon, /^\p{Emoji_Presentation}$/u)
-  const take = createIcons(seeded(3))
+  const {take} = createIcons(seeded(3))
   const taken = Array.from({length: ICONS.length / 10 | 0}, () => take(10)).flat()
   assert.equal(new Set(taken).size, taken.length)
   // Even when they run out, those taken together are different.
   for (let i = 0; i < 50; i++) assert.equal(new Set(take(10)).size, 10)
+})
+
+const LABELS = {toggle: [labelPairs, iconPairs], lever: [labelTriplets, iconTriplets]} as const
+
+test('label lists have the right number on every line, all different', () => {
+  for (const [kind, count] of [['toggle', 2], ['lever', 3]] as const) {
+    for (const line of LABELS[kind].flatMap(list)) {
+      const labels = line.split('/')
+      assert.equal(labels.length, count, line)
+      assert.equal(new Set(labels).size, count, line)
+      for (const label of labels) assert.ok(label && label === label.trim(), line)
+    }
+  }
+})
+
+test('toggles and levers are labelled with words at first, and then more and more with icons', () => {
+  const isPictured = ({options}: {options: string[]}) => options.every(option => /\p{Extended_Pictographic}/u.test(option))
+  for (const kind of ['toggle', 'lever'] as const) {
+    const share = (practice: number) => {
+      const random = seeded(practice)
+      return Array.from({length: 500}, () => deal(CONTROLS[kind], practice, random)).filter(isPictured).length / 500
+    }
+    assert.equal(share(0), 0)
+    const shares = [1, 3, 6].map(share)
+    assert.ok(shares[0] > 0 && shares[0] < shares[1] && shares[1] < shares[2] && shares[2] < 1, `${shares}`)
+  }
+})
+
+test('icons on toggles and levers are pictures, and not on anything else in the level', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    const icons = createIcons(seeded(seed))
+    const first = icons.take(40)
+    const sets = [['🌵', '🦀'], ['🌙', '☀️'], ['🙈', '🙉']]
+    const free = sets.filter(set => !set.some(icon => first.includes(icon)))
+    const set = icons.takeSet(sets)
+    assert.ok(free.includes(set))
+    assert.ok(!icons.take(40).some(icon => set.includes(icon)))
+  }
+  // However it was typed, it's asked to be a picture.
+  const [options] = [labelled('A/B', '☀/🌙')(() => 0, 9, createIcons(() => 0))]
+  assert.deepEqual(options, ['☀️', '🌙'])
 })
 
 /** The icons on each side of a patch bay. */
@@ -1554,18 +1600,18 @@ test('the count of those still drilling keeps up with who is here', () => {
 
 /** A game with a bit of everything in it: orders, gauges and dive keys. */
 const busy = () => {
-  const game = session(3)
-  const {host, sent, wait} = game
   const crew = ['a', 'b', 'c', 'd']
-  host.setPresent(crew)
-  // Only two learn about the dive key on the level before, so there's sure to be a pair of them on this one.
-  host.start(8)
-  for (const id of crew) host.receive(id, {t: 'drilled', level: 8})
-  for (let i = 0; i < 40 && !sent.some(({message}) => wantsKeys(message)); i++) wait(1)
-  const {keys, gauges, crew: dealt} = host.save().level
-  assert.ok(keys && gauges.length)
-  assert.ok(dealt.filter(({task}) => task.t === 'order').length > 1)
-  return game
+  for (let seed = 0; seed < 100; seed++) {
+    const game = session(seed)
+    const {host, sent, wait} = game
+    host.setPresent(crew)
+    host.start(8)
+    for (const id of crew) host.receive(id, {t: 'drilled', level: 8})
+    for (let i = 0; i < 40 && !sent.some(({message}) => wantsKeys(message)); i++) wait(1)
+    const {keys, gauges, crew: dealt} = host.save().level
+    if (keys && gauges.length && dealt.filter(({task}) => task.t === 'order').length > 1) return game
+  }
+  throw new Error('Nobody had everything at once')
 }
 
 test('a save is a snapshot, of plain data', () => {
@@ -1716,13 +1762,13 @@ for (const phase of ['drill', 'intro', 'play'] as const) {
 }
 
 test('keys and orders for your own panel are called off with nobody at fault', () => {
-  // An order for the dive keys, in a game where `a` gets it.
+  // An order for the dive keys, in a game where `a` gets it with only one missed before. Nobody carries out orders, so the hull has to last until they're asked for again.
   const wanted = ({sent}: ReturnType<typeof couple>) => sent.some(({message}) => wantsKeys(message))
   const findKeys = () => {
     for (let seed = 0; seed < 100; seed++) {
       const game = couple(seed, 'play')
       for (let i = 0; i < 40 && !wanted(game); i++) game.wait(0.5)
-      if (game.sent.some(({to, message}) => to === 'a' && wantsKeys(message))) return game
+      if (stakes(game.host).hull >= 100 - TUNING.missDamage(2) && game.sent.some(({to, message}) => to === 'a' && wantsKeys(message))) return game
     }
     throw new Error('Nobody was asked to turn their dive key')
   }

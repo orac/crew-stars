@@ -4,12 +4,13 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import bilgePump from '../game/models/bilge-pump.glb?url'
 import guard from '../game/models/guard.glb?url'
 import isolator from '../game/models/isolator.glb?url'
+import neon from '../game/models/neon.glb?url'
 import shiftStick from '../game/models/shift-stick.glb?url'
 import throwLever from '../game/models/throw-lever.glb?url'
 import toggle from '../game/models/toggle.glb?url'
 import winch from '../game/models/winch.glb?url'
 
-const FILES = {'bilge-pump': bilgePump, guard, isolator, 'shift-stick': shiftStick, 'throw-lever': throwLever, toggle, winch}
+const FILES = {'bilge-pump': bilgePump, guard, isolator, neon, 'shift-stick': shiftStick, 'throw-lever': throwLever, toggle, winch}
 
 export type Model = keyof typeof FILES
 

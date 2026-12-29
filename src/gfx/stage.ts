@@ -18,9 +18,10 @@ export type Placement = {
   /**
    * Adds the named part of a model, to `group` unless it goes on another part.
    * It can be moved straight away, though there's nothing to see until the model
-   * has loaded.
+   * has loaded. It's made of `material`, if it's given one, or else what it was
+   * in Blender.
    */
-  part: (model: Model, name: string, parent?: Object3D) => Object3D
+  part: (model: Model, name: string, parent?: Object3D, material?: Material) => Object3D
   /** Where a point of the drawing is in `group`. */
   at: (x: number, y: number, z?: number) => Vector3
   /** To be called after changing anything in `group`, or it won't be redrawn. */
@@ -151,10 +152,15 @@ export const createStage = (root: HTMLElement) => {
       frame ||= requestAnimationFrame(tick)
       return {
         group,
-        part(model, name, parent = group) {
+        part(model, name, parent = group, material) {
           const holder = new Group()
           parent.add(holder)
           void copyNode(model, name).then(node => {
+            if (material) {
+              node.traverse(object => {
+                if (object instanceof Mesh) object.material = material
+              })
+            }
             holder.add(node)
             dirty = true
           })

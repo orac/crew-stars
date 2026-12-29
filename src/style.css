@@ -1327,6 +1327,8 @@ svg .bulb { fill: #4a2a0c; }
 svg .glow { fill: #ffb53a; opacity: 0; }
 svg .lit .bulb { fill: #ffd873; }
 svg .lit .glow { opacity: 0.55; }
+svg .halo { opacity: 0; filter: blur(9px); }
+svg .halo.lit { opacity: 0.6; }
 svg .key-arrow { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 svg .cable { fill: none; stroke-width: 7; stroke-linecap: round; }
 svg .cable.shade { stroke: #000; opacity: 0.35; }

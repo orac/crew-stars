@@ -1,15 +1,21 @@
+import {drawLabels, labelled} from '../labels.ts'
+import icons from '../words/icon-pairs.txt?raw'
+import words from '../words/label-pairs.txt?raw'
 import {canvas, drag} from './parts.ts'
-import {placeSwitch} from './switch.ts'
-import {control, fixed} from './widget.ts'
+import {placeBat} from './switch.ts'
+import {control} from './widget.ts'
+
+const PIVOT = {x: 52, y: 56}
 
 export const toggle = control({
-  label: 'Lights', level: 1, size: 'half', seconds: 14, stateful: true,
-  options: fixed('ON', 'OFF'),
-  order: (name, value) => `Switch ${value} the ${name}`,
+  label: 'Toggle', level: 1, size: 'half', seconds: 14, stateful: true,
+  options: labelled(words, icons),
+  order: (name, value) => `Flip the ${name} to ${value}`,
 
-  mount(root, {state}, emit, _signal, stage) {
-    const svg = canvas(root, 104, 108)
-    const lever = placeSwitch(svg, stage.place(svg), state, emit)
+  mount(root, settings, emit, _signal, stage) {
+    const svg = canvas(root, 104, 116)
+    drawLabels(svg, settings.options, [-44, 46].map(offset => ({x: PIVOT.x, y: PIVOT.y + offset})), 100, 'middle')
+    const lever = placeBat(svg, stage.place(svg), PIVOT, settings, emit)
     drag(svg, lever)
     return {
       *demo(goal) {

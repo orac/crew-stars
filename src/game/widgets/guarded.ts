@@ -1,9 +1,10 @@
 import {clamp} from '../geometry.ts'
 import {clunk} from '../sound.ts'
-import {canvas, drag} from './parts.ts'
-import {PIVOT, placeSwitch} from './switch.ts'
+import {canvas, drag, draw} from './parts.ts'
+import {placeBat} from './switch.ts'
 import {control, fixed} from './widget.ts'
 
+const PIVOT = {x: 40, y: 54}
 /** The hinge's height above the lever's pivot, and how far it's held off the panel. */
 const HINGE = {up: 46, out: 3}
 /** How far the cover swings, in radians, and how long that takes. */
@@ -21,13 +22,24 @@ export const guarded = control({
   options: fixed('ON', 'OFF'),
   order: (name, value) => `Switch ${value} the ${name}`,
 
-  mount(root, {state}, emit, _signal, stage) {
+  mount(root, settings, emit, _signal, stage) {
     const svg = canvas(root, 104, 108)
-    let open = state === 'ON'
+    const lamp = draw(svg, 'g', {class: 'lamp'})
+    draw(lamp, 'circle', {cx: 82, cy: 24, r: 13, class: 'glow'})
+    draw(lamp, 'circle', {cx: 82, cy: 24, r: 9.5, fill: 'url(#chrome)'})
+    draw(lamp, 'circle', {cx: 82, cy: 24, r: 7, class: 'bulb'})
+    draw(lamp, 'ellipse', {cx: 80, cy: 21, rx: 2.5, ry: 1.8, fill: '#fff', opacity: 0.7})
+    const light = (state: string) => lamp.classList.toggle('lit', state === 'ON')
+    light(settings.state)
+    draw(svg, 'text', {x: 82, y: 54, class: 'engraved middle'}, 'ON')
+    draw(svg, 'text', {x: 82, y: 90, class: 'engraved middle'}, 'OFF')
+    draw(svg, 'path', {d: 'M68 50H60M68 86H60', class: 'line'})
+    let open = settings.state === 'ON'
     /** What this touch has hold of. Each does one thing, then lets go. */
     let holding: 'cover' | 'switch' | null = null
     const placement = stage.place(svg)
-    const lever = placeSwitch(svg, placement, state, flipped => {
+    const lever = placeBat(svg, placement, PIVOT, settings, flipped => {
+      light(flipped)
       emit(flipped)
       holding = null
       // Nothing more to guard against.

@@ -1,8 +1,11 @@
 import {Vector3} from 'three'
 import {clamp, minBy} from '../geometry.ts'
+import {drawLabels, labelled} from '../labels.ts'
 import {clunk} from '../sound.ts'
+import icons from '../words/icon-triplets.txt?raw'
+import words from '../words/label-triplets.txt?raw'
 import {canvas, drag, draw, set} from './parts.ts'
-import {control, fixed} from './widget.ts'
+import {control} from './widget.ts'
 
 /**
  * How far out of the panel the middle of the knob is, in the middle and when it's
@@ -15,8 +18,8 @@ const AHEAD = new Vector3(0, 0, 1)
 
 export const lever = control({
   label: 'Lever', level: 1, size: 'half', seconds: 14, stateful: true,
-  options: fixed('UP', 'MIDDLE', 'DOWN'),
-  order: (name, value) => `Throw the ${name} ${value}`,
+  options: labelled(words, icons),
+  order: (name, value) => `Throw the ${name} to ${value}`,
 
   mount(root, {state, options}, emit, _signal, stage) {
     const svg = canvas(root, 120, 108)
@@ -30,10 +33,8 @@ export const lever = control({
     let y = stops[options.indexOf(state)]
     draw(svg, 'rect', {x: 14, y: 4, width: 48, height: 100, rx: 5, fill: 'url(#steel)', class: 'edge'})
     draw(svg, 'rect', {x: 30, y: 15, width: 27, height: 89, rx: 4, fill: '#000', opacity: 0.35})
-    options.forEach((option, i) => {
-      draw(svg, 'path', {d: `M62 ${lines[i]}h8`, class: 'line'})
-      draw(svg, 'text', {x: 74, y: lines[i] + 4, class: 'engraved'}, option)
-    })
+    for (const y of lines) draw(svg, 'path', {d: `M62 ${y}h8`, class: 'line'})
+    drawLabels(svg, options, lines.map(y => ({x: 74, y})), 46)
     const shadow = draw(svg, 'circle', {r: 15, fill: '#000', opacity: 0.35})
     const {part, at, changed} = stage.place(svg)
     const pivot = at(PIVOT.x, PIVOT.y)

@@ -165,7 +165,7 @@ export const plan = (career: Career, players: Iterable<PlayerId>, number: number
 export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: number, random: Random): Level => {
   const {gauges, panels, keyPair} = plan(career, players, number, random)
   const names = controlNames(panels.reduce((sum, {kinds}) => sum + kinds.length, 0), random)
-  const takeIcons = createIcons(random)
+  const icons = createIcons(random)
   let nextId = 0
 
   const crew = panels.map(({seat, lessons, gauge, nudger, rows, kinds}, i) => ({
@@ -175,7 +175,7 @@ export const dealLevel = (career: Career, players: Iterable<PlayerId>, number: n
       controls: kinds.map(kind => {
         const practice = number - (seat.learnt[kind] ?? number)
         const name = CONTROLS[kind].name ?? names.pop()!
-        return {id: `c${nextId++}`, kind, name, ...deal(CONTROLS[kind], practice, random, takeIcons)}
+        return {id: `c${nextId++}`, kind, name, ...deal(CONTROLS[kind], practice, random, icons)}
       }),
       gauge: gauge ? {id: gauge.id, name: gauge.name, style: gauge.style, low: gauge.low, high: gauge.high} : null,
       nudger: nudger ? {id: nudger.id, name: nudger.name, style: nudger.style, at: nudger.value} : null

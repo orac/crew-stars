@@ -46,6 +46,7 @@ STEEL = material('steel', 'a0a5a6', 1, 0.38)
 BRASS = material('brass', 'c4933c', 1, 0.3)
 GUARD = material('guard red', 'b81f14', 0, 0.6)
 BUTTON = material('button red', 'd42d1b', 0, 0.3)
+NEON = material('neon', 'e07a10', 0, 0.25)
 WHITE = material('white', 'f4f4ee', 0, 0.8)
 YELLOW = material('hazard yellow', 'f2b90f', 0, 0.8)
 BLACK = material('hazard black', '1a1813', 0, 0.8)
@@ -232,6 +233,35 @@ def toggle():
     lever.lathe([(5 * cos(a), 5 * sin(a)) for a in (-pi / 2, -pi / 3, -pi / 6)] + [(5, 0), (5, 11), (5.4, 15), (6.4, 20), (7.8, 25.5)], STEEL, 24)
     lever.lathe([(7.8, 25.5), (8.7, 29)] + [(9 * cos(pi * i / 14), 31 + 9 * sin(pi * i / 14)) for i in range(8)], CHROME, 24)
     return [nut.make('nut', crease=22), lever.make('lever')]
+
+
+def neon():
+    """A car's illuminated switch, all moulded plastic. Code colours the lever and lights it up."""
+    KNURLS, THICK = 30, 7
+    nut = Shape()
+    knurled = lambda radius, out: lambda angle: (radius - (0.9 if round(angle / (2 * pi) * KNURLS * 2) % 2 else 0), out)
+    nut.lathe([knurled(18.5, 0), knurled(18.5, THICK - 1.6), (16.4, THICK), (13, THICK), (10.6, 2.5), (10.6, 0.1)], RUBBER, KNURLS * 2)
+    nut.lathe([(10.6, 0.1), (0, 0.1)], RUBBER, KNURLS * 2)
+
+    # A loft can only point up, so it's made like that and tipped over. The same on both sides, as either can face the player.
+    lever = Shape()
+    def section(along, width, thickness):
+        return (along, width, -thickness / 2, thickness / 2)
+    RIDGES, FIRST, APART = 7, 26.5, 2.2
+    ridged = []
+    for i in range(RIDGES):
+        along = FIRST + i * APART
+        width, thickness = 20 + 0.45 * i, 5.8 - 0.22 * i
+        ridged += [section(along, width, thickness), section(along + 0.6, width + 0.4, thickness + 1.5), section(along + 1.2, width + 0.4, thickness + 1.5), section(along + 1.8, width, thickness)]
+    lever.loft([
+        section(-4, 0, 0), section(-4, 9, 9), section(3, 10.6, 10), section(9, 11.4, 9.6), section(15, 14, 8.6), section(20, 17, 8.4),
+        # The lip that a thumb catches on.
+        section(23.6, 18.8, 9), section(24.8, 19.4, 8.2), section(25.4, 19.7, 6.2),
+        *ridged,
+        section(42, 23.2, 5.4), section(44.6, 22.6, 5), section(46.2, 20, 4), section(47, 15, 2.4), section(47.2, 0, 0)
+    ], NEON, 20, squareness=3)
+    lever.points = [(x, -z, y) for x, y, z in lever.points]
+    return [nut.make('nut'), lever.make('lever')]
 
 
 def guard():
@@ -453,7 +483,7 @@ def winch():
 
 
 for name, build in (
-    ('shift-stick', shift_stick), ('toggle', toggle), ('guard', guard), ('isolator', isolator),
+    ('shift-stick', shift_stick), ('toggle', toggle), ('neon', neon), ('guard', guard), ('isolator', isolator),
     ('throw-lever', throw_lever), ('bilge-pump', bilge_pump), ('winch', winch)
 ):
     export(name, *build())

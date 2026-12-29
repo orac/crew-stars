@@ -15,6 +15,7 @@ import {isolator} from './isolator.ts'
 import {key} from './key.ts'
 import {keypad} from './keypad.ts'
 import {lever} from './lever.ts'
+import {neon} from './neon.ts'
 import {notes} from './notes.ts'
 import {patch} from './patch.ts'
 import {phone} from './phone.ts'
@@ -35,7 +36,7 @@ export type Kind =
   | 'actions' | 'toggle' | 'slider' | 'dial' | 'keypad' | 'compass' | 'trace' | 'calendar'
   | 'lever' | 'pump' | 'notes' | 'trackball' | 'gearstick' | 'automatic' | 'phone' | 'clock'
   | 'crank' | 'safe' | 'patch' | 'guarded' | 'scrub' | 'charge' | 'isolator' | 'key'
-  | 'telegraph'
+  | 'telegraph' | 'neon'
 export type GaugeStyle = 'wheel' | 'helm' | 'throttle' | 'valve'
 /** Anything that gets a drill. */
 export type Topic = Kind | GaugeStyle
@@ -44,7 +45,7 @@ export type Topic = Kind | GaugeStyle
 export const CONTROLS: Record<Kind, ControlWidget> = {
   actions, toggle, slider, dial, keypad, compass, trace, calendar, lever, pump, notes, trackball,
   gearstick, automatic, phone, clock, crank, safe, patch, guarded, scrub, charge, isolator, key,
-  telegraph
+  telegraph, neon
 }
 export const KIND_LIST = Object.keys(CONTROLS) as Kind[]
 

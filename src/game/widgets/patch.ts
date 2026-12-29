@@ -100,8 +100,8 @@ type Cable = ReturnType<typeof drawCable>
 export const patch = control({
   label: 'Patch Bay', name: 'Patch Bay', level: 4, size: 'sides', seconds: 18,
   hint: 'Drag a cable from one to the other. When you’re asked to unplug it, tap either end.',
-  options(random, _, takeIcons) {
-    const [left, right] = [0, 1].map(() => takeIcons(pick([3, 4, 5], random)))
+  options(random, _, icons) {
+    const [left, right] = [0, 1].map(() => icons.take(pick([3, 4, 5], random)))
     return ['PATCH', 'UNPLUG'].flatMap(verb =>
       left.flatMap(from => right.map(to => `${verb} ${from} ${to}`)))
   },

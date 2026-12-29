@@ -37,7 +37,7 @@ The models are in `src/game/models/`, all made by `build.py` there. To add one:
 
 `stage.place(svg)` returns what a control needs:
 
-- `part(model, name)` adds a part. It can be moved straight away, and appears once its file has loaded. A third argument attaches it to another part. Even an object that has a parent in Blender must be asked for by name.
+- `part(model, name)` adds a part. It can be moved straight away, and appears once its file has loaded. A third argument attaches it to another part, and a fourth is a material to use instead of the model's, for one that changes colour or lights up. Even an object that has a parent in Blender must be asked for by name.
 - `at(x, y, z)` turns a point in the drawing into a position for a part. In code, y is up and z is out of the panel.
 - `changed()` has the stage redraw, and must be called after moving anything.
 
