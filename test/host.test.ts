@@ -8,7 +8,7 @@ import {POINTS} from '../src/game/widgets/compass.ts'
 import {CONTROLS, GAUGE_STYLES, GAUGES, type GaugeStyle} from '../src/game/widgets/index.ts'
 import {DATES} from '../src/game/widgets/calendar.ts'
 import {SHAPES} from '../src/game/widgets/trace.ts'
-import {ask, cellsFor, deal, secondsFor, stepsFor} from '../src/game/widgets/widget.ts'
+import {ask, cellsFor, control, deal, secondsFor, stepsFor} from '../src/game/widgets/widget.ts'
 import type {Control, Down, Move, NudgerInfo, Panel, Up} from '../src/game/protocol.ts'
 import {createIcons, ICONS} from '../src/game/icons.ts'
 import {blankFilm, creep, wipe} from '../src/game/slime.ts'
@@ -1246,6 +1246,37 @@ test('patch bays turn up from level 4, beside a full panel, with icons nobody el
   assert.ok(bays > 20)
 })
 
+test('the drill for a patch bay is to plug a cable in, and then to unplug it', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    let emit = (_: string) => {}
+    let wanted = ''
+    // One without a screen, that shows what it's asked for and only does as it's told.
+    const {orders, mount} = control({
+      ...CONTROLS.patch,
+      mount(_, {preview}, tell) {
+        [emit, wanted] = [tell, preview!]
+        return {demo: function* (goal) { shown.push(goal) }}
+      }
+    }).lesson(seeded(seed))
+    const shown: string[] = []
+    let managed = 0
+    const {demo} = mount(null!, () => void managed++, null!, null!)
+    const cable = wanted.replace('PATCH ', '')
+    assert.deepEqual(orders, [`PATCH ${cable}`, `UNPLUG ${cable}`].map(value => CONTROLS.patch.order('', value)))
+    const does = (value: string, after: number) => {
+      emit(value)
+      assert.equal(managed, after, value)
+    }
+    does('PATCH 🐙 🧦', 0)
+    does('UNPLUG 🐙 🧦', 0)
+    does(`PATCH ${cable}`, 1)
+    does('UNPLUG 🐙 🧦', 1)
+    does(`UNPLUG ${cable}`, 2)
+    assert.deepEqual([...demo()], [])
+    assert.deepEqual(shown, [`PATCH ${cable}`, `UNPLUG ${cable}`])
+  }
+})
+
 test('patch bays are asked only for what can be done, whichever side is named first', () => {
   const {patch} = CONTROLS
   const verbs = {Patch: 0, Unplug: 0}
@@ -1397,7 +1428,7 @@ test('guarded switches start off, in every level and drill', () => {
     host.setPresent(['a', 'b', 'c'])
     host.start(5 + (seed % 20))
     // An order always asks for a change, so this one must have been off.
-    assert.equal(CONTROLS.guarded.lesson(seeded(seed)).order, 'Switch ON the Big Red Switch')
+    assert.deepEqual(CONTROLS.guarded.lesson(seeded(seed)).orders, ['Switch ON the Big Red Switch'])
   }
   assert.ok(dealt > 20, `${dealt}`)
 })

@@ -130,7 +130,8 @@ differ, or where it helps to know what to search for.
   out something new to them. The level waits until everyone has finished. In the
   code, `hint` is only the line of text under those drills that need explaining.
 - **Lesson**: all that the drill screen needs for one drill: what it's called,
-  the order, and how to mount it and tell when it's done.
+  its orders, which come one after another, and how to mount it and tell when each is
+  done. Most have a single order, but a patch bay's has a cable to plug in and then unplug.
 - **Shared drill**: one that takes two at once, as the dive key's does. The host says when
   they've managed it. Both of a pair do it if it's new to either, so it's the only drill
   that anyone can be given again.

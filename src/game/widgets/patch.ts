@@ -111,6 +111,8 @@ export const patch = control({
     const verb = random() < cablesIn(state).length / most(options) ? 'UNPLUG' : 'PATCH'
     return pick(options.filter(value => split(value).verb === verb && change(state, value) !== null), random)
   },
+  // It starts with nothing plugged in, so first comes a cable to patch.
+  drill: value => [value, `UNPLUG ${split(value).cable}`],
   order(_, value) {
     const {verb, cable} = split(value)
     // Sorted, so that which comes first says nothing about which side it's on.
@@ -258,7 +260,7 @@ export const patch = control({
         const [left, right] = endsOf(split(goal).cable).map(socketOf)
         yield split(goal).verb === 'PATCH'
           ? {on: svg, path: [left, right]}
-          : {on: svg, path: [left]}
+          : {on: svg, path: [{x: left.x, y: left.y, hold: 200}]}
       }
     }
   }

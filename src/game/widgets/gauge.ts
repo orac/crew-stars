@@ -87,7 +87,7 @@ export const gaugeStyle = (
     face,
     lesson: () => ({
       label: drill.label,
-      order: drill.order ?? 'Get the needle to the middle',
+      orders: [drill.order ?? 'Get the needle to the middle'],
       hint: `You have both halves for now. In the dive, one player has the gauge and somebody else has the ${drill.mover}, so shout!`,
       mount(root, done, signal, stage) {
         const gauge = createGauge(style, widget, {name: drill.name, low: 0.35, high: 0.75})

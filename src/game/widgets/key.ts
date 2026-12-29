@@ -53,7 +53,7 @@ export const key: ControlWidget = {
   ...spec,
   lesson: (random, partner = 'somebody') => ({
     ...spec.lesson(random),
-    order: spec.order(partner, 'TURNED'),
+    orders: [spec.order(partner, 'TURNED')],
     hint: `You and ${partner} have a key each. Turn them at the same moment: count down out loud!`
   })
 }

@@ -36,9 +36,10 @@ export interface Widget<Setup, Action, Goal = Action> {
 /** All that the drill screen needs. It never asks what kind of thing it is teaching. */
 export type Lesson = {
   label: string
-  order: string
+  /** What to do, one after another. */
+  orders: string[]
   hint?: string
-  /** `done` is for when they've managed it. If it returns true, there's to be no more. */
+  /** `done` is for each time they've managed an order. If it returns true, there's to be no more. */
   mount: (
     root: HTMLElement, done: () => boolean | void, signal: AbortSignal, stage: Stage
   ) => {demo: () => Iterable<Stroke>}
@@ -108,6 +109,8 @@ export type Rules = {
   options: (random: Random, practice: number, icons: Icons) => string[]
   /** Picks a value to ask for; defaults to any option. */
   target?: (random: Random, deal: Deal) => string
+  /** For one with more than a single thing to learn: all that its drill asks for, in turn, given the first. */
+  drill?: (value: string) => string[]
   order: (name: string, value: string) => string
 }
 
@@ -120,20 +123,28 @@ export const control = (spec: Rules & Pick<ControlWidget, 'mount'>): ControlWidg
   lesson(random) {
     const dealt = deal(spec, 0, random)
     const goal = ask(spec, dealt, random)
-    const steps = stepsFor(spec, goal)
+    const goals = spec.drill?.(goal) ?? [goal]
     return {
       label: spec.label,
-      order: spec.order(spec.label, goal),
+      orders: goals.map(value => spec.order(spec.label, value)),
       hint: spec.hint,
       mount(root, done, signal, stage) {
+        let current = 0
         let progress = unstarted
         const mounted = spec.mount(root, {...dealt, name: spec.label, preview: goal}, value => {
+          const steps = stepsFor(spec, goals[current])
           progress = follow(steps, progress, value)
           if (progress.reached < steps.length) return
           progress = unstarted
+          // Back to the start for a shared drill, which may have to be done again.
+          current = (current + 1) % goals.length
           done()
         }, signal, stage)
-        return {demo: () => mounted.demo(goal)}
+        return {
+          *demo() {
+            for (const value of goals) yield* mounted.demo(value)
+          }
+        }
       }
     }
   }

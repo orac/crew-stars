@@ -1,7 +1,7 @@
 // Trying something new for real, before the dive.
 import type {Stage} from '../gfx/stage.ts'
 import {demonstrate} from './demos.ts'
-import {success} from './sound.ts'
+import {ding, success} from './sound.ts'
 import {TOPICS, type Topic} from './widgets/index.ts'
 import {el, flash} from './widgets/parts.ts'
 
@@ -15,11 +15,12 @@ export type Shared = {
 
 /** A drill, set up afresh each time. Its `elements` have to be on the page before it's started. */
 export const createDrill = (topic: Topic, shared?: Shared) => {
-  const {label, order, hint, mount} = TOPICS[topic].lesson(Math.random, shared?.partner)
+  const {label, orders, hint, mount} = TOPICS[topic].lesson(Math.random, shared?.partner)
   const body = el('div', 'body')
   const cell = el('section', `cell ${topic}-cell`, el('h3', '', label), body)
-  const praise = el('p', '', order)
-  const screen = el('div', 'screen', praise)
+  /** The order they're on, and praise for them once there are no more. */
+  const words = el('p', '', orders[0])
+  const screen = el('div', 'screen', words)
   let finish = () => {}
   return {
     screen,
@@ -36,12 +37,18 @@ export const createDrill = (topic: Topic, shared?: Shared) => {
         over.abort()
         flash(cell, 'good')
         success()
-        praise.textContent = '✓'
+        words.textContent = '✓'
         onDone()
       }
+      let managed = 0
       mount(body, () => {
         if (over.signal.aborted) return true
         if (shared) return shared.attempt()
+        if (++managed < orders.length) {
+          words.textContent = orders[managed]
+          flash(cell, 'good')
+          return ding()
+        }
         finish()
         return true
       }, signal, stage)
