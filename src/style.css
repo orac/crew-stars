@@ -1487,7 +1487,8 @@ svg .small { font-size: 11px; }
   pointer-events: none;
 }
 
-.overlay .cap {
+/* Its own buttons, not those of a control being drilled. */
+.overlay .cap:where(:not(.cell *)) {
   width: 100%;
   min-height: 3.2rem;
   margin-top: 0.6rem;
